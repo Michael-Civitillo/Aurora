@@ -14,8 +14,12 @@ The screenshots show demo mode: a made-up family, with live weather and waits.
 
 - **Home board.** A clock, the date, and one tile per feature, on a slowly shifting northern-lights sky.
 - **Calendar.** Week, month and agenda views of the calendars already on the iPad, so Google, iCloud and Outlook all work. Each family member has a color and an emoji, and their events take on that color. Tap to add or change an event.
-- **Parks.** Live ride waits and today's hours. It starts with the Walt Disney World and Universal Orlando parks, and can follow any park the feed covers. Star rides to pin them to the home board.
-- **Weather.** Current conditions, the next hours and the week ahead for the places you save, with a tip for the day when one applies.
+- **Parks.** Live ride waits and today's hours. It starts with the Walt Disney World and Universal Orlando parks, and can follow any park the feed covers. Star rides to pin them to the home board. For parks that publish predicted waits (Disney's, so far), a ride shows its waits for the rest of the day as a chart, and suggests a better time when waiting would save real time.
+- **Countdowns.** "12 sleeps until Epic Universe!" Every event in a calendar you choose becomes a countdown, so anyone can add one from their phone.
+- **Meals.** Tonight's dinner and the week's plan, from a meals calendar the whole family can edit.
+- **Weather.** Current conditions, the next hours and the week ahead for the places you save, with a tip for the day when one applies. Severe and extreme National Weather Service warnings, such as a tornado warning, show as a banner across the board (US places only).
+- **Photo frame.** When nobody has touched the iPad for a while, photos from an album you choose fill the screen, with the clock, the weather, tonight's dinner and the next countdown on top. At night, a dim clock drifts around the screen instead.
+- **Siri.** Ask "What's the wait for Slinky Dog Dash in Aurora?", "When does Magic Kingdom close in Aurora?", "What's for dinner in Aurora?" or "How many sleeps until Christmas in Aurora?". Settings → Ask Siri lists every question.
 - **Hub mode.** Keeps the screen awake, dims it at night, and returns to the home board when nobody is using it.
 - **Yours to shape.** Switch tiles on and off, reorder them, pick a theme, choose units and a 12 or 24 hour clock.
 
@@ -44,7 +48,9 @@ To see a full board before setting anything up, launch with the demo family: in 
 2. **Family.** Tap the gear, then **Family**. Add each person, pick their color and emoji, and link their calendars.
 3. **Parks.** Open the parks tile and star the rides your family cares about. To follow other parks, tap the gear, then **Parks**.
 4. **Weather.** Tap the gear, then **Weather**, and add your town. The first place in the list is the one on the home board.
-5. **On the wall.** Keep the iPad plugged in. To stop anyone leaving the app, turn on Guided Access in the iPad's Settings under Accessibility, then triple-click the top button while Aurora is open.
+5. **Countdowns and meals.** In Google Calendar (or iCloud), make a calendar called Countdowns and one called Meals, and make sure the iPad shows them. Then tap the gear, choose **Countdowns** and **Meals**, and pick each calendar. Add one event per countdown or dinner, from any phone. Start a name with an emoji, such as 🎢 Epic Universe or 🌮 Taco night, to give it a picture. These calendars stay off the Calendar tile.
+6. **Photo frame.** Tap the gear, then **Photo frame**, and choose an album. A shared iCloud album lets anyone add photos from their iPhone.
+7. **On the wall.** Keep the iPad plugged in. To stop anyone leaving the app, turn on Guided Access in the iPad's Settings under Accessibility, then triple-click the top button while Aurora is open.
 
 ## Where the data comes from
 
@@ -52,6 +58,8 @@ To see a full board before setting anything up, launch with the demo family: in 
 |---|---|---|
 | Ride waits and park hours | [ThemeParks.wiki](https://themeparks.wiki) | A free community project. The numbers are unofficial, and can lag or be wrong. |
 | Weather | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, licensed CC BY 4.0. No key needed. |
+| Weather warnings | [National Weather Service](https://www.weather.gov/documentation/services-web-api) | Free and public, for the United States and its territories. |
+| Photos | The Photos library on the iPad | Read only, from the album you choose. Photos never leave the device. |
 | Calendar | The calendars on the iPad | Read through EventKit. Events never leave the device. |
 
 Aurora is not affiliated with, endorsed by, or sponsored by The Walt Disney Company, Universal Destinations & Experiences, or any park operator. Park and attraction names belong to their owners and appear only to identify them.
@@ -80,6 +88,7 @@ Check the live feeds from a terminal:
 swift run --package-path Packages/AuroraCore aurora waits "Magic Kingdom"
 swift run --package-path Packages/AuroraCore aurora hours
 swift run --package-path Packages/AuroraCore aurora weather Orlando
+swift run --package-path Packages/AuroraCore aurora alerts Orlando
 ```
 
 Open every screen in a simulator (press Command-U in Xcode, or):
