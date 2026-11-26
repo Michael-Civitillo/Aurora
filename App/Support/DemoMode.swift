@@ -12,6 +12,29 @@ enum DemoMode {
         UserDefaults.standard.bool(forKey: "AuroraDemo")
     }
 
+    /// Adds a sample storm warning, so the banner can be seen and tested. Launch with
+    /// `-AuroraDemoAlert YES` as well as `-AuroraDemo YES`.
+    static var showsSampleAlert: Bool {
+        isOn && UserDefaults.standard.bool(forKey: "AuroraDemoAlert")
+    }
+
+    /// A made-up storm warning for Orlando, clearly marked as a sample.
+    static func sampleAlert(now: Date = Date()) -> WeatherAlert {
+        WeatherAlert(
+            id: "demo-alert",
+            event: "Severe Thunderstorm Warning",
+            headline: "Sample warning for demo mode",
+            severity: .severe,
+            urgency: "Immediate",
+            area: "Orange, FL (sample)",
+            onset: now.addingTimeInterval(-600),
+            ends: now.addingTimeInterval(45 * 60),
+            details: "This is a sample warning that only appears in demo mode. A real warning reads like this: severe thunderstorms with wind gusts to 60 mph and quarter-size hail are moving across the area.",
+            instruction: "For safety, move to an interior room on the lowest floor of a building.",
+            sender: "Aurora demo mode"
+        )
+    }
+
     /// A settings file in the temporary folder, rewritten on every launch.
     static func makeStore() -> SettingsStore {
         let file = FileManager.default.temporaryDirectory
@@ -50,9 +73,13 @@ enum DemoMode {
             "43df71bf-aa7c-46c0-925c-46f69d8bf23f",   // Mario Kart: Bowser's Challenge
             "61079a31-4165-4fb0-b36f-c01c5971f80a",   // Jurassic World VelociCoaster
         ]
-        // A demo should look the same at any hour, so it never dims or closes screens.
+        settings.countdowns.calendarIDs = ["demo-countdowns"]
+        settings.meals.calendarID = "demo-meals"
+        // A demo should look the same at any hour, so it never dims, closes screens,
+        // or starts the photo frame on its own. Settings can still preview the frame.
         settings.hubMode.dimAtNight = false
         settings.hubMode.returnHomeAfterSeconds = 0
+        settings.photoFrame.isEnabled = false
         return settings
     }
 
@@ -62,6 +89,8 @@ enum DemoMode {
         CalendarInfo(id: "demo-mom", title: "Mom", account: "Demo", color: PaletteColor.coral.rgb),
         CalendarInfo(id: "demo-dad", title: "Dad", account: "Demo", color: PaletteColor.mint.rgb),
         CalendarInfo(id: "demo-family", title: "Family", account: "Demo", color: PaletteColor.sunshine.rgb),
+        CalendarInfo(id: "demo-countdowns", title: "Countdowns", account: "Demo", color: PaletteColor.grape.rgb),
+        CalendarInfo(id: "demo-meals", title: "Meals", account: "Demo", color: PaletteColor.tangerine.rgb),
     ]
 
     /// Three weeks of plans arranged around `today`.
@@ -91,7 +120,6 @@ enum DemoMode {
         add("Pajama day at school", calendar: "demo-mia", day: 0)
         add("School drop-off", calendar: "demo-mom", day: 0, at: 8.25, hours: 0.5)
         add("Soccer practice", calendar: "demo-sam", day: 0, at: 15.5, place: "Field 3")
-        add("Taco night", calendar: "demo-family", day: 0, at: 18)
         add("Dentist", calendar: "demo-mia", day: 1, at: 9, place: "Dr. Patel")
         add("Piano lesson", calendar: "demo-sam", day: 1, at: 17, hours: 0.75)
         add("Date night", calendar: "demo-dad", day: 1, at: 19, hours: 2.5)
@@ -108,6 +136,24 @@ enum DemoMode {
         add("Epic Universe trip", calendar: "demo-family", day: 16, days: 2)
         add("Parent-teacher night", calendar: "demo-mom", day: -2, at: 18)
         add("Movie night", calendar: "demo-family", day: -1, at: 19, hours: 2)
+
+        // Countdowns
+        add("🎂 Sam turns 9", calendar: "demo-countdowns", day: 11)
+        add("🎢 Epic Universe", calendar: "demo-countdowns", day: 16, days: 2)
+        add("🏖️ Beach week", calendar: "demo-countdowns", day: 40, days: 5)
+        let christmas = LocalDay(year: today.month == 12 && today.day > 25 ? today.year + 1 : today.year, month: 12, day: 25)
+        add("🎄 Christmas", calendar: "demo-countdowns", day: today.days(until: christmas))
+
+        // Dinners for the next week and a half
+        let dinners = [
+            "🌮 Taco night", "🍝 Spaghetti and meatballs", "🍕 Homemade pizza", "🍔 Grill burgers",
+            "🥘 Slow-cooker chili", "🍣 Sushi takeout", "🥞 Breakfast for dinner", "🍗 Roast chicken",
+            "🥗 Big salad night", "🌯 Burrito bowls", "🍜 Ramen night",
+        ]
+        for (offset, dinner) in dinners.enumerated() {
+            add(dinner, calendar: "demo-meals", day: offset)
+        }
+        add("🥯 Bagels", calendar: "demo-meals", day: 2, at: 8, hours: 0.5)
         return events
     }
 }

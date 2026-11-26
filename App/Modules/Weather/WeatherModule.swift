@@ -9,10 +9,13 @@ final class WeatherModule: HubModule {
     let title = "Weather"
     let symbol = "cloud.sun.fill"
     let tint = PaletteColor.ocean
+    let boardWeight = 1.6
 
-    private let store: WeatherStore
+    let store: WeatherStore
+    private unowned let hub: HubModel
 
     init(hub: HubModel) {
+        self.hub = hub
         store = WeatherStore(hub: hub)
     }
 
@@ -21,6 +24,28 @@ final class WeatherModule: HubModule {
     func settingsPane() -> AnyView? { AnyView(WeatherSettingsView(store: store)) }
     func start() { store.start() }
     func stop() { store.stop() }
+
+    func banner() -> AnyView? {
+        guard let alert = store.bannerAlert else { return nil }
+        return AnyView(AlertBanner(alert: alert, timeZone: store.primary?.timeZone ?? .current) { [weak self] in
+            guard let self else { return }
+            self.hub.open(self)
+        })
+    }
+
+    func ambient() -> AnyView? {
+        guard let report = store.primary, let current = report.current else { return nil }
+        let units = hub.settings.units
+        return AnyView(
+            Label {
+                Text("\(WeatherFormat.temperature(celsius: current.temperatureC, in: units)) \(current.condition.label) in \(report.place.name)")
+            } icon: {
+                Image(systemName: current.condition.symbolName(isDay: current.isDay))
+                    .symbolRenderingMode(.multicolor)
+            }
+            .font(.title3.weight(.semibold))
+        )
+    }
 }
 
 /// Holds the latest forecast for each saved place.
@@ -31,10 +56,14 @@ final class WeatherStore {
     private(set) var reports: [String: WeatherReport] = [:]
     private(set) var updatedAt: Date?
     private(set) var problem: String?
+    /// National Weather Service alerts by place identifier.
+    private(set) var alerts: [String: [WeatherAlert]] = [:]
 
     private unowned let hub: HubModel
     private let client: OpenMeteoClient
+    private let alertsClient = NWSAlertsClient()
     private let loop = RefreshLoop()
+    private let alertsLoop = RefreshLoop()
 
     /// Forecast models update hourly at most, so a quarter of an hour is frequent enough.
     static let refreshInterval: TimeInterval = 900
@@ -53,14 +82,56 @@ final class WeatherStore {
         places.first.flatMap { reports[$0.id] }
     }
 
+    /// Alerts in effect for a place, most serious first.
+    func activeAlerts(for place: Place, at now: Date = Date()) -> [WeatherAlert] {
+        NWSAlerts.active(alerts[place.id] ?? [], at: now)
+    }
+
+    /// A severe or extreme alert for the home board's place, worth a banner.
+    var bannerAlert: WeatherAlert? {
+        guard hub.settings.weather.showsAlerts, let home = places.first else { return nil }
+        return NWSAlerts.bannerAlert(in: alerts[home.id] ?? [], at: Date())
+    }
+
     func start() {
         loop.start(every: Self.refreshInterval) { [weak self] in
             await self?.refresh() ?? .failed
+        }
+        // Warnings matter by the minute, so they are checked more often than the forecast.
+        alertsLoop.start(every: 300) { [weak self] in
+            await self?.refreshAlerts() ?? .failed
         }
     }
 
     func stop() {
         loop.stop()
+        alertsLoop.stop()
+    }
+
+    @discardableResult
+    func refreshAlerts() async -> RefreshOutcome {
+        let wanted = places
+        guard hub.settings.weather.showsAlerts else {
+            alerts = [:]
+            return .ok
+        }
+        if DemoMode.showsSampleAlert, let home = wanted.first {
+            alerts = [home.id: [DemoMode.sampleAlert()]]
+            return .ok
+        }
+        var outcome = RefreshOutcome.ok
+        var found: [String: [WeatherAlert]] = [:]
+        for place in wanted where NWSAlerts.covers(place) {
+            do {
+                found[place.id] = try await alertsClient.alerts(for: place)
+            } catch {
+                // Keep the last known alerts rather than hiding a warning because of a hiccup.
+                found[place.id] = alerts[place.id]
+                outcome = (error as? FeedError) == .rateLimited ? .rateLimited : .failed
+            }
+        }
+        alerts = found
+        return outcome
     }
 
     @discardableResult
@@ -95,7 +166,10 @@ final class WeatherStore {
             guard !settings.weather.places.contains(where: { $0.id == place.id }) else { return }
             settings.weather.places.append(place)
         }
-        Task { await refresh() }
+        Task {
+            await refresh()
+            await refreshAlerts()
+        }
     }
 }
 
@@ -292,6 +366,15 @@ struct WeatherDetailView: View {
                     }
                     .pickerStyle(.segmented)
                 }
+                if let place = selectedPlace {
+                    TimelineView(.everyMinute) { timeline in
+                        AlertList(
+                            alerts: store.activeAlerts(for: place, at: timeline.date),
+                            timeZone: report?.timeZone ?? .current,
+                            now: timeline.date
+                        )
+                    }
+                }
                 if let report {
                     TimelineView(.everyMinute) { timeline in
                         forecast(report, now: timeline.date)
@@ -318,12 +401,19 @@ struct WeatherDetailView: View {
         .onAppear {
             if selectedPlaceID == nil { selectedPlaceID = store.places.first?.id }
         }
-        .refreshable { await store.refresh() }
+        .refreshable {
+            await store.refresh()
+            await store.refreshAlerts()
+        }
+    }
+
+    private var selectedPlace: Place? {
+        let id = selectedPlaceID ?? store.places.first?.id
+        return store.places.first { $0.id == id }
     }
 
     private var report: WeatherReport? {
-        let id = selectedPlaceID ?? store.places.first?.id
-        return id.flatMap { store.reports[$0] }
+        selectedPlace.flatMap { store.reports[$0.id] }
     }
 
     private func forecast(_ report: WeatherReport, now: Date) -> some View {
@@ -473,6 +563,12 @@ struct WeatherSettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.subdued)
                 }
+            }
+
+            Section {
+                Toggle("Severe weather alerts", isOn: hub.binding(\.weather.showsAlerts))
+            } footer: {
+                Text("Warnings from the US National Weather Service, for places in the United States. Severe and extreme warnings, such as a tornado warning, show across the top of the home board; advisories show on the weather screen.")
             }
 
             Section {

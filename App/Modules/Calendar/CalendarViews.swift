@@ -85,48 +85,6 @@ struct EventChip: View {
     }
 }
 
-// MARK: Asking for access
-
-/// Shown in place of events until Aurora may read the iPad's calendars.
-struct CalendarAccessView: View {
-    let store: CalendarStore
-    var isCompact = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            switch store.access {
-            case .notAsked:
-                Text("See everyone's plans here.")
-                    .font(isCompact ? .headline : .title2.weight(.bold))
-                Text("Aurora shows the calendars already on this iPad. Add your Google or iCloud account in the iPad's Settings, then connect.")
-                    .font(.subheadline)
-                    .foregroundStyle(.subdued)
-                Button("Connect Calendar") {
-                    Task { await store.requestAccess() }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-            case .writeOnly, .denied:
-                Text("Calendar access is off.")
-                    .font(isCompact ? .headline : .title2.weight(.bold))
-                Text("Allow full access for Aurora in the iPad's Settings to show events here.")
-                    .font(.subheadline)
-                    .foregroundStyle(.subdued)
-                Button("Open Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-            case .granted:
-                EmptyView()
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 // MARK: Tile
 
 /// Today and the next few days.
@@ -136,12 +94,12 @@ struct CalendarTile: View {
 
     var body: some View {
         Group {
-            if store.access == .granted {
+            if store.service.access == .granted {
                 TimelineView(.everyMinute) { timeline in
                     agenda(now: timeline.date)
                 }
             } else {
-                CalendarAccessView(store: store, isCompact: true)
+                CalendarAccessView(service: store.service, isCompact: true)
             }
         }
         .onChange(of: hub.settings.calendar) { store.reload() }
@@ -204,7 +162,7 @@ struct CalendarDetailView: View {
 
     var body: some View {
         Group {
-            if store.access == .granted {
+            if store.service.access == .granted {
                 TimelineView(.everyMinute) { timeline in
                     VStack(spacing: 16) {
                         pager
@@ -217,7 +175,7 @@ struct CalendarDetailView: View {
                     .padding(24)
                 }
             } else {
-                CalendarAccessView(store: store)
+                CalendarAccessView(service: store.service)
                     .padding(28)
                     .hubCard()
                     .padding(24)
@@ -244,16 +202,10 @@ struct CalendarDetailView: View {
                 } label: {
                     Label("Add event", systemImage: "plus")
                 }
-                .disabled(store.access != .granted || hub.isDemo)
+                .disabled(store.service.access != .granted || hub.isDemo)
             }
         }
-        .sheet(item: $editor) { request in
-            EventEditor(eventStore: store.eventStore, request: request) {
-                editor = nil
-                store.reload()
-            }
-            .ignoresSafeArea()
-        }
+        .eventEditor($editor, service: store.service)
         .onChange(of: visibleDay) { store.focus(on: visibleDay) }
         .onAppear { store.reload() }
     }
@@ -456,7 +408,7 @@ struct CalendarDetailView: View {
 
     private func edit(_ event: AgendaEvent) {
         guard let source = store.sourceEvent(for: event) else { return }
-        editor = EditorRequest(event: source, start: event.start)
+        editor = .edit(source)
     }
 }
 
@@ -507,27 +459,17 @@ struct CalendarSettingsView: View {
 
     var body: some View {
         Form {
-            if store.access == .granted {
+            if store.service.access == .granted {
                 Section {
-                    ForEach(store.calendars) { calendar in
-                        Toggle(isOn: isShown(calendar)) {
-                            HStack(spacing: 10) {
-                                Circle()
-                                    .fill(Color(calendar.color))
-                                    .frame(width: 14, height: 14)
-                                VStack(alignment: .leading) {
-                                    Text(calendar.title)
-                                    Text(calendar.account)
-                                        .font(.footnote)
-                                        .foregroundStyle(.subdued)
-                                }
-                            }
-                        }
-                    }
+                    CalendarToggleList(
+                        calendars: store.service.calendars,
+                        isOn: isShown,
+                        note: { store.dedicatedCalendarIDs[$0.id] }
+                    )
                 } header: {
                     Text("Calendars to show")
                 } footer: {
-                    Text("Missing a calendar? Add its account in the iPad's Settings under Calendar. For shared Google calendars, also tick them at calendar.google.com/calendar/syncselect.")
+                    Text("Missing a calendar? Add its account in the iPad's Settings under Calendar. For shared Google calendars, also tick them at calendar.google.com/calendar/syncselect. Calendars used for Meals or Countdowns show on those tiles instead.")
                 }
 
                 Section("Home board") {
@@ -539,15 +481,15 @@ struct CalendarSettingsView: View {
                 }
             } else {
                 Section {
-                    CalendarAccessView(store: store, isCompact: true)
+                    CalendarAccessView(service: store.service, isCompact: true)
                         .padding(.vertical, 6)
                 }
             }
         }
         .navigationTitle("Calendar")
         .onAppear {
-            store.refreshAccess()
-            store.reload()
+            store.service.refreshAccess()
+            store.service.changed()
         }
     }
 

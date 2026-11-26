@@ -1,0 +1,54 @@
+import AppIntents
+import SwiftUI
+
+/// What the family can ask Siri. Every question ends with "in Aurora".
+struct SiriHelpView: View {
+    private let questions: [(title: String, examples: [String], note: String?)] = [
+        ("Ride waits", [
+            "What's the wait for Slinky Dog Dash in Aurora?",
+            "How long is the line for TRON Lightcycle Run in Aurora?",
+        ], "Siri learns the names of your starred rides. For any other ride, say \"Check a ride wait in Aurora\" and Siri asks which one."),
+        ("Your favorites", [
+            "What are the waits in Aurora?",
+        ], "Reads the waits for your starred rides."),
+        ("Park hours", [
+            "When does Magic Kingdom close in Aurora?",
+            "What are the hours for EPCOT in Aurora?",
+        ], nil),
+        ("Dinner", [
+            "What's for dinner in Aurora?",
+        ], "Reads tonight's meal from your meals calendar."),
+        ("Countdowns", [
+            "How many sleeps until Christmas in Aurora?",
+            "What's the next countdown in Aurora?",
+        ], nil),
+    ]
+
+    var body: some View {
+        Form {
+            Section {
+                Text("Say \"Hey Siri\", then any of these. Siri answers out loud, even when Aurora isn't on screen.")
+                    .font(.callout)
+            }
+            ForEach(questions, id: \.title) { question in
+                Section {
+                    ForEach(question.examples, id: \.self) { example in
+                        Label(example, systemImage: "quote.bubble")
+                    }
+                } header: {
+                    Text(question.title)
+                } footer: {
+                    if let note = question.note {
+                        Text(note)
+                    }
+                }
+            }
+            Section {
+                ShortcutsLink()
+            } footer: {
+                Text("Aurora's questions also appear in the Shortcuts app, where you can add them to the Home Screen.")
+            }
+        }
+        .navigationTitle("Ask Siri")
+    }
+}

@@ -80,22 +80,19 @@ struct RideRow: View {
     let store: ParksStore
     var showsPark = false
     var isCompact = false
+    /// Opens the ride's own screen. Nil on the tile, where a tap opens the parks screen.
+    var onOpen: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 14) {
-            WaitBadge(attraction: attraction, thresholds: hub.settings.parks.thresholds, isCompact: isCompact)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(attraction.name)
-                    .font(isCompact ? .headline : .title3.weight(.semibold))
-                    .lineLimit(2)
-                if let detail = detailLine {
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(.subdued)
-                        .lineLimit(2)
+            if let onOpen {
+                Button(action: onOpen) {
+                    summary
                 }
+                .buttonStyle(.plain)
+            } else {
+                summary
             }
-            Spacer(minLength: 0)
             if !isCompact {
                 Button {
                     store.toggleFavorite(attraction)
@@ -110,6 +107,32 @@ struct RideRow: View {
                 .accessibilityLabel(store.isFavorite(attraction) ? "Remove from favorites" : "Add to favorites")
             }
         }
+    }
+
+    /// The badge, name, and what the feed says about the ride.
+    private var summary: some View {
+        HStack(spacing: 14) {
+            WaitBadge(attraction: attraction, thresholds: hub.settings.parks.thresholds, isCompact: isCompact)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(attraction.name)
+                    .font(isCompact ? .headline : .title3.weight(.semibold))
+                    .lineLimit(2)
+                if let detail = detailLine {
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.subdued)
+                        .lineLimit(2)
+                }
+                if let suggestion = store.suggestion(for: attraction) {
+                    Label(suggestionText(suggestion), systemImage: "clock.arrow.circlepath")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color(PaletteColor.mint))
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
     }
 
     /// Park name on the favorites list, plus whatever else the feed knows about the ride.
@@ -134,6 +157,11 @@ struct RideRow: View {
 
     private func clock(_ date: Date) -> String {
         ClockText.time(date, style: hub.settings.timeStyle)
+    }
+
+    private func suggestionText(_ point: WaitForecastPoint) -> String {
+        let time = ClockText.hour(point.time, style: hub.settings.timeStyle, in: store.timeZone(for: attraction))
+        return point.waitMinutes == 0 ? "No wait around \(time)" : "About \(point.waitMinutes) min around \(time)"
     }
 }
 
@@ -245,6 +273,7 @@ struct ParksDetailView: View {
     @Environment(HubModel.self) private var hub
     let store: ParksStore
     @State private var selection = ParksDetailView.favoritesID
+    @State private var openRide: LiveAttraction?
 
     private static let favoritesID = "favorites"
 
@@ -290,6 +319,11 @@ struct ParksDetailView: View {
             }
         }
         .refreshable { await store.refresh() }
+        .sheet(item: $openRide) { ride in
+            RideDetailView(rideID: ride.id, store: store)
+                .environment(hub)
+                .hubAppearance(hub.theme)
+        }
     }
 
     private var parkPicker: some View {
@@ -334,7 +368,7 @@ struct ParksDetailView: View {
             )
         } else {
             ForEach(store.favorites) { attraction in
-                RideRow(attraction: attraction, store: store, showsPark: true)
+                RideRow(attraction: attraction, store: store, showsPark: true) { openRide = attraction }
             }
         }
     }
@@ -351,7 +385,7 @@ struct ParksDetailView: View {
             )
         } else {
             ForEach(rows) { attraction in
-                RideRow(attraction: attraction, store: store)
+                RideRow(attraction: attraction, store: store) { openRide = attraction }
             }
         }
     }

@@ -1,3 +1,4 @@
+import AppIntents
 import AuroraCore
 import Observation
 import SwiftUI
@@ -79,12 +80,38 @@ final class ParksStore {
         followedParks.first { $0.id == attraction.parkID }?.name
     }
 
+    /// The latest data for one attraction.
+    func attraction(id: String) -> LiveAttraction? {
+        attractions.first { $0.id == id }
+    }
+
+    /// The park's own time zone, so "8 PM" means 8 PM at the park.
+    func timeZone(for attraction: LiveAttraction) -> TimeZone {
+        if let parkID = attraction.parkID, let schedule = schedules[parkID] {
+            return schedule.timeZone
+        }
+        return live.values.first { $0.attractions.contains { $0.id == attraction.id } }?.timeZone ?? .current
+    }
+
+    /// When the attraction's park closes today, if its hours are known.
+    func closing(for attraction: LiveAttraction, at now: Date = Date()) -> Date? {
+        guard let parkID = attraction.parkID, let schedule = schedules[parkID] else { return nil }
+        return schedule.operatingHours(on: schedule.parkDay(at: now))?.closes
+    }
+
+    /// A better time to ride later today, when waiting would save real time.
+    func suggestion(for attraction: LiveAttraction, at now: Date = Date()) -> WaitForecastPoint? {
+        RideForecast.suggestion(for: attraction, now: now, closing: closing(for: attraction, at: now))
+    }
+
     func isFavorite(_ attraction: LiveAttraction) -> Bool {
         hub.settings.parks.favoriteAttractionIDs.contains(attraction.id)
     }
 
     func toggleFavorite(_ attraction: LiveAttraction) {
         hub.update { $0.parks.favoriteAttractionIDs.formSymmetricDifference([attraction.id]) }
+        // Siri learns favorite ride names, so "What's the wait for Slinky Dog Dash?" works.
+        AuroraShortcuts.updateAppShortcutParameters()
     }
 
     // MARK: Refreshing
@@ -127,7 +154,20 @@ final class ParksStore {
         }
         problem = nil
         updatedAt = Date()
+        saveRideDirectory()
         return .ok
+    }
+
+    /// Keeps the names of the rides in followed parks on disk, for Siri to match
+    /// against. Written only when the list changes.
+    private func saveRideDirectory() {
+        guard !hub.isDemo else { return }
+        let entries = RideDirectory.entries(from: Array(live.values), parks: followedParks)
+        guard !entries.isEmpty else { return }
+        let file = SiriData.rideDirectoryFile
+        guard file.load() != entries else { return }
+        try? file.save(entries)
+        AuroraShortcuts.updateAppShortcutParameters()
     }
 
     /// Hours change rarely, so they are fetched every three hours, or when a followed park has none.

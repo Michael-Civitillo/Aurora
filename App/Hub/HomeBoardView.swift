@@ -7,25 +7,23 @@ struct HomeBoardView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let modules = hub.enabledModules
             let columns = BoardLayout.columns(
-                for: hub.enabledModules.map { $0.id },
+                for: modules.map { $0.id },
+                weights: modules.map { $0.boardWeight },
                 columnCount: columnCount(for: proxy.size)
             )
             VStack(spacing: 20) {
                 HeaderView()
+                ForEach(Array(banners.enumerated()), id: \.offset) { _, banner in
+                    banner
+                }
                 if columns.isEmpty {
                     emptyBoard
                 } else {
                     HStack(alignment: .top, spacing: 20) {
                         ForEach(Array(columns.enumerated()), id: \.offset) { _, moduleIDs in
-                            VStack(spacing: 20) {
-                                ForEach(moduleIDs, id: \.self) { id in
-                                    if let module = hub.module(id) {
-                                        TileCard(module: module)
-                                    }
-                                }
-                            }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            BoardColumn(modules: moduleIDs.compactMap { hub.module($0) })
                         }
                     }
                 }
@@ -33,6 +31,11 @@ struct HomeBoardView: View {
             .padding(24)
         }
         .background(AuroraBackground(theme: hub.theme))
+    }
+
+    /// Urgent news from the tiles, such as a tornado warning.
+    private var banners: [AnyView] {
+        hub.enabledModules.compactMap { $0.banner() }
     }
 
     /// Three columns in landscape, two in portrait, one when the window is narrow.
@@ -158,6 +161,27 @@ struct FamilyStrip: View {
                     .accessibilityLabel(member.name)
             }
         }
+    }
+}
+
+/// A column of tiles, each as tall as its share of the column's weight.
+private struct BoardColumn: View {
+    let modules: [any HubModule]
+    private let spacing: CGFloat = 20
+
+    var body: some View {
+        GeometryReader { proxy in
+            let total = modules.reduce(0) { $0 + $1.boardWeight }
+            let usable = max(0, proxy.size.height - spacing * CGFloat(max(modules.count - 1, 0)))
+            VStack(spacing: spacing) {
+                ForEach(modules.indices, id: \.self) { index in
+                    let module = modules[index]
+                    TileCard(module: module)
+                        .frame(height: total > 0 ? usable * module.boardWeight / total : usable)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

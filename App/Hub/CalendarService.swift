@@ -1,0 +1,372 @@
+import AuroraCore
+import EventKit
+import Observation
+import SwiftUI
+import UIKit
+
+/// The iPad's calendars, shared by every tile that shows events: the calendar,
+/// countdowns and meals.
+///
+/// Aurora never talks to Google or iCloud itself. iPadOS syncs those accounts, and
+/// EventKit hands the events over, so any calendar the iPad can show works here.
+@MainActor
+@Observable
+final class CalendarService {
+    enum Access {
+        /// The family has not been asked yet.
+        case notAsked
+        case granted
+        /// Aurora may add events but not read them, so it has nothing to show.
+        case writeOnly
+        case denied
+    }
+
+    private(set) var access = Access.notAsked
+    /// Every calendar on the iPad, grouped by account.
+    private(set) var calendars: [CalendarInfo] = []
+
+    let eventStore = EKEventStore()
+    let isDemo: Bool
+    @ObservationIgnored private var listeners: [@MainActor () -> Void] = []
+    @ObservationIgnored private var changeObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private let loop = RefreshLoop()
+
+    init(isDemo: Bool) {
+        self.isDemo = isDemo
+        refreshAccess()
+        loadCalendars()
+    }
+
+    // MARK: Access
+
+    func refreshAccess() {
+        guard !isDemo else {
+            access = .granted
+            return
+        }
+        access = switch EKEventStore.authorizationStatus(for: .event) {
+        case .fullAccess: .granted
+        case .writeOnly: .writeOnly
+        case .notDetermined: .notAsked
+        default: .denied
+        }
+    }
+
+    func requestAccess() async {
+        guard !isDemo else { return }
+        _ = try? await eventStore.requestFullAccessToEvents()
+        refreshAccess()
+        changed()
+    }
+
+    // MARK: Keeping current
+
+    /// Calls `listener` whenever events may have changed.
+    func onChange(_ listener: @escaping @MainActor () -> Void) {
+        listeners.append(listener)
+    }
+
+    func start() {
+        guard !isDemo else {
+            changed()
+            return
+        }
+        if changeObserver == nil {
+            changeObserver = NotificationCenter.default.addObserver(
+                forName: .EKEventStoreChanged,
+                object: eventStore,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in self?.changed() }
+            }
+        }
+        // Every five minutes, ask iPadOS to sync its calendar accounts and read the result.
+        // This also moves countdowns and meals on to the next day after midnight.
+        loop.start(every: 300) { [weak self] in
+            guard let self else { return .failed }
+            self.refreshAccess()
+            if self.access == .granted {
+                self.eventStore.refreshSourcesIfNecessary()
+            }
+            self.changed()
+            return .ok
+        }
+    }
+
+    func stop() {
+        loop.stop()
+    }
+
+    /// Tells every tile to reload, for instance after the family edits an event.
+    func changed() {
+        loadCalendars()
+        for listener in listeners {
+            listener()
+        }
+    }
+
+    private func loadCalendars() {
+        if isDemo {
+            calendars = DemoMode.calendars
+            return
+        }
+        guard access == .granted else {
+            calendars = []
+            return
+        }
+        calendars = eventStore.calendars(for: .event)
+            .map(CalendarInfo.init)
+            .sorted { ($0.account, $0.title) < ($1.account, $1.title) }
+    }
+
+    // MARK: Reading
+
+    func calendarName(for id: String) -> String? {
+        calendars.first { $0.id == id }?.title
+    }
+
+    /// Events from the start of `first` to the start of `last` in the given calendars.
+    /// Each event takes the color of the family member who owns its calendar.
+    func events(from first: LocalDay, to last: LocalDay, calendarIDs: Set<String>, family: [FamilyMember]) -> LoadedEvents {
+        guard access == .granted, !calendarIDs.isEmpty else { return LoadedEvents() }
+        if isDemo {
+            let start = first.start(in: .current), end = last.start(in: .current)
+            let events = DemoMode.events(around: .today, family: family)
+                .filter { calendarIDs.contains($0.calendarID) && $0.end > start && $0.start < end }
+            return LoadedEvents(events: events)
+        }
+        let calendars = eventStore.calendars(for: .event).filter { calendarIDs.contains($0.calendarIdentifier) }
+        guard !calendars.isEmpty else { return LoadedEvents() }
+        let predicate = eventStore.predicateForEvents(
+            withStart: first.start(in: .current),
+            end: last.start(in: .current),
+            calendars: calendars
+        )
+        var loaded = LoadedEvents()
+        for event in eventStore.events(matching: predicate) {
+            guard let start = event.startDate, let end = event.endDate else { continue }
+            let id = "\(event.calendarItemIdentifier)|\(Int(start.timeIntervalSince1970))"
+            let calendarID = event.calendar?.calendarIdentifier ?? ""
+            loaded.sources[id] = event
+            loaded.events.append(AgendaEvent(
+                id: id,
+                title: event.title ?? "Untitled",
+                start: start,
+                end: end,
+                isAllDay: event.isAllDay,
+                calendarID: calendarID,
+                calendarName: event.calendar?.title ?? "",
+                color: family.owner(ofCalendar: calendarID)?.color.rgb ?? RGBColor(cgColor: event.calendar?.cgColor),
+                location: event.location
+            ))
+        }
+        return loaded
+    }
+}
+
+/// Events read from EventKit, with the EventKit objects kept for editing.
+struct LoadedEvents {
+    var events: [AgendaEvent] = []
+    var sources: [String: EKEvent] = [:]
+}
+
+/// A calendar on this iPad, such as "Family" in a Google account.
+struct CalendarInfo: Identifiable, Hashable {
+    let id: String
+    let title: String
+    /// The account the calendar belongs to, such as "Gmail" or "iCloud".
+    let account: String
+    let color: RGBColor
+}
+
+extension CalendarInfo {
+    init(_ calendar: EKCalendar) {
+        self.init(
+            id: calendar.calendarIdentifier,
+            title: calendar.title,
+            account: calendar.source?.title ?? "",
+            color: RGBColor(cgColor: calendar.cgColor)
+        )
+    }
+}
+
+extension RGBColor {
+    /// Converts a calendar's color, falling back to sky blue when it has none.
+    init(cgColor: CGColor?) {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        if let cgColor, UIColor(cgColor: cgColor).getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
+            self = RGBColor(red: Double(red), green: Double(green), blue: Double(blue))
+        } else {
+            self = PaletteColor.sky.rgb
+        }
+    }
+}
+
+// MARK: - Adding and editing events
+
+/// What the event editor should open with.
+struct EditorRequest: Identifiable {
+    let id = UUID()
+    /// The event to change, or nil to create one.
+    var event: EKEvent?
+    /// When a new event should start.
+    var start: Date
+    var isAllDay = false
+    /// The calendar for a new event. Nil uses the iPad's default calendar.
+    var calendarID: String?
+
+    /// A new event on `day`: at the next full hour if that is today, otherwise at 9 in the morning.
+    static func new(on day: LocalDay, now: Date = Date()) -> EditorRequest {
+        let dayStart = day.start(in: .current)
+        if day == LocalDay(now, in: .current) {
+            let hoursIntoDay = (now.timeIntervalSince(dayStart) / 3600).rounded(.up)
+            return EditorRequest(event: nil, start: dayStart.addingTimeInterval(min(hoursIntoDay, 23) * 3600))
+        }
+        return EditorRequest(event: nil, start: dayStart.addingTimeInterval(9 * 3600))
+    }
+
+    /// A new all-day event on `day`, in the given calendar.
+    static func allDay(on day: LocalDay, calendarID: String?) -> EditorRequest {
+        EditorRequest(event: nil, start: day.start(in: .current), isAllDay: true, calendarID: calendarID)
+    }
+
+    static func edit(_ event: EKEvent) -> EditorRequest {
+        EditorRequest(event: event, start: event.startDate ?? Date())
+    }
+}
+
+/// The system's own event editor, so adding an event works exactly as it does in Calendar.
+struct EventEditor: UIViewControllerRepresentable {
+    let eventStore: EKEventStore
+    let request: EditorRequest
+    let onFinish: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onFinish: onFinish)
+    }
+
+    func makeUIViewController(context: Context) -> EKEventEditViewController {
+        let controller = EKEventEditViewController()
+        controller.eventStore = eventStore
+        if let event = request.event {
+            controller.event = event
+        } else {
+            let event = EKEvent(eventStore: eventStore)
+            event.startDate = request.start
+            event.endDate = request.start.addingTimeInterval(3600)
+            event.isAllDay = request.isAllDay
+            event.calendar = request.calendarID.flatMap { eventStore.calendar(withIdentifier: $0) }
+                ?? eventStore.defaultCalendarForNewEvents
+            controller.event = event
+        }
+        controller.editViewDelegate = context.coordinator
+        return controller
+    }
+
+    func updateUIViewController(_ controller: EKEventEditViewController, context: Context) {}
+
+    final class Coordinator: NSObject, EKEventEditViewDelegate {
+        private let onFinish: () -> Void
+
+        init(onFinish: @escaping () -> Void) {
+            self.onFinish = onFinish
+        }
+
+        func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
+            onFinish()
+        }
+    }
+}
+
+extension View {
+    /// Presents the system event editor for `request` and reloads every tile afterwards.
+    func eventEditor(_ request: Binding<EditorRequest?>, service: CalendarService) -> some View {
+        sheet(item: request) { current in
+            EventEditor(eventStore: service.eventStore, request: current) {
+                request.wrappedValue = nil
+                service.changed()
+            }
+            .ignoresSafeArea()
+        }
+    }
+}
+
+/// Shown in place of events until Aurora may read the iPad's calendars.
+struct CalendarAccessView: View {
+    let service: CalendarService
+    var isCompact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            switch service.access {
+            case .notAsked:
+                Text("See everyone's plans here.")
+                    .font(isCompact ? .headline : .title2.weight(.bold))
+                Text("Aurora shows the calendars already on this iPad. Add your Google or iCloud account in the iPad's Settings, then connect.")
+                    .font(.subheadline)
+                    .foregroundStyle(.subdued)
+                Button("Connect Calendar") {
+                    Task { await service.requestAccess() }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+            case .writeOnly, .denied:
+                Text("Calendar access is off.")
+                    .font(isCompact ? .headline : .title2.weight(.bold))
+                Text("Allow full access for Aurora in the iPad's Settings to show events here.")
+                    .font(.subheadline)
+                    .foregroundStyle(.subdued)
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+            case .granted:
+                EmptyView()
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A list of the iPad's calendars with a switch beside each.
+struct CalendarToggleList: View {
+    let calendars: [CalendarInfo]
+    let isOn: (CalendarInfo) -> Binding<Bool>
+    /// A note shown instead of a switch, for calendars another tile has claimed.
+    var note: (CalendarInfo) -> String? = { _ in nil }
+
+    var body: some View {
+        ForEach(calendars) { calendar in
+            if let note = note(calendar) {
+                HStack {
+                    label(calendar)
+                    Spacer()
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.subdued)
+                }
+            } else {
+                Toggle(isOn: isOn(calendar)) {
+                    label(calendar)
+                }
+            }
+        }
+    }
+
+    private func label(_ calendar: CalendarInfo) -> some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(Color(calendar.color))
+                .frame(width: 14, height: 14)
+            VStack(alignment: .leading) {
+                Text(calendar.title)
+                Text(calendar.account)
+                    .font(.footnote)
+                    .foregroundStyle(.subdued)
+            }
+        }
+    }
+}

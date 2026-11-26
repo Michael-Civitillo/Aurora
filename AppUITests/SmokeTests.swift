@@ -24,7 +24,10 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(text("Calendar").waitForExistence(timeout: 40), "The home board did not appear")
         XCTAssertTrue(text("Weather").exists, "The weather tile is missing")
         XCTAssertTrue(text("Parks").exists, "The parks tile is missing")
-        XCTAssertTrue(text("Taco night").waitForExistence(timeout: 10), "The demo family's events are missing")
+        XCTAssertTrue(text("Countdowns").exists, "The countdowns tile is missing")
+        XCTAssertTrue(text("Meals").exists, "The meals tile is missing")
+        XCTAssertTrue(text("Soccer practice").waitForExistence(timeout: 10), "The demo family's events are missing")
+        XCTAssertTrue(text("Taco night").exists, "Tonight's dinner is missing from the meals tile")
         let updated = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Updated'")).firstMatch
         let hasLiveData = updated.waitForExistence(timeout: 45)
         record("01-home", note: hasLiveData ? "live data arrived" : "no live data within 45 seconds")
@@ -35,6 +38,10 @@ final class SmokeTests: XCTestCase {
         record("02-parks-favorites")
         tap("Magic Kingdom Park")
         record("03-parks-one-park")
+        tap("TRON Lightcycle / Run")
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), "The ride's screen did not open")
+        record("03b-ride-detail")
+        app.buttons["Done"].tap()
         tap("Home")
 
         // Weather
@@ -44,8 +51,20 @@ final class SmokeTests: XCTestCase {
         record("04-weather")
         tap("Home")
 
+        // Countdowns and meals
+        XCTAssertTrue(text("Countdowns").waitForExistence(timeout: 15), "Did not return to the home board from weather")
+        text("Countdowns").tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The countdowns screen did not open")
+        record("04b-countdowns")
+        tap("Home")
+        XCTAssertTrue(text("Meals").waitForExistence(timeout: 15), "Did not return to the home board from countdowns")
+        text("Meals").tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The meals screen did not open")
+        record("04c-meals")
+        tap("Home")
+
         // Calendar, in each of its three views
-        XCTAssertTrue(text("Calendar").waitForExistence(timeout: 15), "Did not return to the home board from weather")
+        XCTAssertTrue(text("Calendar").waitForExistence(timeout: 15), "Did not return to the home board from meals")
         text("Calendar").tap()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The calendar screen did not open")
         record("05-calendar-week")
@@ -65,30 +84,59 @@ final class SmokeTests: XCTestCase {
             ("Family", "Family"),
             ("Home board and look", "Home board and look"),
             ("Hub mode", "Hub mode"),
+            ("Photo frame", "Photo frame"),
+            ("Ask Siri", "Ask Siri"),
             ("Calendar", "Calendar"),
             ("Weather", "Weather"),
+            ("Meals", "Meals"),
             ("Parks", "Parks"),
+            ("Countdowns", "Countdowns"),
             ("About and credits", "About"),
         ]
         for (index, page) in pages.enumerated() {
             tap(page.0)
             XCTAssertTrue(app.navigationBars[page.1].waitForExistence(timeout: 10), "The \(page.0) page did not open")
-            record("\(index + 9 < 10 ? "0" : "")\(index + 9)-settings-\(page.1.lowercased().replacingOccurrences(of: " ", with: "-"))")
+            record("\(index + 10)-settings-\(page.1.lowercased().replacingOccurrences(of: " ", with: "-"))")
             if page.0 == "Family" {
                 tap("Mia")
                 XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 10), "The person editor did not open")
-                record("09b-settings-family-person")
+                record("10b-settings-family-person")
                 tap("Done")
             }
             app.navigationBars[page.1].buttons.element(boundBy: 0).tap()
             XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Did not return to Settings from \(page.0)")
         }
-        tap("Done")
+        // The photo frame, previewed from its settings page
+        tap("Photo frame")
+        tap("Preview the photo frame")
+        let frame = app.otherElements["photo-frame"]
+        XCTAssertTrue(frame.waitForExistence(timeout: 10), "The photo frame did not appear")
+        sleep(3)
+        record("30-photo-frame")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(text("Calendar").waitForExistence(timeout: 15), "The photo frame did not close")
 
         // The home board again, upright
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(text("Calendar").waitForExistence(timeout: 15), "The home board did not come back")
-        record("16-home-portrait")
+        record("31-home-portrait")
+    }
+
+    /// The storm-warning banner, using demo mode's clearly marked sample alert.
+    @MainActor
+    func testWeatherAlertBanner() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoAlert", "YES"]
+        app.launch()
+
+        let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Weather warning'")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 40), "The warning banner did not appear")
+        record("40-alert-banner")
+        banner.tap()
+        XCTAssertTrue(text("Severe Thunderstorm Warning").waitForExistence(timeout: 15), "The weather screen did not list the warning")
+        record("41-weather-alert")
+        tap("Home")
     }
 
     /// The real calendar path: grant access when iPadOS asks, then add an event with the system editor.
@@ -100,14 +148,14 @@ final class SmokeTests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.buttons["Connect Calendar"].waitForExistence(timeout: 40), "The calendar tile did not offer to connect")
-        record("20-calendar-not-connected")
+        record("50-calendar-not-connected")
         app.buttons["Connect Calendar"].tap()
 
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Full Access"]
         XCTAssertTrue(allow.waitForExistence(timeout: 20), "iPadOS did not ask for calendar access")
         if allow.exists { allow.tap() }
         XCTAssertTrue(text("Today").waitForExistence(timeout: 20), "The calendar tile did not show the agenda once access was granted")
-        record("21-calendar-connected")
+        record("51-calendar-connected")
 
         text("Calendar").tap()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The calendar screen did not open")
@@ -117,12 +165,12 @@ final class SmokeTests: XCTestCase {
         if title.exists {
             title.tap()
             title.typeText("Pancake breakfast")
-            record("22-event-editor")
+            record("52-event-editor")
             saveEvent()
         }
         let added = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Pancake breakfast'")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 20), "The new event did not appear on the calendar")
-        record("23-calendar-with-event")
+        record("53-calendar-with-event")
     }
 
     // MARK: Helpers
