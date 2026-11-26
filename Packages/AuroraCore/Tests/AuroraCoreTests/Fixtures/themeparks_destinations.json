@@ -1,0 +1,100 @@
+{
+ "destinations": [
+  {
+   "id": "e957da41-3552-4cf6-b636-5babc5cbc4e5",
+   "name": "Walt Disney World® Resort",
+   "slug": "waltdisneyworldresort",
+   "externalId": "80007798;entityType=destination",
+   "parks": [
+    {
+     "id": "75ea578a-adc8-4116-a54d-dccb60765ef9",
+     "name": "Magic Kingdom Park"
+    },
+    {
+     "id": "288747d1-8b4f-4a64-867e-ea7c9b27bad8",
+     "name": "Disney's Hollywood Studios"
+    },
+    {
+     "id": "1c84a229-8862-4648-9c71-378ddd2c7693",
+     "name": "Disney's Animal Kingdom Theme Park"
+    },
+    {
+     "id": "b070cbc5-feaa-4b87-a8c1-f94cca037a18",
+     "name": "Disney's Typhoon Lagoon Water Park"
+    },
+    {
+     "id": "47f90d2c-e191-4239-a466-5892ef59a88b",
+     "name": "EPCOT"
+    },
+    {
+     "id": "ead53ea5-22e5-4095-9a83-8c29300d7c63",
+     "name": "Disney's Blizzard Beach Water Park"
+    }
+   ]
+  },
+  {
+   "id": "89db5d43-c434-4097-b71f-f6869f495a22",
+   "name": "Universal Orlando Resort",
+   "slug": "universalresort_orlando",
+   "externalId": "universalresort_orlando",
+   "parks": [
+    {
+     "id": "fe78a026-b91b-470c-b906-9d2266b692da",
+     "name": "Universal Volcano Bay"
+    },
+    {
+     "id": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+     "name": "Universal Studios Florida"
+    },
+    {
+     "id": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+     "name": "Universal Epic Universe"
+    },
+    {
+     "id": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+     "name": "Universal Islands of Adventure"
+    }
+   ]
+  },
+  {
+   "id": "bfc89fd6-314d-44b4-b89e-df1a89cf991e",
+   "name": "Disneyland Resort",
+   "slug": "disneylandresort",
+   "externalId": "80008297;entityType=destination",
+   "parks": [
+    {
+     "id": "832fcd51-ea19-4e77-85c7-75d5843b127c",
+     "name": "Disney California Adventure Park"
+    },
+    {
+     "id": "7340550b-c14d-4def-80bb-acdb51d49a66",
+     "name": "Disneyland Park"
+    }
+   ]
+  },
+  {
+   "id": "8e6bf2ae-77ac-403d-8e10-d7cd9b6c05d7",
+   "name": "Alton Towers Resort",
+   "slug": "altontowersresort",
+   "externalId": "altontowersresort",
+   "parks": [
+    {
+     "id": "0d8ea921-37b1-4a9a-b8ef-5b45afea847b",
+     "name": "Alton Towers"
+    }
+   ]
+  },
+  {
+   "id": "c11ad942-8f5d-4642-862c-30d8b7a414e3",
+   "name": "Attractiepark Toverland",
+   "slug": "toverlandresort",
+   "externalId": "toverlandresort",
+   "parks": [
+    {
+     "id": "f4bd1a23-44f0-444b-a91c-8d24f6ec5b1f",
+     "name": "Attractiepark Toverland"
+    }
+   ]
+  }
+ ]
+}

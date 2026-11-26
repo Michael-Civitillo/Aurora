@@ -1,0 +1,34 @@
+// Build settings for the Aurora app, shared by Debug and Release.
+//
+// To install on your own iPad, copy Local.xcconfig.example to Local.xcconfig
+// and fill in your Apple team and a bundle prefix of your own.
+
+PRODUCT_NAME = $(TARGET_NAME)
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+// Every builder needs a bundle identifier nobody else has registered.
+// Local.xcconfig replaces this prefix.
+AURORA_BUNDLE_PREFIX = com.example
+PRODUCT_BUNDLE_IDENTIFIER = $(AURORA_BUNDLE_PREFIX).aurora
+
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+TARGETED_DEVICE_FAMILY = 2
+SWIFT_VERSION = 5.0
+CODE_SIGN_STYLE = Automatic
+
+// The Info.plist is generated from these keys; there is no plist file to edit.
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = Aurora
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.lifestyle
+INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = Aurora shows calendar events on the home board and lets you add new ones.
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+ENABLE_PREVIEWS = YES
+SWIFT_EMIT_LOC_STRINGS = YES
+
+#include? "Local.xcconfig"

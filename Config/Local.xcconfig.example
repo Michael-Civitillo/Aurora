@@ -1,0 +1,9 @@
+// Copy this file to Local.xcconfig (same folder) and fill in both lines.
+// Local.xcconfig is ignored by git, so your details stay on your Mac.
+
+// Your Apple developer team: the 10-character ID shown at
+// developer.apple.com/account under Membership details.
+DEVELOPMENT_TEAM = ABCDE12345
+
+// Any reverse-domain prefix that is yours, such as com.yourname.
+AURORA_BUNDLE_PREFIX = com.yourname

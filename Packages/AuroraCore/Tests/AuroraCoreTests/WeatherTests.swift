@@ -1,0 +1,174 @@
+import Foundation
+import Testing
+@testable import AuroraCore
+
+private func orlandoReport() throws -> WeatherReport {
+    try OpenMeteo.parseForecast(Fixture.data("openmeteo_forecast_documented"), place: .orlando, fetchedAt: instant(nov26Orlando))
+}
+
+@Suite struct OpenMeteoParsingTests {
+    @Test func currentConditions() throws {
+        let current = try #require(try orlandoReport().current)
+        #expect(current.time == instant(nov26Orlando + 15 * 3600 + 900))
+        #expect(current.temperatureC == 23.6)
+        #expect(current.feelsLikeC == 24.9)
+        #expect(current.humidityPercent == 58)
+        #expect(current.windKph == 12.6)
+        #expect(current.gustKph == 27.4)
+        #expect(current.condition == .partlyCloudy)
+        #expect(current.isDay)
+    }
+
+    @Test func hoursAreExactInstants() throws {
+        let report = try orlandoReport()
+        #expect(report.timeZoneID == "America/New_York")
+        #expect(report.hourly.count == 168)
+        #expect(report.hourly.first?.time == instant(nov26Orlando))
+        #expect(report.hourly[14].temperatureC == 24.0)
+        #expect(report.hourly[3].isDay == false)
+        #expect(report.hourly[12].isDay == true)
+
+        let quarterPastThree = instant(nov26Orlando + 15 * 3600 + 900)
+        let upcoming = report.upcomingHours(from: quarterPastThree, count: 3)
+        #expect(upcoming.map(\.time) == [15, 16, 17].map { instant(nov26Orlando + $0 * 3600) })
+        #expect(report.upcomingHours(from: quarterPastThree, count: 0).isEmpty)
+    }
+
+    @Test func daysCarryTheLocalDate() throws {
+        let report = try orlandoReport()
+        #expect(report.daily.map(\.day) == (0..<7).map { LocalDay(year: 2026, month: 11, day: 26).adding(days: $0) })
+        #expect(report.daily.map(\.condition) == [.partlyCloudy, .rain, .thunderstorm, .overcast, .clear, .mostlyClear, .showers])
+        #expect(report.daily[0].highC == 24.0)
+        #expect(report.daily[0].lowC == 16.8)
+        #expect(report.daily[1].precipitationChance == 70)
+        #expect(report.daily[5].precipitationChance == nil)
+        #expect(report.daily[0].sunrise == instant(nov26Orlando + 6 * 3600 + 54 * 60))
+        #expect(report.daily[0].uvIndexMax == 5.2)
+
+        let lateEvening = instant(nov26Orlando + 23 * 3600)
+        #expect(report.today(at: lateEvening)?.day == LocalDay(year: 2026, month: 11, day: 26))
+        #expect(report.upcomingDays(from: lateEvening.addingTimeInterval(2 * 3600), count: 3).first?.day == LocalDay(year: 2026, month: 11, day: 27))
+    }
+
+    @Test func datesHoldEastOfGreenwichToo() throws {
+        // Local midnight on 26 November in Tokyo is 15:00 UTC on the 25th.
+        let tokyoMidnight = Int(nov26UTC) - 9 * 3600
+        let json = """
+        {"utc_offset_seconds":32400,"timezone":"Asia/Tokyo",
+         "daily":{"time":[\(tokyoMidnight),\(tokyoMidnight + 86_400)],"weather_code":[0,3],
+                  "temperature_2m_max":[14.5,12.0],"temperature_2m_min":[6.0,5.5]}}
+        """
+        let tokyo = Place(name: "Tokyo", latitude: 35.68, longitude: 139.69)
+        let report = try OpenMeteo.parseForecast(Data(json.utf8), place: tokyo, fetchedAt: instant(0))
+        #expect(report.daily.map(\.day) == [LocalDay(year: 2026, month: 11, day: 26), LocalDay(year: 2026, month: 11, day: 27)])
+        #expect(report.current == nil)
+        #expect(report.timeZone.identifier == "Asia/Tokyo")
+    }
+
+    @Test func gapsInTheDataAreSkipped() throws {
+        let json = """
+        {"utc_offset_seconds":0,"timezone":"GMT",
+         "hourly":{"time":[3600,7200,10800],"temperature_2m":[10.5,null,12.0],"weather_code":[1,2]}}
+        """
+        let report = try OpenMeteo.parseForecast(Data(json.utf8), place: .orlando, fetchedAt: instant(0))
+        #expect(report.hourly.map(\.temperatureC) == [10.5, 12.0])
+        #expect(report.hourly.map(\.condition) == [.mostlyClear, .unknown])
+    }
+
+    @Test func anEmptyOrErrorBodyIsUnreadable() {
+        #expect(throws: FeedError.self) {
+            try OpenMeteo.parseForecast(Data("{}".utf8), place: .orlando, fetchedAt: instant(0))
+        }
+        #expect(throws: FeedError.self) {
+            try OpenMeteo.parseForecast(Data(#"{"error":true,"reason":"Daily API request limit exceeded."}"#.utf8), place: .orlando, fetchedAt: instant(0))
+        }
+    }
+
+    @Test func placeSearchResults() throws {
+        let places = try OpenMeteo.parsePlaces(Fixture.data("openmeteo_places"))
+        #expect(places.count == 4)
+        let orlando = try #require(places.first)
+        #expect(orlando == Place.orlando)
+        #expect(orlando.subtitle == "Florida, United States")
+        #expect(try OpenMeteo.parsePlaces(Data(#"{"generationtime_ms":0.08}"#.utf8)).isEmpty)
+    }
+}
+
+@Suite struct OpenMeteoClientTests {
+    @Test func theForecastRequestAsksForMetricUnixTimeData() {
+        let url = OpenMeteoClient.forecastRequest(for: .orlando).absoluteString
+        #expect(url.hasPrefix("https://api.open-meteo.com/v1/forecast?"))
+        for expected in ["latitude=28.53834", "longitude=-81.37924", "timeformat=unixtime", "timezone=auto", "temperature_unit=celsius", "forecast_days=7"] {
+            #expect(url.contains(expected), "missing \(expected)")
+        }
+    }
+
+    @Test func fetchesAndParsesAReport() async throws {
+        let body = try Fixture.data("openmeteo_forecast_documented")
+        let http = StubHTTPClient { _ in HTTPResponse(statusCode: 200, data: body) }
+        let report = try await OpenMeteoClient(http: http).report(for: .orlando)
+        #expect(report.daily.count == 7)
+        #expect(http.urls.count == 1)
+    }
+
+    @Test func theDailyLimitSurfacesAsRateLimited() async {
+        let limited = OpenMeteoClient(http: StubHTTPClient { _ in
+            HTTPResponse(statusCode: 429, data: Data(#"{"error":true,"reason":"Daily API request limit exceeded."}"#.utf8))
+        })
+        await #expect(throws: FeedError.rateLimited) { try await limited.report(for: .orlando) }
+    }
+
+    @Test func shortQueriesNeverReachTheNetwork() async throws {
+        let http = StubHTTPClient { _ in HTTPResponse(statusCode: 200, data: Data("{}".utf8)) }
+        let client = OpenMeteoClient(http: http)
+        #expect(try await client.places(matching: " a ").isEmpty)
+        #expect(http.urls.isEmpty)
+        _ = try await client.places(matching: "Winter Garden", limit: 3)
+        let asked = try #require(http.urls.first?.absoluteString)
+        #expect(asked.hasPrefix("https://geocoding-api.open-meteo.com/v1/search?"))
+        #expect(asked.contains("name=Winter%20Garden"))
+        #expect(asked.contains("count=3"))
+    }
+}
+
+@Suite struct WeatherPresentationTests {
+    @Test func weatherCodesMapToConditions() {
+        #expect(WeatherCondition(wmoCode: 0) == .clear)
+        #expect(WeatherCondition(wmoCode: 48) == .fog)
+        #expect(WeatherCondition(wmoCode: 65) == .heavyRain)
+        #expect(WeatherCondition(wmoCode: 95) == .thunderstorm)
+        #expect(WeatherCondition(wmoCode: 99) == .thunderstormWithHail)
+        #expect(WeatherCondition(wmoCode: 1234) == .unknown)
+        #expect(WeatherCondition.clear.symbolName(isDay: true) == "sun.max.fill")
+        #expect(WeatherCondition.clear.symbolName(isDay: false) == "moon.stars.fill")
+        #expect(WeatherCondition.rain.isWet)
+        #expect(!WeatherCondition.overcast.isWet)
+        for condition in WeatherCondition.allCases {
+            #expect(!condition.label.isEmpty)
+            #expect(!condition.symbolName(isDay: true).isEmpty)
+        }
+    }
+
+    @Test func readingsConvertToTheFamilysUnits() {
+        #expect(WeatherFormat.degrees(celsius: 0, in: .us) == 32)
+        #expect(WeatherFormat.degrees(celsius: 100, in: .us) == 212)
+        #expect(WeatherFormat.temperature(celsius: 23.6, in: .us) == "74°")
+        #expect(WeatherFormat.temperature(celsius: 23.6, in: .metric) == "24°")
+        #expect(WeatherFormat.temperature(celsius: -0.4, in: .metric) == "0°")
+        #expect(WeatherFormat.wind(kph: 12.6, in: .us) == "8 mph")
+        #expect(WeatherFormat.wind(kph: 12.6, in: .metric) == "13 km/h")
+    }
+
+    @Test func tipsFitTheDay() throws {
+        let days = try orlandoReport().daily
+        #expect(WeatherAdvice.tips(for: days[0]).isEmpty)                                    // mild and dry
+        #expect(WeatherAdvice.tips(for: days[1]).map(\.text) == ["Bring an umbrella."])      // 70% rain
+        #expect(WeatherAdvice.tips(for: days[2]).first?.text == "Storms likely. Plan some indoor time.")
+        #expect(WeatherAdvice.tips(for: days[4]).map(\.text) == ["Jacket weather in the morning.", "Strong sun. Sunscreen on."])
+
+        let scorcher = DailyWeather(day: days[0].day, highC: 35, lowC: 26, precipitationChance: 80, condition: .showers, uvIndexMax: 10)
+        #expect(WeatherAdvice.tips(for: scorcher).count == 3)
+        let freezing = DailyWeather(day: days[0].day, highC: 4, lowC: -3, condition: .clear)
+        #expect(WeatherAdvice.tips(for: freezing).map(\.text) == ["Bundle up. It stays cold."])
+    }
+}

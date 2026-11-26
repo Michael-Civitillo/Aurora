@@ -1,0 +1,423 @@
+import AuroraCore
+import SwiftUI
+
+// MARK: Wait badge
+
+/// The colored block that shows a ride's wait, or why it has none.
+struct WaitBadge: View {
+    let attraction: LiveAttraction
+    let thresholds: WaitBandThresholds
+    var isCompact = false
+
+    var body: some View {
+        content
+            .frame(width: isCompact ? 58 : 68, height: isCompact ? 46 : 54)
+            .background(fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spokenText)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let wait = attraction.currentWait {
+            VStack(spacing: -3) {
+                Text("\(wait)")
+                    .font(.system(size: isCompact ? 21 : 25, weight: .heavy))
+                    .monospacedDigit()
+                Text("min")
+                    .font(.caption2.weight(.bold))
+            }
+            .foregroundStyle(.black.opacity(0.8))
+        } else {
+            VStack(spacing: 1) {
+                Image(systemName: statusSymbol)
+                    .font(.subheadline.weight(.bold))
+                Text(statusText)
+                    .font(.caption2.weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(attraction.status == .down ? Color.black.opacity(0.8) : Color.secondary)
+        }
+    }
+
+    private var fill: Color {
+        if let wait = attraction.currentWait {
+            return thresholds.band(forMinutes: wait).color
+        }
+        return attraction.status == .down ? Color(PaletteColor.tangerine) : Color.secondary.opacity(0.18)
+    }
+
+    private var statusSymbol: String {
+        switch attraction.status {
+        case .operating: "checkmark"
+        case .down: "exclamationmark.triangle.fill"
+        case .refurbishment: "wrench.and.screwdriver.fill"
+        case .closed, .unknown: "moon.zzz.fill"
+        }
+    }
+
+    private var statusText: String {
+        switch attraction.status {
+        case .operating: "Open"
+        case .down: "Down"
+        case .refurbishment: "Refurb"
+        case .closed: "Closed"
+        case .unknown: "No info"
+        }
+    }
+
+    private var spokenText: String {
+        attraction.currentWait.map { "\($0) minute wait" } ?? statusText
+    }
+}
+
+// MARK: Ride row
+
+struct RideRow: View {
+    @Environment(HubModel.self) private var hub
+    let attraction: LiveAttraction
+    let store: ParksStore
+    var showsPark = false
+    var isCompact = false
+
+    var body: some View {
+        HStack(spacing: 14) {
+            WaitBadge(attraction: attraction, thresholds: hub.settings.parks.thresholds, isCompact: isCompact)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(attraction.name)
+                    .font(isCompact ? .headline : .title3.weight(.semibold))
+                    .lineLimit(2)
+                if let detail = detailLine {
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+            if !isCompact {
+                Button {
+                    store.toggleFavorite(attraction)
+                } label: {
+                    Image(systemName: store.isFavorite(attraction) ? "star.fill" : "star")
+                        .font(.title2)
+                        .foregroundStyle(store.isFavorite(attraction) ? Color(PaletteColor.sunshine) : Color.secondary)
+                        .frame(width: 52, height: 52)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.isFavorite(attraction) ? "Remove from favorites" : "Add to favorites")
+            }
+        }
+    }
+
+    /// Park name on the favorites list, plus whatever else the feed knows about the ride.
+    private var detailLine: String? {
+        var parts: [String] = []
+        if showsPark, let park = store.parkName(for: attraction) {
+            parts.append(park)
+        }
+        if attraction.status == .operating {
+            if let single = attraction.singleRiderWait {
+                parts.append("Single rider \(single) min")
+            }
+            if let window = attraction.returnTime, window.state == .available, let start = window.start {
+                parts.append("Return time \(clock(start))")
+            }
+            if let paid = attraction.paidReturnTime, paid.state == .available, let price = paid.formattedPrice {
+                parts.append("Paid return \(price)")
+            }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
+    }
+
+    private func clock(_ date: Date) -> String {
+        ClockText.time(date, style: hub.settings.timeStyle)
+    }
+}
+
+// MARK: Tile
+
+/// Favorites when the family has starred rides; otherwise how busy each park is.
+struct ParksTile: View {
+    @Environment(HubModel.self) private var hub
+    let store: ParksStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if store.followedParks.isEmpty {
+                hint("Choose parks to follow in Settings.")
+            } else if store.live.isEmpty {
+                Spacer(minLength: 0)
+            } else if store.favorites.isEmpty {
+                parkPulses
+            } else {
+                favoriteRows
+            }
+            Spacer(minLength: 0)
+            FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+        }
+    }
+
+    private var favoriteRows: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(store.favorites) { attraction in
+                    RideRow(attraction: attraction, store: store, showsPark: true, isCompact: true)
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private var parkPulses: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(store.followedParks) { park in
+                    ParkPulseRow(park: park, pulse: store.pulse(for: park.id), thresholds: hub.settings.parks.thresholds)
+                }
+                hint("Star rides to pin them here.")
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+    }
+}
+
+/// One park's average wait and its longest line.
+struct ParkPulseRow: View {
+    let park: FollowedPark
+    let pulse: ParkPulse
+    let thresholds: WaitBandThresholds
+
+    var body: some View {
+        HStack(spacing: 12) {
+            averageBadge
+            VStack(alignment: .leading, spacing: 2) {
+                Text(park.name)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text(summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var averageBadge: some View {
+        VStack(spacing: -3) {
+            Text(pulse.averageWait.map(String.init) ?? "–")
+                .font(.system(size: 21, weight: .heavy))
+                .monospacedDigit()
+            Text("avg")
+                .font(.caption2.weight(.bold))
+        }
+        .foregroundStyle(pulse.averageWait == nil ? Color.secondary : Color.black.opacity(0.8))
+        .frame(width: 58, height: 46)
+        .background(
+            pulse.averageWait.map { thresholds.band(forMinutes: $0).color } ?? Color.secondary.opacity(0.18),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+    }
+
+    private var summary: String {
+        guard let longest = pulse.longest, let wait = longest.currentWait else {
+            return "No waits posted right now"
+        }
+        return "Longest: \(longest.name), \(wait) min"
+    }
+}
+
+// MARK: Full screen
+
+/// Every ride in a park, or the family's favorites across parks.
+struct ParksDetailView: View {
+    @Environment(HubModel.self) private var hub
+    let store: ParksStore
+    @State private var selection = ParksDetailView.favoritesID
+
+    private static let favoritesID = "favorites"
+
+    var body: some View {
+        VStack(spacing: 16) {
+            parkPicker
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    if selection == Self.favoritesID {
+                        favoritesSection
+                    } else {
+                        parkSection(parkID: selection)
+                    }
+                    FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+                        .padding(.top, 4)
+                }
+                .padding(22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .hubCard()
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
+            }
+        }
+        .padding(.top, 12)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Sort", selection: hub.binding(\.parks.sort)) {
+                        Text("Longest wait first").tag(RideSort.longestWait)
+                        Text("Shortest wait first").tag(RideSort.shortestWait)
+                        Text("By name").tag(RideSort.name)
+                    }
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                }
+            }
+        }
+        .onAppear {
+            if store.favorites.isEmpty, let first = store.followedParks.first {
+                selection = first.id
+            }
+        }
+        .refreshable { await store.refresh() }
+    }
+
+    private var parkPicker: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 10) {
+                chip(id: Self.favoritesID, title: "Favorites", symbol: "star.fill")
+                ForEach(store.followedParks) { park in
+                    chip(id: park.id, title: park.name, symbol: nil)
+                }
+            }
+            .padding(.horizontal, 24)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func chip(id: String, title: String, symbol: String?) -> some View {
+        Button {
+            selection = id
+        } label: {
+            HStack(spacing: 6) {
+                if let symbol {
+                    Image(systemName: symbol)
+                }
+                Text(title)
+            }
+            .font(.headline)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .background(selection == id ? AnyShapeStyle(Color(PaletteColor.grape)) : AnyShapeStyle(Material.regular), in: Capsule())
+            .foregroundStyle(selection == id ? Color.white : Color.primary)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var favoritesSection: some View {
+        if store.favorites.isEmpty {
+            ContentUnavailableView(
+                "No favorites yet",
+                systemImage: "star",
+                description: Text("Pick a park above and tap the star beside the rides your family loves.")
+            )
+        } else {
+            ForEach(store.favorites) { attraction in
+                RideRow(attraction: attraction, store: store, showsPark: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func parkSection(parkID: String) -> some View {
+        let rows = store.rows(for: parkID)
+        ParkHoursHeader(schedule: store.schedules[parkID], pulse: store.pulse(for: parkID))
+        if rows.isEmpty {
+            ContentUnavailableView(
+                "Nothing to show yet",
+                systemImage: "hourglass",
+                description: Text("This park has not posted any waits.")
+            )
+        } else {
+            ForEach(rows) { attraction in
+                RideRow(attraction: attraction, store: store)
+            }
+        }
+    }
+}
+
+/// Today's hours for a park and how busy it is.
+struct ParkHoursHeader: View {
+    @Environment(HubModel.self) private var hub
+    let schedule: ParkSchedule?
+    let pulse: ParkPulse
+
+    var body: some View {
+        TimelineView(.everyMinute) { timeline in
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    ForEach(pills(at: timeline.date), id: \.text) { pill in
+                        Pill(text: pill.text, symbol: pill.symbol, color: pill.color)
+                    }
+                }
+                if let note = extrasNote(at: timeline.date) {
+                    Text(note)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private struct PillContent {
+        let text: String
+        let symbol: String
+        let color: Color
+    }
+
+    private func pills(at now: Date) -> [PillContent] {
+        var pills: [PillContent] = []
+        if let schedule {
+            if let hours = schedule.operatingHours(on: schedule.parkDay(at: now)) {
+                let isOpen = schedule.isOpen(at: now)
+                let range = "\(clock(hours.opens, schedule)) to \(clock(hours.closes, schedule))"
+                pills.append(PillContent(
+                    text: isOpen ? "Open \(range)" : "Closed now · \(range)",
+                    symbol: "clock.fill",
+                    color: isOpen ? Color(PaletteColor.mint) : .secondary
+                ))
+            } else {
+                pills.append(PillContent(text: "No hours posted today", symbol: "clock.fill", color: .secondary))
+            }
+        }
+        if let average = pulse.averageWait {
+            pills.append(PillContent(text: "Average wait \(average) min", symbol: "person.3.fill", color: Color(PaletteColor.sky)))
+        }
+        if pulse.ridesDown > 0 {
+            pills.append(PillContent(text: "\(pulse.ridesDown) down", symbol: "exclamationmark.triangle.fill", color: Color(PaletteColor.tangerine)))
+        }
+        return pills
+    }
+
+    /// Early entry and ticketed events, in the park's own time.
+    private func extrasNote(at now: Date) -> String? {
+        guard let schedule else { return nil }
+        let extras = schedule.extras(on: schedule.parkDay(at: now))
+        guard !extras.isEmpty else { return nil }
+        return extras
+            .map { "\($0.label ?? "Special hours") \(clock($0.opens, schedule)) to \(clock($0.closes, schedule))" }
+            .joined(separator: "  ·  ")
+    }
+
+    private func clock(_ date: Date, _ schedule: ParkSchedule) -> String {
+        ClockText.time(date, style: hub.settings.timeStyle, in: schedule.timeZone)
+    }
+}

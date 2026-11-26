@@ -1,0 +1,67 @@
+name: CI
+
+# Runs on every push. Pull requests from forks run too; pull requests from branches
+# in this repository are skipped because the push already covered them.
+on:
+  push:
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+  pull_request:
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  core-linux:
+    name: Core tests (Linux)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: swift --version
+      - name: Test AuroraCore
+        run: swift test --package-path Packages/AuroraCore
+
+  app:
+    name: App build (iPad Simulator)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+      - name: Test AuroraCore
+        run: swift test --package-path Packages/AuroraCore
+      - name: Build Aurora
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build \
+            -quiet \
+            -project Aurora.xcodeproj \
+            -scheme Aurora \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build/xcodebuild.log
+      - name: Summarize build problems
+        if: failure()
+        run: |
+          echo "Distinct errors:"
+          grep -E "error:" build/xcodebuild.log | sort -u | head -150 || true
