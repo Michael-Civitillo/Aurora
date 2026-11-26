@@ -62,36 +62,47 @@ jobs:
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/Smoke.xcresult \
             > build/smoke.log 2>&1 || status=$?
-          sed -n '/^=== SCREEN/,/^=== END SCREEN/p' build/smoke.log | cut -c1-200
+          sed -n '/^=== SCREEN/,/^=== END SCREEN/p' build/smoke.log | cut -c1-130
           echo "--- results ---"
           grep -E "error:|Test Case .*(passed|failed)|\*\* TEST|Testing failed|Executed [0-9]+ test" build/smoke.log | cut -c1-400 | sort -u | head -60 || true
           exit ${status:-0}
       - name: Export screenshots
         if: always()
         run: |
-          xcrun xcresulttool export attachments --path build/Smoke.xcresult --output-path build/screenshots || true
+          xcrun xcresulttool export attachments --path build/Smoke.xcresult --output-path build/attachments > /dev/null || true
+          mkdir -p build/screens
           python3 - <<'PY' || true
-          import json, os
-          folder = "build/screenshots"
+          import json, os, subprocess
+          source, target = "build/attachments", "build/screens"
           def walk(node):
               if isinstance(node, dict):
                   exported, readable = node.get("exportedFileName"), node.get("suggestedHumanReadableName")
-                  if exported and readable and os.path.exists(os.path.join(folder, exported)):
-                      name = readable.split("_")[0] + os.path.splitext(exported)[1]
-                      os.rename(os.path.join(folder, exported), os.path.join(folder, name))
+                  if exported and readable and exported.endswith(".png") and readable[:2].isdigit():
+                      name = readable.split("_")[0] + ".jpg"
+                      subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", "--resampleWidth", "1600",
+                                      os.path.join(source, exported), "--out", os.path.join(target, name)],
+                                     check=False, stdout=subprocess.DEVNULL)
                   for value in node.values():
                       walk(value)
               elif isinstance(node, list):
                   for value in node:
                       walk(value)
-          walk(json.load(open(os.path.join(folder, "manifest.json"))))
+          walk(json.load(open(os.path.join(source, "manifest.json"))))
           PY
-          ls -la build/screenshots || true
+          ls -l build/screens || true
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: aurora-screens
-          path: build/screenshots
-          retention-days: 14
+          path: build/screens
+          retention-days: 7
           if-no-files-found: ignore
+      - name: Show the home board (temporary check)
+        if: always()
+        run: |
+          sips -s format jpeg -s formatOptions 38 --resampleWidth 640 build/screens/01-home.jpg --out build/home-small.jpg > /dev/null || true
+          echo "=== IMAGE home"
+          base64 -i build/home-small.jpg | tr -d '\n' | fold -w 4000 || true
+          echo
+          echo "=== END IMAGE"

@@ -91,6 +91,40 @@ final class SmokeTests: XCTestCase {
         record("16-home-portrait")
     }
 
+    /// The real calendar path: grant access when iPadOS asks, then add an event with the system editor.
+    @MainActor
+    func testConnectingTheCalendarAndAddingAnEvent() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .calendar)
+        app.launch()
+
+        XCTAssertTrue(app.buttons["Connect Calendar"].waitForExistence(timeout: 40), "The calendar tile did not offer to connect")
+        record("20-calendar-not-connected")
+        app.buttons["Connect Calendar"].tap()
+
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Full Access"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 20), "iPadOS did not ask for calendar access")
+        if allow.exists { allow.tap() }
+        XCTAssertTrue(text("Today").waitForExistence(timeout: 20), "The calendar tile did not show the agenda once access was granted")
+        record("21-calendar-connected")
+
+        text("Calendar").tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The calendar screen did not open")
+        tap("Add event")
+        let title = app.textFields["Title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 20), "The event editor did not open")
+        if title.exists {
+            title.tap()
+            title.typeText("Pancake breakfast")
+            record("22-event-editor")
+            tap("Add")
+        }
+        let added = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Pancake breakfast'")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 20), "The new event did not appear on the calendar")
+        record("23-calendar-with-event")
+    }
+
     // MARK: Helpers
 
     @MainActor
@@ -98,7 +132,8 @@ final class SmokeTests: XCTestCase {
         app.staticTexts[label].firstMatch
     }
 
-    /// Taps the button with this label, or failing that the text with this label.
+    /// Taps the button or text with this label. A row that combines several pieces of
+    /// text into one label is matched by the part given here.
     @MainActor
     private func tap(_ label: String) {
         let button = app.buttons[label].firstMatch
@@ -106,9 +141,18 @@ final class SmokeTests: XCTestCase {
             button.tap()
             return
         }
-        let text = text(label)
-        XCTAssertTrue(text.exists, "Nothing on screen is labelled \(label)")
-        if text.exists { text.tap() }
+        // Buttons come first: text behind an open sheet can carry the same label.
+        let contains = NSPredicate(format: "label CONTAINS %@", label)
+        let candidates = [
+            app.buttons.matching(contains).firstMatch,
+            text(label),
+            app.staticTexts.matching(contains).firstMatch,
+        ]
+        guard let match = candidates.first(where: { $0.exists }) else {
+            XCTFail("Nothing on screen is labelled \(label)")
+            return
+        }
+        match.tap()
     }
 
     /// Attaches a screenshot and prints the text on screen with its position.
@@ -124,8 +168,8 @@ final class SmokeTests: XCTestCase {
             collect(snapshot, into: &lines)
         }
         print("=== SCREEN \(name) \(note)")
-        lines.prefix(170).forEach { print($0) }
-        if lines.count > 170 { print("(\(lines.count - 170) more)") }
+        lines.prefix(60).forEach { print($0) }
+        if lines.count > 60 { print("(\(lines.count - 60) more)") }
         print("=== END SCREEN")
     }
 
@@ -141,7 +185,7 @@ final class SmokeTests: XCTestCase {
         }
         if let kind, !element.label.isEmpty {
             let frame = element.frame
-            lines.append("\(kind) [\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))] \(element.label.prefix(90))")
+            lines.append("\(kind) \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height)) \(element.label.prefix(70))")
         }
         for child in element.children {
             collect(child, into: &lines)
