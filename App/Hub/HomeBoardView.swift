@@ -205,8 +205,11 @@ struct TileCard: View {
                     .font(.headline)
                     .foregroundStyle(.tertiary)
             }
+            // The tile may only use the room it was given; anything more is cut off,
+            // so a crowded board never pushes one tile over another.
             module.tile()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
         }
         .padding(22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

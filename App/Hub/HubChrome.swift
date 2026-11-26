@@ -107,6 +107,20 @@ struct FreshnessLabel: View {
     }
 }
 
+extension View {
+    /// Fades the bottom edge of a scrolling tile, so a row cut off by the tile's edge
+    /// reads as "there is more" rather than as a mistake.
+    func fadesBottomEdge(_ height: CGFloat = 28) -> some View {
+        mask {
+            VStack(spacing: 0) {
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: height)
+            }
+        }
+    }
+}
+
 /// A small rounded label, used for hints and chips.
 struct Pill: View {
     let text: String

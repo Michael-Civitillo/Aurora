@@ -195,8 +195,10 @@ struct ParksTile: View {
                     RideRow(attraction: attraction, store: store, showsPark: true, isCompact: true)
                 }
             }
+            .padding(.bottom, 20)
         }
         .scrollIndicators(.hidden)
+        .fadesBottomEdge()
     }
 
     private var parkPulses: some View {
@@ -207,8 +209,10 @@ struct ParksTile: View {
                 }
                 hint("Star rides to pin them here.")
             }
+            .padding(.bottom, 20)
         }
         .scrollIndicators(.hidden)
+        .fadesBottomEdge()
     }
 
     private func hint(_ text: String) -> some View {
