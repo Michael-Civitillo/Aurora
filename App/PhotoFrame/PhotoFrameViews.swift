@@ -87,7 +87,8 @@ struct PhotoFrameView: View {
                 }
             }
             position = (position + 1) % ids.count
-            async let upcoming = hub.photoLibrary.image(for: ids[position], filling: size, scale: displayScale)
+            let nextID = ids[position]
+            async let upcoming = hub.photoLibrary.image(for: nextID, filling: size, scale: displayScale)
             try? await Task.sleep(for: .seconds(settings.secondsPerPhoto))
             next = await upcoming
         }
