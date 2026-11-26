@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - main
+      - mcdev/modest-planck-qeuz74   # temporary, while checking the new features
     paths:
       - "App/**"
       - "AppUITests/**"
