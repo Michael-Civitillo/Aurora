@@ -126,7 +126,7 @@ struct RideRow: View {
                 parts.append("Return time \(clock(start))")
             }
             if let paid = attraction.paidReturnTime, paid.state == .available, let price = paid.formattedPrice {
-                parts.append("Paid return \(price)")
+                parts.append("Line skip \(price)")
             }
         }
         return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
@@ -233,7 +233,8 @@ struct ParkPulseRow: View {
         guard let longest = pulse.longest, let wait = longest.currentWait else {
             return "No waits posted right now"
         }
-        return "Longest: \(longest.name), \(wait) min"
+        // The number comes first so a long ride name never pushes it out of view.
+        return "Longest \(wait) min: \(longest.name)"
     }
 }
 
