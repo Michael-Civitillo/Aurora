@@ -12,7 +12,7 @@ struct HomeBoardView: View {
                 columnCount: columnCount(for: proxy.size)
             )
             VStack(spacing: 20) {
-                HeaderView(isCompact: proxy.size.width < 700)
+                HeaderView()
                 if columns.isEmpty {
                     emptyBoard
                 } else {
@@ -56,60 +56,103 @@ struct HomeBoardView: View {
 }
 
 /// Greeting, date, family, clock, and the way into Settings.
+///
+/// The header tries a few arrangements, widest first, and uses the first one that
+/// fits the window: the family moves under the date, then the clock shrinks.
 struct HeaderView: View {
-    @Environment(HubModel.self) private var hub
-    let isCompact: Bool
-
     var body: some View {
         TimelineView(.everyMinute) { timeline in
-            HStack(alignment: .center, spacing: 18) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(greeting(at: timeline.date))
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text(timeline.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                        .font(.system(size: isCompact ? 24 : 36, weight: .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                }
-                Spacer(minLength: 8)
-                if !isCompact {
-                    FamilyStrip()
-                }
-                Text(ClockText.time(timeline.date, style: hub.settings.timeStyle))
-                    .font(.system(size: isCompact ? 34 : 64, weight: .heavy))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .fixedSize()
-                Button {
-                    hub.isShowingSettings = true
-                } label: {
-                    Image(systemName: "gearshape.fill")
-                        .font(.title2)
-                        .frame(width: 52, height: 52)
-                        .background(.thinMaterial, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Settings")
+            ViewThatFits(in: .horizontal) {
+                HeaderRow(now: timeline.date, layout: .wide)
+                HeaderRow(now: timeline.date, layout: .familyBelowDate)
+                HeaderRow(now: timeline.date, layout: .smallerClock)
+                HeaderRow(now: timeline.date, layout: .compact)
             }
         }
     }
+}
 
-    private func greeting(at date: Date) -> String {
-        Greeting.text(hour: Calendar.current.component(.hour, from: date))
+private struct HeaderRow: View {
+    enum Layout {
+        /// Everything on one line.
+        case wide
+        /// The family moves under the date.
+        case familyBelowDate
+        /// As above, with a smaller date and clock.
+        case smallerClock
+        /// A narrow window: no family, small type.
+        case compact
+    }
+
+    @Environment(HubModel.self) private var hub
+    let now: Date
+    let layout: Layout
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(Greeting.text(hour: Calendar.current.component(.hour, from: now)))
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.subdued)
+                Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                    .font(.system(size: dateSize, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(layout == .compact ? 0.6 : 1)
+                if layout == .familyBelowDate || layout == .smallerClock {
+                    FamilyStrip(size: 40)
+                        .padding(.top, 4)
+                }
+            }
+            Spacer(minLength: 16)
+            if layout == .wide {
+                FamilyStrip(size: 52)
+            }
+            Text(ClockText.time(now, style: hub.settings.timeStyle))
+                .font(.system(size: clockSize, weight: .heavy))
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
+            Button {
+                hub.isShowingSettings = true
+            } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.title2)
+                    .frame(width: 52, height: 52)
+                    .background(.thinMaterial, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+        }
+    }
+
+    private var dateSize: CGFloat {
+        switch layout {
+        case .wide, .familyBelowDate: 36
+        case .smallerClock: 30
+        case .compact: 24
+        }
+    }
+
+    private var clockSize: CGFloat {
+        switch layout {
+        case .wide, .familyBelowDate: 64
+        case .smallerClock: 50
+        case .compact: 34
+        }
     }
 }
 
 /// The family's emoji, each on its own color.
 struct FamilyStrip: View {
     @Environment(HubModel.self) private var hub
+    var size: CGFloat = 52
 
     var body: some View {
-        HStack(spacing: -8) {
+        HStack(spacing: -size * 0.15) {
             ForEach(hub.settings.family) { member in
                 Text(member.emoji)
-                    .font(.system(size: 28))
-                    .frame(width: 52, height: 52)
+                    .font(.system(size: size * 0.54))
+                    .frame(width: size, height: size)
                     .background(Color(member.color), in: Circle())
                     .overlay(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 2))
                     .accessibilityLabel(member.name)

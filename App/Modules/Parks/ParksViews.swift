@@ -37,7 +37,7 @@ struct WaitBadge: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(attraction.status == .down ? Color.black.opacity(0.8) : Color.secondary)
+            .foregroundStyle(attraction.status == .down ? AnyShapeStyle(Color.black.opacity(0.8)) : AnyShapeStyle(.subdued))
         }
     }
 
@@ -45,7 +45,7 @@ struct WaitBadge: View {
         if let wait = attraction.currentWait {
             return thresholds.band(forMinutes: wait).color
         }
-        return attraction.status == .down ? Color(PaletteColor.tangerine) : Color.secondary.opacity(0.18)
+        return attraction.status == .down ? Color(PaletteColor.tangerine) : Color.gray.opacity(0.28)
     }
 
     private var statusSymbol: String {
@@ -91,7 +91,7 @@ struct RideRow: View {
                 if let detail = detailLine {
                     Text(detail)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.subdued)
                         .lineLimit(2)
                 }
             }
@@ -102,7 +102,7 @@ struct RideRow: View {
                 } label: {
                     Image(systemName: store.isFavorite(attraction) ? "star.fill" : "star")
                         .font(.title2)
-                        .foregroundStyle(store.isFavorite(attraction) ? Color(PaletteColor.sunshine) : Color.secondary)
+                        .foregroundStyle(store.isFavorite(attraction) ? AnyShapeStyle(Color(PaletteColor.sunshine)) : AnyShapeStyle(.subdued))
                         .frame(width: 52, height: 52)
                         .contentShape(Rectangle())
                 }
@@ -186,7 +186,7 @@ struct ParksTile: View {
     private func hint(_ text: String) -> some View {
         Text(text)
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.subdued)
     }
 }
 
@@ -206,7 +206,7 @@ struct ParkPulseRow: View {
                     .minimumScaleFactor(0.75)
                 Text(summary)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -221,10 +221,10 @@ struct ParkPulseRow: View {
             Text("avg")
                 .font(.caption2.weight(.bold))
         }
-        .foregroundStyle(pulse.averageWait == nil ? Color.secondary : Color.black.opacity(0.8))
+        .foregroundStyle(pulse.averageWait == nil ? AnyShapeStyle(.subdued) : AnyShapeStyle(Color.black.opacity(0.8)))
         .frame(width: 58, height: 46)
         .background(
-            pulse.averageWait.map { thresholds.band(forMinutes: $0).color } ?? Color.secondary.opacity(0.18),
+            pulse.averageWait.map { thresholds.band(forMinutes: $0).color } ?? Color.gray.opacity(0.28),
             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
     }
@@ -260,6 +260,8 @@ struct ParksDetailView: View {
                     FreshnessLabel(updated: store.updatedAt, problem: store.problem)
                         .padding(.top, 4)
                 }
+                // A fresh list for each tab: rows never carry over from the one before.
+                .id(selection)
                 .padding(22)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .hubCard()
@@ -371,7 +373,7 @@ struct ParkHoursHeader: View {
                 if let note = extrasNote(at: timeline.date) {
                     Text(note)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.subdued)
                 }
             }
         }
@@ -392,10 +394,10 @@ struct ParkHoursHeader: View {
                 pills.append(PillContent(
                     text: isOpen ? "Open \(range)" : "Closed now · \(range)",
                     symbol: "clock.fill",
-                    color: isOpen ? Color(PaletteColor.mint) : .secondary
+                    color: isOpen ? Color(PaletteColor.mint) : .gray
                 ))
             } else {
-                pills.append(PillContent(text: "No hours posted today", symbol: "clock.fill", color: .secondary))
+                pills.append(PillContent(text: "No hours posted today", symbol: "clock.fill", color: .gray))
             }
         }
         if let average = pulse.averageWait {

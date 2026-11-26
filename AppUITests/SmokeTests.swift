@@ -118,7 +118,7 @@ final class SmokeTests: XCTestCase {
             title.tap()
             title.typeText("Pancake breakfast")
             record("22-event-editor")
-            tap("Add")
+            saveEvent()
         }
         let added = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Pancake breakfast'")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 20), "The new event did not appear on the calendar")
@@ -126,6 +126,31 @@ final class SmokeTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Taps the event editor's confirm button. Its label differs between iPadOS
+    /// versions, and newer ones draw it as a bare checkmark.
+    @MainActor
+    private func saveEvent() {
+        let names = ["Add", "Done", "Save"]
+        let named = NSPredicate(format: "label IN %@ OR identifier IN %@", names, names)
+        let bar = app.navigationBars["New Event"]
+        if bar.waitForExistence(timeout: 10) {
+            let buttons = bar.buttons.allElementsBoundByIndex
+            print("Event editor buttons: \(buttons.map { "\($0.identifier)|\($0.label)" })")
+            let confirm = bar.buttons.matching(named).firstMatch
+            if confirm.exists {
+                confirm.tap()
+            } else if let last = buttons.last {
+                last.tap()
+            } else {
+                XCTFail("The event editor has no buttons")
+            }
+            return
+        }
+        let confirm = app.buttons.matching(named).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "The event editor has no confirm button")
+        if confirm.exists { confirm.tap() }
+    }
 
     @MainActor
     private func text(_ label: String) -> XCUIElement {

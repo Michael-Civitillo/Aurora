@@ -118,7 +118,7 @@ struct WeatherTile: View {
             } else if store.places.isEmpty {
                 Text("Add a place in Settings.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
             }
             Spacer(minLength: 0)
             FreshnessLabel(updated: store.updatedAt, problem: store.problem)
@@ -163,7 +163,7 @@ struct CompactDayRow: View {
             }
             Spacer(minLength: 0)
             Text(WeatherFormat.temperature(celsius: day.lowC, in: hub.settings.units))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.subdued)
                 .monospacedDigit()
             Text(WeatherFormat.temperature(celsius: day.highC, in: hub.settings.units))
                 .font(.headline)
@@ -205,14 +205,14 @@ struct CurrentConditions: View {
                         ? "High \(temperature(today.highC))  Low \(temperature(today.lowC))"
                         : "H \(temperature(today.highC))  L \(temperature(today.lowC))")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.subdued)
                         .lineLimit(1)
                         .fixedSize()
                 }
                 if let feelsLike = report.current?.feelsLikeC {
                     Text("Feels like \(temperature(feelsLike))")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.subdued)
                         .lineLimit(1)
                         .fixedSize()
                 }
@@ -237,7 +237,7 @@ struct HourStrip: View {
                 VStack(spacing: 6) {
                     Text(ClockText.hour(hour.time, style: hub.settings.timeStyle, in: timeZone))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.subdued)
                     Image(systemName: hour.condition.symbolName(isDay: hour.isDay))
                         .symbolRenderingMode(.multicolor)
                         .font(.title2)
@@ -311,7 +311,7 @@ struct WeatherDetailView: View {
                 }
                 Text("Weather data by Open-Meteo.com")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
             }
             .padding(24)
         }
@@ -385,7 +385,7 @@ struct DayRow: View {
                 .frame(width: 44)
             Text(day.condition.label)
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.subdued)
                 .lineLimit(1)
             Spacer(minLength: 8)
             if let chance = day.precipitationChance, chance >= 20 {
@@ -396,11 +396,11 @@ struct DayRow: View {
             if let sunrise = day.sunrise, let sunset = day.sunset {
                 Label("\(clock(sunrise)) to \(clock(sunset))", systemImage: "sunrise.fill")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
             }
             Text(WeatherFormat.temperature(celsius: day.lowC, in: hub.settings.units))
                 .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.subdued)
                 .monospacedDigit()
                 .frame(width: 56, alignment: .trailing)
             Text(WeatherFormat.temperature(celsius: day.highC, in: hub.settings.units))
@@ -434,7 +434,7 @@ struct WeatherSettingsView: View {
                         if !place.subtitle.isEmpty {
                             Text(place.subtitle)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.subdued)
                         }
                     }
                 }
@@ -464,14 +464,14 @@ struct WeatherSettingsView: View {
                             Text(place.name)
                             Text(place.subtitle)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.subdued)
                         }
                     }
                 }
                 if let searchProblem {
                     Text(searchProblem)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.subdued)
                 }
             }
 

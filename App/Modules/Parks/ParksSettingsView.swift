@@ -57,7 +57,7 @@ struct ParksSettingsView: View {
             Section {
                 Text("Waits and hours come from ThemeParks.wiki, a community project. They are unofficial, can lag behind the parks' own apps, and are not affiliated with any park operator.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
             }
         }
         .navigationTitle("Parks")
@@ -80,7 +80,7 @@ struct ParkPickerView: View {
             if store.destinations.isEmpty {
                 if let problem = store.destinationsProblem {
                     Text(problem)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.subdued)
                     Button("Try again") {
                         Task { await store.loadDestinations() }
                     }
@@ -88,7 +88,7 @@ struct ParkPickerView: View {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("Loading parks…")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.subdued)
                     }
                 }
             }
@@ -104,7 +104,7 @@ struct ParkPickerView: View {
                                 Spacer()
                                 Image(systemName: isFollowed(park) ? "checkmark.circle.fill" : "circle")
                                     .font(.title3)
-                                    .foregroundStyle(isFollowed(park) ? Color(PaletteColor.mint) : Color.secondary)
+                                    .foregroundStyle(isFollowed(park) ? AnyShapeStyle(Color(PaletteColor.mint)) : AnyShapeStyle(.subdued))
                             }
                         }
                     }

@@ -146,11 +146,15 @@ func instant(_ secondsSinceEpoch: TimeInterval) -> Date {
         #expect(Greeting.text(hour: 2) == "Good night")
     }
 
-    @Test func tilesAreDealtIntoColumns() {
+    @Test func tilesFillColumnsInOrderWithExtrasOnTheRight() {
         #expect(BoardLayout.columns(for: ["a", "b", "c"], columnCount: 3) == [["a"], ["b"], ["c"]])
-        #expect(BoardLayout.columns(for: ["a", "b", "c", "d", "e"], columnCount: 3) == [["a", "d"], ["b", "e"], ["c"]])
+        #expect(BoardLayout.columns(for: ["a", "b", "c"], columnCount: 2) == [["a"], ["b", "c"]])
+        #expect(BoardLayout.columns(for: ["a", "b", "c", "d"], columnCount: 3) == [["a"], ["b"], ["c", "d"]])
+        #expect(BoardLayout.columns(for: ["a", "b", "c", "d", "e"], columnCount: 3) == [["a"], ["b", "c"], ["d", "e"]])
+        #expect(BoardLayout.columns(for: ["a", "b", "c", "d"], columnCount: 2) == [["a", "b"], ["c", "d"]])
         #expect(BoardLayout.columns(for: ["a", "b"], columnCount: 3) == [["a"], ["b"]])
         #expect(BoardLayout.columns(for: ["a", "b", "c"], columnCount: 0) == [["a", "b", "c"]])
+        #expect(BoardLayout.columns(for: ["a", "b", "c"], columnCount: 1) == [["a", "b", "c"]])
         #expect(BoardLayout.columns(for: [String](), columnCount: 3).isEmpty)
     }
 

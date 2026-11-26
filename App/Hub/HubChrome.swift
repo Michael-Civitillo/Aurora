@@ -101,7 +101,7 @@ struct FreshnessLabel: View {
                 }
             }
             .font(.footnote.weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.subdued)
             .lineLimit(2)
         }
     }
@@ -111,7 +111,7 @@ struct FreshnessLabel: View {
 struct Pill: View {
     let text: String
     var symbol: String?
-    var color: Color = .secondary
+    var color: Color = .gray
 
     var body: some View {
         HStack(spacing: 6) {

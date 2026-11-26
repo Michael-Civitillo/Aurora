@@ -108,6 +108,22 @@ struct AuroraBackground: View {
     }
 }
 
+/// Secondary text and icons that stay visible on every surface.
+///
+/// SwiftUI draws `.secondary` with vibrancy when it sits on a material. A scroll view
+/// placed on a material breaks that effect, and the text inside it disappears. This
+/// style resolves to a plain color instead, so use `.subdued` wherever you would
+/// reach for `.secondary`.
+struct SubduedStyle: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.colorScheme == .dark ? Color(white: 1, opacity: 0.62) : Color(white: 0, opacity: 0.56)
+    }
+}
+
+extension ShapeStyle where Self == SubduedStyle {
+    static var subdued: SubduedStyle { SubduedStyle() }
+}
+
 extension View {
     /// The frosted, rounded panel every tile and screen section sits on.
     func hubCard(cornerRadius: CGFloat = 28) -> some View {
