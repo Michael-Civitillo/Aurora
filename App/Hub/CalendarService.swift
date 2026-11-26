@@ -332,6 +332,22 @@ struct CalendarAccessView: View {
     }
 }
 
+/// Shown on the countdown and meal tiles until the calendar is connected. The calendar
+/// tile carries the connect button, so these only point to it while it is on the board.
+struct CalendarAccessHint: View {
+    @Environment(HubModel.self) private var hub
+    let service: CalendarService
+    let purpose: String
+
+    var body: some View {
+        if hub.settings.enabledModuleIDs.contains("calendar") {
+            TileHint(text: "Connect the calendar on the Calendar tile to see \(purpose).")
+        } else {
+            CalendarAccessView(service: service, isCompact: true)
+        }
+    }
+}
+
 /// A list of the iPad's calendars with a switch beside each.
 struct CalendarToggleList: View {
     let calendars: [CalendarInfo]

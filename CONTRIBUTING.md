@@ -57,7 +57,19 @@ For a module that loads data, read `App/Modules/Parks`. It shows the pattern the
 - Settings are read from `hub.settings` and changed through `hub.update { ... }`, which saves them.
 - `settingsPane()` returns the module's page in Settings.
 
+A module can also take part in the rest of the hub, through optional members of `HubModule`:
+
+- `boardWeight` says how much height the tile wants beside others in its column. Small tiles use the default of 1; the calendar and parks lists use 2.
+- `banner()` puts something urgent across the top of the home board, as the weather tile does for a tornado warning. Return nil when there is nothing to say.
+- `ambient()` adds a line to the photo frame, as the meals tile does with tonight's dinner.
+
+Modules that show calendar events get them from `hub.calendarService`, which the Calendar, Countdowns and Meals tiles share; see `App/Modules/Meals` for a small example.
+
 A module's own options need a home in `HubSettings` (in AuroraCore). Give every new field a default in `init(from:)`, as the existing fields have, so settings files saved by older versions still load.
+
+## Adding a Siri question
+
+Siri questions live in `App/Siri`. Write the sentence Siri speaks as a function in `SpokenAnswers` (in AuroraCore), with a test, then add an `AppIntent` that calls it and a phrase in `AuroraShortcuts`. Every phrase must contain `\(.applicationName)`. Siri can ask while Aurora is closed, so read data fresh through `SiriData` rather than from the running app.
 
 ## Adding a theme
 
