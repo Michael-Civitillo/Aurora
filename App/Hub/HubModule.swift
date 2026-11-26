@@ -18,6 +18,9 @@ protocol HubModule: AnyObject {
     /// An SF Symbol name.
     var symbol: String { get }
     var tint: PaletteColor { get }
+    /// How much height the tile wants next to others on its column. Small tiles use 1;
+    /// the calendar and parks lists use 2.
+    var boardWeight: Double { get }
 
     /// The glanceable summary shown on the home board.
     func tile() -> AnyView
@@ -25,6 +28,11 @@ protocol HubModule: AnyObject {
     func detail() -> AnyView
     /// A page for this module's options, or nil if it has none.
     func settingsPane() -> AnyView?
+    /// A banner across the top of the home board, for news that cannot wait, such as a
+    /// tornado warning. Nil when there is nothing to say.
+    func banner() -> AnyView?
+    /// A short line for the photo frame, such as tonight's dinner. Nil to stay out of it.
+    func ambient() -> AnyView?
 
     /// Called when the tile is on the board and the app is in front. Start refreshing here.
     func start()
@@ -33,7 +41,10 @@ protocol HubModule: AnyObject {
 }
 
 extension HubModule {
+    var boardWeight: Double { 1 }
     func settingsPane() -> AnyView? { nil }
+    func banner() -> AnyView? { nil }
+    func ambient() -> AnyView? { nil }
     func start() {}
     func stop() {}
 }
@@ -45,7 +56,9 @@ enum ModuleRegistry {
         [
             CalendarModule(hub: hub),
             WeatherModule(hub: hub),
+            MealsModule(hub: hub),
             ParksModule(hub: hub),
+            CountdownsModule(hub: hub),
         ]
     }
 }

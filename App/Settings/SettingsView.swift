@@ -24,6 +24,16 @@ struct SettingsView: View {
                     } label: {
                         Label("Hub mode", systemImage: "moon.zzz.fill")
                     }
+                    NavigationLink {
+                        PhotoFrameSettingsView()
+                    } label: {
+                        Label("Photo frame", systemImage: "photo.on.rectangle.angled")
+                    }
+                    NavigationLink {
+                        SiriHelpView()
+                    } label: {
+                        Label("Ask Siri", systemImage: "waveform")
+                    }
                 }
 
                 Section("Tiles") {
@@ -255,7 +265,7 @@ struct MemberCalendarsView: View {
         }
         .navigationTitle("Calendars")
         .onAppear {
-            calendars = CalendarDirectory.calendars()
+            calendars = hub.calendarService.calendars
         }
     }
 

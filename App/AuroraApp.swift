@@ -23,6 +23,16 @@ struct RootView: View {
         @Bindable var bindableHub = hub
         HomeBoardView()
             .nightDimming()
+            .overlay {
+                // The photo frame or night clock covers the board once nobody has touched it for a while.
+                ZStack {
+                    if hub.idleScreen != .none {
+                        IdleScreenView(screen: hub.idleScreen)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 1.2), value: hub.idleScreen)
+            }
             .fullScreenCover(item: $bindableHub.openModule) { reference in
                 ModuleScreen(moduleID: reference.id)
                     .environment(hub)
