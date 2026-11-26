@@ -1,13 +1,17 @@
 name: UI smoke test
 
 # Launches the app in an iPad simulator with the demo family, opens every screen,
-# and uploads a screenshot of each. It runs when the app itself changes.
+# and uploads a screenshot of each.
 #
-# macOS runners count ten minutes for every minute on a private repository, and a
-# run takes several minutes. They are free on a public one. To run this only on
-# demand, delete the `push` block below and keep `workflow_dispatch`.
+# It runs on pushes to main that change the app, and on demand from the Actions tab
+# (Run workflow, choosing any branch). macOS runners use up a private repository's
+# free Actions minutes much faster than Linux ones, so it does not run on every
+# branch. Once the repository is public, runs are free, and the `branches` filter
+# below can go.
 on:
   push:
+    branches:
+      - main
     paths:
       - "App/**"
       - "AppUITests/**"

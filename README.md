@@ -2,7 +2,13 @@
 
 A colorful family hub for the iPad. Aurora turns an iPad on a stand or a wall into an always-on board that shows the family's calendar, the weather, and live theme-park waits.
 
-Aurora is open source so that other families can run it and reshape it. Version 0.1 is a first build: its core logic is tested, but the screens have not yet been tuned on a real iPad. Expect rough edges, and please report them.
+Aurora is open source so that other families can run it and reshape it. Version 0.1 is a first build. Its logic is covered by unit tests, and every screen is opened in an iPad simulator on each change to the main branch, but it has not yet been tuned on a real iPad. Expect rough edges, and please report them.
+
+![The home board in landscape, with a made-up family's calendar, the Orlando weather and live ride waits](docs/home-landscape.jpg)
+
+<img src="docs/home-portrait.jpg" alt="The home board in portrait" width="360">
+
+The screenshots show demo mode: a made-up family, with live weather and waits.
 
 ## What it does
 
@@ -83,6 +89,8 @@ xcodebuild test -project Aurora.xcodeproj -scheme Aurora -destination 'platform=
 ```
 
 Use the name of any iPad simulator you have installed.
+
+On GitHub, every push builds the app and runs the unit tests. The simulator smoke test runs on pushes to `main`; to run it on another branch, open the Actions tab, choose **UI smoke test**, then **Run workflow**. Each run uploads a screenshot of every screen.
 
 To add a tile of your own, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
