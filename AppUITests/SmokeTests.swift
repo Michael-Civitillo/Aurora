@@ -147,9 +147,11 @@ final class SmokeTests: XCTestCase {
         app.resetAuthorizationStatus(for: .calendar)
         app.launch()
 
-        XCTAssertTrue(app.buttons["Connect Calendar"].waitForExistence(timeout: 40), "The calendar tile did not offer to connect")
+        let connect = app.buttons["Connect Calendar"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 40), "The calendar tile did not offer to connect")
+        XCTAssertEqual(connect.firstMatch.exists ? app.buttons.matching(identifier: "Connect Calendar").count : 0, 1, "Only the calendar tile should offer to connect")
         record("50-calendar-not-connected")
-        app.buttons["Connect Calendar"].tap()
+        connect.firstMatch.tap()
 
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Full Access"]
         XCTAssertTrue(allow.waitForExistence(timeout: 20), "iPadOS did not ask for calendar access")

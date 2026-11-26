@@ -81,7 +81,7 @@ struct CountdownsTile: View {
     var body: some View {
         Group {
             if store.service.access != .granted {
-                CalendarAccessView(service: store.service, isCompact: true)
+                CalendarAccessHint(service: store.service, purpose: "countdowns")
             } else if store.calendarIDs.isEmpty {
                 TileHint(text: "Pick a calendar for countdowns in Settings. Every event in it becomes a countdown.")
             } else if store.countdowns.isEmpty {

@@ -86,7 +86,7 @@ struct MealsTile: View {
     var body: some View {
         Group {
             if store.service.access != .granted {
-                CalendarAccessView(service: store.service, isCompact: true)
+                CalendarAccessHint(service: store.service, purpose: "meals")
             } else if store.calendarID == nil {
                 TileHint(text: "Pick your meals calendar in Settings. Each event in it is a meal.")
             } else {
