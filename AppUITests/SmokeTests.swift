@@ -149,7 +149,8 @@ final class SmokeTests: XCTestCase {
 
         let connect = app.buttons["Connect Calendar"]
         XCTAssertTrue(connect.waitForExistence(timeout: 40), "The calendar tile did not offer to connect")
-        XCTAssertEqual(connect.firstMatch.exists ? app.buttons.matching(identifier: "Connect Calendar").count : 0, 1, "Only the calendar tile should offer to connect")
+        let connectButtons = app.buttons.matching(NSPredicate(format: "label == %@", "Connect Calendar"))
+        XCTAssertEqual(connectButtons.count, 1, "Only the calendar tile should offer to connect")
         record("50-calendar-not-connected")
         connect.firstMatch.tap()
 
