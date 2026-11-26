@@ -1,0 +1,129 @@
+import AuroraCore
+import SwiftUI
+import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+// MARK: Night dimming
+
+private struct NightDimming: ViewModifier {
+    @Environment(HubModel.self) private var hub
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            Color.black
+                .opacity(hub.isDimmed ? hub.settings.hubMode.nightDimming : 0)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .animation(.easeInOut(duration: 1.2), value: hub.isDimmed)
+        }
+    }
+}
+
+extension View {
+    /// Darkens the view at night until someone touches the screen.
+    func nightDimming() -> some View {
+        modifier(NightDimming())
+    }
+}
+
+// MARK: Touch observing
+
+/// Reports every touch anywhere in the window without consuming it.
+///
+/// The hub uses this to know when someone is at the screen: touches wake a dimmed
+/// display and restart the countdown that returns to the home board.
+struct TouchObserver: UIViewRepresentable {
+    let onTouch: () -> Void
+
+    func makeUIView(context: Context) -> ObserverView {
+        let view = ObserverView()
+        view.isUserInteractionEnabled = false
+        view.onTouch = onTouch
+        return view
+    }
+
+    func updateUIView(_ view: ObserverView, context: Context) {
+        view.onTouch = onTouch
+    }
+
+    final class ObserverView: UIView {
+        var onTouch: (() -> Void)?
+        private var recognizer: PassiveTouchRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let recognizer {
+                recognizer.view?.removeGestureRecognizer(recognizer)
+                self.recognizer = nil
+            }
+            guard let window else { return }
+            let recognizer = PassiveTouchRecognizer(target: nil, action: nil)
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesBegan = false
+            recognizer.delaysTouchesEnded = false
+            recognizer.onTouch = { [weak self] in self?.onTouch?() }
+            window.addGestureRecognizer(recognizer)
+            self.recognizer = recognizer
+        }
+    }
+}
+
+/// Sees touches begin, then fails at once so no other gesture is affected.
+private final class PassiveTouchRecognizer: UIGestureRecognizer {
+    var onTouch: (() -> Void)?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouch?()
+        state = .failed
+    }
+}
+
+// MARK: Shared pieces
+
+/// "Updated 3 min ago", a spinner before the first load, or what went wrong.
+struct FreshnessLabel: View {
+    let updated: Date?
+    let problem: String?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { timeline in
+            HStack(spacing: 6) {
+                if let problem {
+                    Image(systemName: "wifi.exclamationmark")
+                    Text(updated.map { "\(problem) Last updated \(RelativeAge.text(from: $0, to: timeline.date))." } ?? problem)
+                } else if let updated {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                    Text("Updated \(RelativeAge.text(from: updated, to: timeline.date))")
+                } else {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Loading…")
+                }
+            }
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+        }
+    }
+}
+
+/// A small rounded label, used for hints and chips.
+struct Pill: View {
+    let text: String
+    var symbol: String?
+    var color: Color = .secondary
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let symbol {
+                Image(systemName: symbol)
+            }
+            Text(text)
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(color.opacity(0.18), in: Capsule())
+        .foregroundStyle(color)
+    }
+}

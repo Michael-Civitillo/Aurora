@@ -1,0 +1,156 @@
+import AuroraCore
+import Foundation
+
+/// A terminal window onto the same feeds the app uses. Handy for checking a feed
+/// without launching the app, and for trying a change to AuroraCore quickly.
+@main
+struct AuroraCommand {
+    static let usage = """
+    aurora: peek at Aurora's live feeds
+
+      aurora waits [park name]      Live waits for the Orlando parks, longest first
+      aurora hours                  Today's hours for the Orlando parks
+      aurora destinations [text]    Resorts the wait-time feed covers
+      aurora weather [place]        Forecast for Orlando, or for the first place matching the text
+      aurora places <text>          Places matching the text
+
+    Set AURORA_USER_AGENT to change how requests identify themselves.
+    """
+
+    static func main() async {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        let text = arguments.dropFirst().joined(separator: " ")
+        let userAgent = ProcessInfo.processInfo.environment["AURORA_USER_AGENT"] ?? URLSessionHTTPClient.defaultUserAgent
+        let http = URLSessionHTTPClient(userAgent: userAgent)
+        let parks = ThemeParksWikiClient(http: http)
+        let weather = OpenMeteoClient(http: http)
+
+        do {
+            switch arguments.first {
+            case "waits": try await waits(parkFilter: text, provider: parks)
+            case "hours": try await hours(provider: parks)
+            case "destinations": try await destinations(matching: text, provider: parks)
+            case "weather": try await forecast(placeQuery: text, client: weather)
+            case "places": try await places(matching: text, client: weather)
+            default: print(usage)
+            }
+        } catch {
+            FileHandle.standardError.write(Data("aurora: \(error.localizedDescription) [\(error)]\n".utf8))
+            exit(1)
+        }
+    }
+
+    static func waits(parkFilter: String, provider: any ParksProvider) async throws {
+        let bands = WaitBandThresholds()
+        for destination in ParkCatalog.orlando {
+            let live = try await provider.live(destinationID: destination.id)
+            for park in destination.parks where parkFilter.isEmpty || park.name.localizedCaseInsensitiveContains(parkFilter) {
+                let pulse = ParkBoard.pulse(for: park.id, in: live.attractions)
+                let average = pulse.averageWait.map { "average \($0) min" } ?? "no waits posted"
+                print("\n\(park.name)  (\(average), \(pulse.ridesReporting) reporting, \(pulse.ridesDown) down)")
+                for ride in ParkBoard.rows(from: live.attractions, filter: ParkBoardFilter(parkID: park.id)) {
+                    print("  \(pad(waitText(ride, bands: bands), 12)) \(ride.name)")
+                }
+            }
+        }
+    }
+
+    static func waitText(_ ride: LiveAttraction, bands: WaitBandThresholds) -> String {
+        switch ride.status {
+        case .operating:
+            guard let wait = ride.standbyWait else { return "open" }
+            let marker = switch bands.band(forMinutes: wait) {
+            case .walkOn, .short: "🟢"
+            case .moderate: "🟡"
+            case .long: "🟠"
+            case .extreme: "🔴"
+            }
+            return "\(marker) \(wait) min"
+        case .down: return "⚠️ down"
+        case .closed: return "closed"
+        case .refurbishment: return "refurb"
+        case .unknown: return "unknown"
+        }
+    }
+
+    static func hours(provider: any ParksProvider) async throws {
+        let now = Date()
+        for destination in ParkCatalog.orlando {
+            for schedule in try await provider.schedules(destinationID: destination.id) {
+                let today = schedule.parkDay(at: now)
+                guard let regular = schedule.operatingHours(on: today) else {
+                    print("\(pad(schedule.name, 38)) no hours published for \(today)")
+                    continue
+                }
+                let zone = schedule.timeZone
+                var line = "\(pad(schedule.name, 38)) \(clock(regular.opens, zone)) to \(clock(regular.closes, zone))"
+                line += schedule.isOpen(at: now) ? "  (open now)" : "  (closed now)"
+                for extra in schedule.extras(on: today) {
+                    line += "\n\(pad("", 38))   \(extra.label ?? "Event"): \(clock(extra.opens, zone)) to \(clock(extra.closes, zone))"
+                }
+                print(line)
+            }
+        }
+    }
+
+    static func destinations(matching text: String, provider: any ParksProvider) async throws {
+        let all = try await provider.destinations()
+        let shown = all.filter { text.isEmpty || $0.name.localizedCaseInsensitiveContains(text) }
+        for destination in shown {
+            print("\(destination.name)  [\(destination.id)]")
+            for park in destination.parks { print("    \(park.name)  [\(park.id)]") }
+        }
+        print("\n\(shown.count) of \(all.count) destinations")
+    }
+
+    static func forecast(placeQuery: String, client: OpenMeteoClient) async throws {
+        var place = Place.orlando
+        if !placeQuery.isEmpty {
+            guard let match = try await client.places(matching: placeQuery, limit: 1).first else {
+                print("No place matches \"\(placeQuery)\".")
+                return
+            }
+            place = match
+        }
+        let report = try await client.report(for: place)
+        let zone = report.timeZone
+        let now = Date()
+        print("\(place.name)\(place.subtitle.isEmpty ? "" : ", " + place.subtitle)")
+        if let current = report.current {
+            let feels = current.feelsLikeC.map { ", feels like \(WeatherFormat.temperature(celsius: $0, in: .us))" } ?? ""
+            print("Now: \(current.condition.emoji(isDay: current.isDay)) \(WeatherFormat.temperature(celsius: current.temperatureC, in: .us)) \(current.condition.label)\(feels)")
+        }
+        print("\nNext hours")
+        for hour in report.upcomingHours(from: now, count: 8) {
+            let rain = hour.precipitationChance.map { "  \($0)% rain" } ?? ""
+            print("  \(pad(clock(hour.time, zone), 9)) \(hour.condition.emoji(isDay: hour.isDay)) \(WeatherFormat.temperature(celsius: hour.temperatureC, in: .us))\(rain)")
+        }
+        print("\nNext days")
+        for day in report.upcomingDays(from: now, count: 7) {
+            let range = "\(WeatherFormat.temperature(celsius: day.lowC, in: .us)) to \(WeatherFormat.temperature(celsius: day.highC, in: .us))"
+            print("  \(day.day)  \(day.condition.emoji(isDay: true)) \(pad(range, 12)) \(day.condition.label)")
+            for tip in WeatherAdvice.tips(for: day) { print("              \(tip.text)") }
+        }
+    }
+
+    static func places(matching text: String, client: OpenMeteoClient) async throws {
+        let found = try await client.places(matching: text, limit: 8)
+        if found.isEmpty { print("No place matches \"\(text)\".") }
+        for place in found {
+            let label = [place.name, place.subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
+            print("\(label)  (\(place.latitude), \(place.longitude))  \(place.timeZoneID ?? "")")
+        }
+    }
+
+    static func clock(_ date: Date, _ zone: TimeZone) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = zone
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: date)
+    }
+
+    static func pad(_ text: String, _ width: Int) -> String {
+        text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
+    }
+}

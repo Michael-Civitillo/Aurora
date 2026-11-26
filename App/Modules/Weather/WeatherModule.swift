@@ -1,0 +1,451 @@
+import AuroraCore
+import Observation
+import SwiftUI
+
+/// Current conditions and the forecast for the family's places.
+@MainActor
+final class WeatherModule: HubModule {
+    let id = "weather"
+    let title = "Weather"
+    let symbol = "cloud.sun.fill"
+    let tint = PaletteColor.ocean
+
+    private let store: WeatherStore
+
+    init(hub: HubModel) {
+        store = WeatherStore(hub: hub)
+    }
+
+    func tile() -> AnyView { AnyView(WeatherTile(store: store)) }
+    func detail() -> AnyView { AnyView(WeatherDetailView(store: store)) }
+    func settingsPane() -> AnyView? { AnyView(WeatherSettingsView(store: store)) }
+    func start() { store.start() }
+    func stop() { store.stop() }
+}
+
+/// Holds the latest forecast for each saved place.
+@MainActor
+@Observable
+final class WeatherStore {
+    /// Forecasts by place identifier.
+    private(set) var reports: [String: WeatherReport] = [:]
+    private(set) var updatedAt: Date?
+    private(set) var problem: String?
+
+    private unowned let hub: HubModel
+    private let client: OpenMeteoClient
+    private let loop = RefreshLoop()
+
+    /// Forecast models update hourly at most, so a quarter of an hour is frequent enough.
+    static let refreshInterval: TimeInterval = 900
+
+    init(hub: HubModel, client: OpenMeteoClient = OpenMeteoClient()) {
+        self.hub = hub
+        self.client = client
+    }
+
+    var places: [Place] {
+        hub.settings.weather.places
+    }
+
+    /// The forecast for the first place, which is the one the home board shows.
+    var primary: WeatherReport? {
+        places.first.flatMap { reports[$0.id] }
+    }
+
+    func start() {
+        loop.start(every: Self.refreshInterval) { [weak self] in
+            await self?.refresh() ?? .failed
+        }
+    }
+
+    func stop() {
+        loop.stop()
+    }
+
+    @discardableResult
+    func refresh() async -> RefreshOutcome {
+        let wanted = self.places
+        var failure: (any Error)?
+        for place in wanted {
+            do {
+                reports[place.id] = try await client.report(for: place)
+            } catch {
+                failure = failure ?? error
+            }
+        }
+        for id in reports.keys where !wanted.contains(where: { $0.id == id }) {
+            reports[id] = nil
+        }
+        if let failure {
+            problem = failure.friendlyMessage
+            return (failure as? FeedError) == .rateLimited ? .rateLimited : .failed
+        }
+        problem = nil
+        updatedAt = Date()
+        return .ok
+    }
+
+    func search(_ text: String) async throws -> [Place] {
+        try await client.places(matching: text, limit: 8)
+    }
+
+    func add(_ place: Place) {
+        hub.update { settings in
+            guard !settings.weather.places.contains(where: { $0.id == place.id }) else { return }
+            settings.weather.places.append(place)
+        }
+        Task { await refresh() }
+    }
+}
+
+// MARK: Tile
+
+struct WeatherTile: View {
+    @Environment(HubModel.self) private var hub
+    let store: WeatherStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let report = store.primary {
+                TimelineView(.everyMinute) { timeline in
+                    VStack(alignment: .leading, spacing: 14) {
+                        CurrentConditions(report: report, now: timeline.date, isLarge: false)
+                        HourStrip(hours: report.upcomingHours(from: timeline.date, count: 5), timeZone: report.timeZone)
+                        if let today = report.today(at: timeline.date) {
+                            TipList(tips: WeatherAdvice.tips(for: today))
+                        }
+                    }
+                }
+            } else if store.places.isEmpty {
+                Text("Add a place in Settings.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+        }
+    }
+}
+
+/// The big temperature, the sky, and today's range.
+struct CurrentConditions: View {
+    @Environment(HubModel.self) private var hub
+    let report: WeatherReport
+    let now: Date
+    let isLarge: Bool
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            if let current = report.current {
+                Image(systemName: current.condition.symbolName(isDay: current.isDay))
+                    .symbolRenderingMode(.multicolor)
+                    .font(.system(size: isLarge ? 76 : 52))
+                    .frame(minWidth: isLarge ? 96 : 64)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(temperature(current.temperatureC))
+                        .font(.system(size: isLarge ? 84 : 58, weight: .heavy))
+                        .monospacedDigit()
+                    Text(current.condition.label)
+                        .font(isLarge ? .title2.weight(.semibold) : .headline)
+                }
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(report.place.name)
+                    .font(.headline)
+                    .lineLimit(1)
+                if let today = report.today(at: now) {
+                    Text("High \(temperature(today.highC))  Low \(temperature(today.lowC))")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if let feelsLike = report.current?.feelsLikeC {
+                    Text("Feels like \(temperature(feelsLike))")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func temperature(_ celsius: Double) -> String {
+        WeatherFormat.temperature(celsius: celsius, in: hub.settings.units)
+    }
+}
+
+/// The next few hours, side by side.
+struct HourStrip: View {
+    @Environment(HubModel.self) private var hub
+    let hours: [HourlyWeather]
+    let timeZone: TimeZone
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(hours) { hour in
+                VStack(spacing: 6) {
+                    Text(ClockText.hour(hour.time, style: hub.settings.timeStyle, in: timeZone))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Image(systemName: hour.condition.symbolName(isDay: hour.isDay))
+                        .symbolRenderingMode(.multicolor)
+                        .font(.title2)
+                        .frame(height: 30)
+                    Text(WeatherFormat.temperature(celsius: hour.temperatureC, in: hub.settings.units))
+                        .font(.headline)
+                        .monospacedDigit()
+                    Text(rainText(hour))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color(PaletteColor.sky))
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    /// Shows the chance of rain once it is worth knowing about.
+    private func rainText(_ hour: HourlyWeather) -> String {
+        guard let chance = hour.precipitationChance, chance >= 20 else { return " " }
+        return "\(chance)%"
+    }
+}
+
+struct TipList: View {
+    let tips: [WeatherTip]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(tips) { tip in
+                Label(tip.text, systemImage: tip.symbol)
+                    .font(.subheadline.weight(.semibold))
+            }
+        }
+    }
+}
+
+// MARK: Full screen
+
+struct WeatherDetailView: View {
+    @Environment(HubModel.self) private var hub
+    let store: WeatherStore
+    @State private var selectedPlaceID: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                if store.places.count > 1 {
+                    Picker("Place", selection: $selectedPlaceID) {
+                        ForEach(store.places) { place in
+                            Text(place.name).tag(Optional(place.id))
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                if let report {
+                    TimelineView(.everyMinute) { timeline in
+                        forecast(report, now: timeline.date)
+                    }
+                } else if store.places.isEmpty {
+                    ContentUnavailableView(
+                        "No places yet",
+                        systemImage: "mappin.and.ellipse",
+                        description: Text("Add your town in Settings, under Weather.")
+                    )
+                    .hubCard()
+                } else {
+                    FreshnessLabel(updated: nil, problem: store.problem)
+                        .padding(22)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .hubCard()
+                }
+                Text("Weather data by Open-Meteo.com")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(24)
+        }
+        .onAppear {
+            if selectedPlaceID == nil { selectedPlaceID = store.places.first?.id }
+        }
+        .refreshable { await store.refresh() }
+    }
+
+    private var report: WeatherReport? {
+        let id = selectedPlaceID ?? store.places.first?.id
+        return id.flatMap { store.reports[$0] }
+    }
+
+    private func forecast(_ report: WeatherReport, now: Date) -> some View {
+        VStack(spacing: 20) {
+            VStack(alignment: .leading, spacing: 18) {
+                CurrentConditions(report: report, now: now, isLarge: true)
+                if let today = report.today(at: now) {
+                    TipList(tips: WeatherAdvice.tips(for: today))
+                }
+                FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hubCard()
+
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Next hours")
+                    .font(.title3.weight(.bold))
+                ScrollView(.horizontal) {
+                    HourStrip(hours: report.upcomingHours(from: now, count: 24), timeZone: report.timeZone)
+                        .frame(width: 24 * 76)
+                }
+                .scrollIndicators(.hidden)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hubCard()
+
+            VStack(alignment: .leading, spacing: 14) {
+                Text("This week")
+                    .font(.title3.weight(.bold))
+                let days = report.upcomingDays(from: now, count: 7)
+                ForEach(days) { day in
+                    DayRow(day: day, isToday: day.day == days.first?.day, timeZone: report.timeZone)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hubCard()
+        }
+    }
+}
+
+/// One day of the week: name, sky, rain chance, low and high, and daylight.
+struct DayRow: View {
+    @Environment(HubModel.self) private var hub
+    let day: DailyWeather
+    let isToday: Bool
+    let timeZone: TimeZone
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Text(isToday ? "Today" : DayText.weekday(day.day))
+                .font(.title3.weight(.semibold))
+                .frame(width: 130, alignment: .leading)
+            Image(systemName: day.condition.symbolName(isDay: true))
+                .symbolRenderingMode(.multicolor)
+                .font(.title2)
+                .frame(width: 44)
+            Text(day.condition.label)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if let chance = day.precipitationChance, chance >= 20 {
+                Label(String(chance) + "%", systemImage: "drop.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color(PaletteColor.sky))
+            }
+            if let sunrise = day.sunrise, let sunset = day.sunset {
+                Label("\(clock(sunrise)) to \(clock(sunset))", systemImage: "sunrise.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Text(WeatherFormat.temperature(celsius: day.lowC, in: hub.settings.units))
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .frame(width: 56, alignment: .trailing)
+            Text(WeatherFormat.temperature(celsius: day.highC, in: hub.settings.units))
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+                .frame(width: 56, alignment: .trailing)
+        }
+    }
+
+    private func clock(_ date: Date) -> String {
+        ClockText.time(date, style: hub.settings.timeStyle, in: timeZone)
+    }
+}
+
+// MARK: Settings
+
+/// Add, remove and reorder the places the hub shows weather for.
+struct WeatherSettingsView: View {
+    @Environment(HubModel.self) private var hub
+    let store: WeatherStore
+    @State private var query = ""
+    @State private var results: [Place] = []
+    @State private var searchProblem: String?
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(store.places) { place in
+                    VStack(alignment: .leading) {
+                        Text(place.name)
+                        if !place.subtitle.isEmpty {
+                            Text(place.subtitle)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .onDelete { offsets in
+                    hub.update { $0.weather.places.remove(atOffsets: offsets) }
+                }
+                .onMove { source, destination in
+                    hub.update { $0.weather.places.move(fromOffsets: source, toOffset: destination) }
+                }
+            } header: {
+                Text("Places")
+            } footer: {
+                Text("The first place is the one on the home board. Tap Edit to reorder or remove.")
+            }
+
+            Section("Add a place") {
+                TextField("City or town", text: $query)
+                    .textInputAutocapitalization(.words)
+                    .autocorrectionDisabled()
+                ForEach(results) { place in
+                    Button {
+                        store.add(place)
+                        query = ""
+                        results = []
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(place.name)
+                            Text(place.subtitle)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if let searchProblem {
+                    Text(searchProblem)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section {
+                Picker("Units", selection: hub.binding(\.units)) {
+                    Text("Fahrenheit, mph").tag(UnitSystem.us)
+                    Text("Celsius, km/h").tag(UnitSystem.metric)
+                }
+            } footer: {
+                Text("Weather data by Open-Meteo.com, licensed CC BY 4.0.")
+            }
+        }
+        .navigationTitle("Weather")
+        .toolbar { EditButton() }
+        .task(id: query) {
+            // Wait for a pause in typing before asking the service.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            do {
+                results = try await store.search(query)
+                searchProblem = nil
+            } catch {
+                results = []
+                searchProblem = error.friendlyMessage
+            }
+        }
+    }
+}

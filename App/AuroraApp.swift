@@ -1,0 +1,95 @@
+import AuroraCore
+import SwiftUI
+
+@main
+struct AuroraApp: App {
+    @State private var hub = HubModel()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(hub)
+        }
+    }
+}
+
+/// The home board, plus the screens that open over it.
+struct RootView: View {
+    @Environment(HubModel.self) private var hub
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        @Bindable var hub = hub
+        HomeBoardView()
+            .nightDimming()
+            .fullScreenCover(item: $hub.openModule) { reference in
+                ModuleScreen(moduleID: reference.id)
+                    .environment(hub)
+                    .hubAppearance(hub.theme)
+                    .nightDimming()
+            }
+            .sheet(isPresented: $hub.isShowingSettings) {
+                SettingsView()
+                    .environment(hub)
+                    .hubAppearance(hub.theme)
+                    .nightDimming()
+            }
+            .background(TouchObserver { hub.noteTouch() })
+            .hubAppearance(hub.theme)
+            .task {
+                // Night dimming and the return to the home board are checked on this beat.
+                while !Task.isCancelled {
+                    hub.tick()
+                    try? await Task.sleep(for: .seconds(15))
+                }
+            }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                switch phase {
+                case .active: hub.activate()
+                case .background: hub.deactivate()
+                default: break
+                }
+            }
+    }
+}
+
+/// A module's full screen, wrapped with a title bar and a way back.
+struct ModuleScreen: View {
+    @Environment(HubModel.self) private var hub
+    let moduleID: String
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let module = hub.module(moduleID) {
+                    module.detail()
+                        .navigationTitle(module.title)
+                } else {
+                    ContentUnavailableView("This tile is no longer available", systemImage: "questionmark.square.dashed")
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        hub.openModule = nil
+                    } label: {
+                        Label("Home", systemImage: "house.fill")
+                            .labelStyle(.titleAndIcon)
+                    }
+                }
+            }
+            .background(AuroraBackground(theme: hub.theme))
+        }
+    }
+}
+
+extension View {
+    /// Applies the theme's light or dark appearance and the hub's rounded type.
+    func hubAppearance(_ theme: AuroraTheme) -> some View {
+        self
+            .preferredColorScheme(theme.isDark ? .dark : .light)
+            .fontDesign(.rounded)
+            .tint(Color(PaletteColor.grape))
+    }
+}

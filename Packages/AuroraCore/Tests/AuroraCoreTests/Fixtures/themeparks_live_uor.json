@@ -1,0 +1,1442 @@
+{
+ "id": "89db5d43-c434-4097-b71f-f6869f495a22",
+ "name": "Universal Orlando Resort",
+ "entityType": "DESTINATION",
+ "timezone": "America/New_York",
+ "liveData": [
+  {
+   "id": "00feb57b-4fcc-48bc-9490-c9af71f30c1c",
+   "name": "Yoshi's Adventure™",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.yoshis_adventure",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 45
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    },
+    "PAID_STANDBY": {
+     "waitTime": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:14:53.552Z"
+  },
+  {
+   "id": "07143999-bacd-475f-a00b-8cc476204aff",
+   "name": "Constellation Carousel",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.constellation_carousel",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 30
+    },
+    "PAID_STANDBY": {
+     "waitTime": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T18:50:44.768Z"
+  },
+  {
+   "id": "0c6a9af8-c006-4849-8475-1a6925e8f7d4",
+   "name": "Bowser Jr. Challenge",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.bowse_jr_challenge",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 5
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T14:15:51.059Z"
+  },
+  {
+   "id": "144450b9-4574-46be-abdf-4b1ca8974d9d",
+   "name": "Hogwarts Express™ - Hogsmeade™ Station",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.hogwarts_express_-_hogsmeade_station",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 45
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:17:52.166Z"
+  },
+  {
+   "id": "14af192d-dfce-4bdb-bf5c-1c1957499a6a",
+   "name": "Meet SpongeBob SquarePants and Friends",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.meet_spongeBob_squarepants",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:25:00-05:00",
+     "startTime": "2026-11-26T15:25:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:56:51.447Z"
+  },
+  {
+   "id": "1524b67b-4984-4a80-9d9f-753b8482c6f0",
+   "name": "Celestina Warbeck and the Banshees",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.celestina_warbeck_and_the_banshees",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:30:00-05:00",
+     "startTime": "2026-11-26T15:30:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:32:46.379Z"
+  },
+  {
+   "id": "17dd3a01-3127-4e22-8d73-35680fa8b034",
+   "name": "Illumination Theater",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.illumination_theater",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:30:00-05:00",
+     "startTime": "2026-11-26T15:30:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:11:52.478Z"
+  },
+  {
+   "id": "1e16afdd-15e3-4e4a-b3af-8aeebd7534f8",
+   "name": "E.T. Adventure",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.e.t._adventure",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 40
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:53:50.314Z"
+  },
+  {
+   "id": "1fda5e1f-8712-4165-a81d-ad74eef3e8ee",
+   "name": "Monsters Unchained: The Frankenstein Experiment",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.monsters_unchained_the_frankenstein_experiment",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 25
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:53:50.304Z"
+  },
+  {
+   "id": "2122adff-52a3-49ca-9d20-5a6faafc8c77",
+   "name": "Hogwarts™ Express - Last Train",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.hogwarts_express_last_train",
+   "status": "CLOSED",
+   "lastUpdated": "2026-11-25T12:49:36.365Z"
+  },
+  {
+   "id": "2365495a-790b-4a41-831e-65592c8a4359",
+   "name": "The Cat in The Hat™",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.the_cat_in_the_hat",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 10
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:17:52.151Z"
+  },
+  {
+   "id": "23b613e0-ae83-455b-9163-231bdbd5c427",
+   "name": "Flight of the Hippogriff™",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.flight_of_the_hippogriff",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 55
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:05:55.367Z"
+  },
+  {
+   "id": "2436bad1-f319-44d5-98ac-a283b81956c6",
+   "name": "The Bourne Stuntacular",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.the_bourne_stuntacular",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:45:00-05:00",
+     "startTime": "2026-11-26T15:45:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:45:00-05:00",
+     "startTime": "2026-11-26T16:45:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:30:00-05:00",
+     "startTime": "2026-11-26T17:30:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:02:50.496Z"
+  },
+  {
+   "id": "25d47d04-a917-405a-9904-9be2b499b2dd",
+   "name": "Illumination's Villain-Con Minion Blast",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.illuminations_villain_con_minion_blast",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 10
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T17:50:45.671Z"
+  },
+  {
+   "id": "281bc9e6-b208-4a70-85d2-0fb749c7658b",
+   "name": "Fyre Drill",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.fyre_drill",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 5
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T16:07:00.432Z"
+  },
+  {
+   "id": "28f411b9-dacc-47b1-9596-bd1383ce730d",
+   "name": "Raptor Encounter",
+   "entityType": "SHOW",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.shows.raptor_encounter",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:20:00-05:00",
+     "startTime": "2026-11-26T15:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:40:00-05:00",
+     "startTime": "2026-11-26T15:40:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:00:00-05:00",
+     "startTime": "2026-11-26T16:00:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:20:00-05:00",
+     "startTime": "2026-11-26T16:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:40:00-05:00",
+     "startTime": "2026-11-26T16:40:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:00:00-05:00",
+     "startTime": "2026-11-26T17:00:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:20:00-05:00",
+     "startTime": "2026-11-26T17:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:40:00-05:00",
+     "startTime": "2026-11-26T17:40:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T18:00:00-05:00",
+     "startTime": "2026-11-26T18:00:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T18:20:00-05:00",
+     "startTime": "2026-11-26T18:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T18:40:00-05:00",
+     "startTime": "2026-11-26T18:40:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:02:50.469Z"
+  },
+  {
+   "id": "2f4690b4-72b0-4845-bcce-9e735397d60b",
+   "name": "The Blues Brothers® Show",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.blues_brothers",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:40:00-05:00",
+     "startTime": "2026-11-26T15:40:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:41:48.127Z"
+  },
+  {
+   "id": "2f95b213-daaa-4370-8349-c2cd57be470e",
+   "name": "Doctor Doom's Fearfall®",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.doctor_dooms_fearfall",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 35
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:11:52.377Z"
+  },
+  {
+   "id": "333c6657-2a9f-4423-a7a2-bf0230bf669a",
+   "name": "Shrek’s Swamp Meet",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.show.shreks.swamp.meet",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:30:00-05:00",
+     "startTime": "2026-11-26T15:30:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:00:00-05:00",
+     "startTime": "2026-11-26T16:00:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:20:00-05:00",
+     "startTime": "2026-11-26T16:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:00:00-05:00",
+     "startTime": "2026-11-26T17:00:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:11:52.472Z"
+  },
+  {
+   "id": "370ba4d1-f199-4dc2-be6d-6bb09b442891",
+   "name": "Skull Island: Reign of Kong",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.skull_island_reign_of_kong",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 25
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:05:55.374Z"
+  },
+  {
+   "id": "37989fb7-5576-4247-bd6e-e981bc70cca2",
+   "name": "Trolls Trollercoaster",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.trolls_trollercoaster",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 35
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:44:49.732Z"
+  },
+  {
+   "id": "3cb52134-e9d6-4212-83c8-3ce1321dcb05",
+   "name": "Caro-Seuss-el™",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.caro-seuss-el",
+   "status": "CLOSED",
+   "lastUpdated": "2026-11-26T19:47:48.505Z"
+  },
+  {
+   "id": "3daca54f-50f0-44e9-a993-d706ce7520a0",
+   "name": "Pteranodon Flyers",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.pteranodon_flyers",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 60
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:17:52.177Z"
+  },
+  {
+   "id": "41d282f8-2015-4caa-9591-9faa948e263e",
+   "name": "Beat Builders",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.beat_builders",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:20:00-05:00",
+     "startTime": "2026-11-26T15:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:20:00-05:00",
+     "startTime": "2026-11-26T16:20:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:20:45.482Z"
+  },
+  {
+   "id": "43df71bf-aa7c-46c0-925c-46f69d8bf23f",
+   "name": "Mario Kart™: Bowser's Challenge",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.mario_cart_bowsers_challenge",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 90
+    },
+    "SINGLE_RIDER": {
+     "waitTime": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:05:55.383Z"
+  },
+  {
+   "id": "447033ce-ee1f-4cca-bb12-47d22583ac12",
+   "name": "Stardust Racers",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.stardust_racers",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 25
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:02:50.453Z"
+  },
+  {
+   "id": "4cd6ac88-3945-49bb-ad20-2ce04a3f9628",
+   "name": "Meet Mario and Luigi",
+   "entityType": "SHOW",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.show.meet_mario_and_luigi",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:20:00-05:00",
+     "startTime": "2026-11-26T15:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:20:00-05:00",
+     "startTime": "2026-11-26T16:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:20:00-05:00",
+     "startTime": "2026-11-26T17:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T18:20:00-05:00",
+     "startTime": "2026-11-26T18:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T19:20:00-05:00",
+     "startTime": "2026-11-26T19:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T20:20:00-05:00",
+     "startTime": "2026-11-26T20:20:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:20:45.473Z"
+  },
+  {
+   "id": "55222885-493c-4280-b295-6fd7c609f12d",
+   "name": "Hollywood Character Zone",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.hollywood_character_zone",
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:05:55.405Z"
+  },
+  {
+   "id": "578bbd12-1975-4ec3-9879-ea641c780342",
+   "name": "Hagrid's Magical Creatures Motorbike Adventure™",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.hagrids_magical_motorcycle_adventure",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 120
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:39:15.615Z"
+  },
+  {
+   "id": "61079a31-4165-4fb0-b36f-c01c5971f80a",
+   "name": "Jurassic World VelociCoaster",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.jurassic_world_velocicoaster",
+   "queue": {
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    },
+    "PAID_STANDBY": {
+     "waitTime": null
+    }
+   },
+   "status": "DOWN",
+   "lastUpdated": "2026-11-26T19:47:48.495Z"
+  },
+  {
+   "id": "625a3cc3-7d7e-468b-96fe-1ec00df7b739",
+   "name": "Race Through New York Starring Jimmy Fallon",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.race_through_new_york_starring_jimmy_fallon",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 25
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:56:51.387Z"
+  },
+  {
+   "id": "6af80308-647d-4d8b-bcf6-37517a93bdbc",
+   "name": "Harry Potter and the Forbidden Journey™",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.harry_potter_and_the_forbidden_journey",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 40
+    },
+    "SINGLE_RIDER": {
+     "waitTime": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:50:50.532Z"
+  },
+  {
+   "id": "6be23178-7d00-4884-9e88-76787da1df86",
+   "name": "The Amazing Adventures of Spider-Man®",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.the_amazing_adventures_of_spider_man",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 40
+    },
+    "PAID_STANDBY": {
+     "waitTime": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:14:53.574Z"
+  },
+  {
+   "id": "70ac72a3-9675-4c41-a1b1-e4801072927a",
+   "name": "Harry Potter and the Escape from Gringotts™",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.harry_potter_and_the_escape_from_gringotts",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 55
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:59:50.425Z"
+  },
+  {
+   "id": "7288f24a-396e-4eeb-bb3b-4a90e65269f2",
+   "name": "Despicable Me Minion Mayhem™",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.despicable_me_minion_mayhem",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 30
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    },
+    "PAID_STANDBY": {
+     "waitTime": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:05:55.360Z"
+  },
+  {
+   "id": "750939c5-a69e-408a-8d55-66c272fa265e",
+   "name": "TRANSFORMERS™: The Ride-3D",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.transformers_the_ride_3d",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 45
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    },
+    "PAID_STANDBY": {
+     "waitTime": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:11:52.449Z"
+  },
+  {
+   "id": "76caa8d0-f54b-4601-9d57-a7f1ddc02af4",
+   "name": "Dragon Racer's Rally",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.dragon_racers_rally",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 55
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:35:47.549Z"
+  },
+  {
+   "id": "7e70bc9e-7dce-4dd2-8823-57b8d6ec7570",
+   "name": "The Simpsons Ride™",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.the_simpsons_ride",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 25
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:05:45.678Z"
+  },
+  {
+   "id": "905d7888-b866-4e74-90d1-07fc6ef6706f",
+   "name": "Dudley Do-Right's Ripsaw Falls®",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.dudley_do_rights_ripsaw_falls",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 5
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T15:04:00.658Z"
+  },
+  {
+   "id": "91cae293-64f8-48b6-88ec-02dcfcdd1f91",
+   "name": "MEN IN BLACK™ Alien Attack!",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.men_in_black_alien_attack",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 30
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    },
+    "SINGLE_RIDER": {
+     "waitTime": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:17:52.159Z"
+  },
+  {
+   "id": "96e71193-49f0-40b2-9bba-644e530d8115",
+   "name": "Kang & Kodos' Twirl 'n' Hurl",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.kang_and_kodos_twirl_n_hurl",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 40
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:39:15.584Z"
+  },
+  {
+   "id": "97b25fe9-eb81-46bd-b57f-8b2fbbe85249",
+   "name": "Frog Choir",
+   "entityType": "SHOW",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.shows.frog_choir",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:30:00-05:00",
+     "startTime": "2026-11-26T15:30:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:30:00-05:00",
+     "startTime": "2026-11-26T16:30:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:32:46.349Z"
+  },
+  {
+   "id": "9ad98d6a-e81a-4408-b5df-1ea832fe0b19",
+   "name": "Oh! The Stories You'll Hear!™",
+   "entityType": "SHOW",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.shows.oh_.the.stories.youll.hear_",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:45:00-05:00",
+     "startTime": "2026-11-26T15:45:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:45:00-05:00",
+     "startTime": "2026-11-26T16:45:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:47:48.538Z"
+  },
+  {
+   "id": "9c409ec9-a805-456c-96fc-d867cc5bc81b",
+   "name": "Le Cirque Arcanus™",
+   "entityType": "SHOW",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.show.le_cirque_arcanus",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:00:00-05:00",
+     "startTime": "2026-11-26T16:00:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:45:00-05:00",
+     "startTime": "2026-11-26T16:45:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:30:00-05:00",
+     "startTime": "2026-11-26T17:30:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T18:20:00-05:00",
+     "startTime": "2026-11-26T18:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T19:10:00-05:00",
+     "startTime": "2026-11-26T19:10:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:05:55.398Z"
+  },
+  {
+   "id": "9d47d7fe-ff0d-4a52-bf9d-1e07436aa22c",
+   "name": "Meet Toothless and Friends",
+   "entityType": "SHOW",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.show.meet_toothless",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 80
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:17:45.170Z"
+  },
+  {
+   "id": "a492aa01-6f29-43f0-9aec-8adcb8da4674",
+   "name": "Meet The TRANSFORMERS™",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.meet_the_transformers",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:25:00-05:00",
+     "startTime": "2026-11-26T15:25:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:50:00-05:00",
+     "startTime": "2026-11-26T15:50:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:15:00-05:00",
+     "startTime": "2026-11-26T16:15:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:40:00-05:00",
+     "startTime": "2026-11-26T16:40:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:05:00-05:00",
+     "startTime": "2026-11-26T17:05:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:30:00-05:00",
+     "startTime": "2026-11-26T17:30:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:02:50.489Z"
+  },
+  {
+   "id": "a54b961b-06d3-492c-88b5-201cb32399c2",
+   "name": "DreamWorks Character Zone",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.show.dreamworks_character_zone",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:30:00-05:00",
+     "startTime": "2026-11-26T15:30:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:40:00-05:00",
+     "startTime": "2026-11-26T15:40:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:00:00-05:00",
+     "startTime": "2026-11-26T16:00:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:10:00-05:00",
+     "startTime": "2026-11-26T16:10:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:11:52.465Z"
+  },
+  {
+   "id": "a872883d-761b-4dda-a124-5dadcfa9e5ae",
+   "name": "Universal Celestial Goodnight",
+   "entityType": "SHOW",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.shows.celestialgoodnight",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T21:30:00-05:00",
+     "startTime": "2026-11-26T21:30:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T13:00:47.807Z"
+  },
+  {
+   "id": "b1e94e05-b360-4e3f-be8a-2a3744a97f97",
+   "name": "One Fish, Two Fish, Red Fish, Blue Fish™",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.one_fish_two_fish_red_fish_blue_fish",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 45
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:17:52.115Z"
+  },
+  {
+   "id": "b4445a1c-4d5c-4fca-a04a-f8867f1b6619",
+   "name": "Popeye & Bluto's Bilge-Rat Barges®",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.popeye_blutos_bilge_rat_barges",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 5
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T15:04:00.667Z"
+  },
+  {
+   "id": "b694d5a5-155e-4796-af7e-5dbdcf3deba4",
+   "name": "Storm Force Accelatron®",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.storm_force_accelatron",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 5
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:59:50.378Z"
+  },
+  {
+   "id": "b73e3256-9ee0-439e-9a3b-ffed287e10bb",
+   "name": "The High in the Sky Seuss Trolley Train Ride!™",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.the_high_in_the_sky_seuss_trolley_train_ride_",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 40
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:14:53.537Z"
+  },
+  {
+   "id": "bf89766b-1d19-428f-9e68-71e12f25287b",
+   "name": "Marilyn and the Diamond Bellas",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.marilyn_and_the_diamond_bellas",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:40:00-05:00",
+     "startTime": "2026-11-26T15:40:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:41:48.138Z"
+  },
+  {
+   "id": "c6b1b8cf-55ef-416c-b00d-e469993617b0",
+   "name": "Hiccup's Wing Gliders",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.hiccups_wing_glider",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 100
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:20:45.444Z"
+  },
+  {
+   "id": "c6c26dd9-bb82-49de-9fca-9245be6a8081",
+   "name": "Meet Spider-Man and the Marvel® Super Heroes",
+   "entityType": "SHOW",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.shows.meet_spider_man_and_the_marvel_super_heroes",
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T14:45:49.600Z"
+  },
+  {
+   "id": "c85d936f-c5b7-490b-880b-6f0bf44ba557",
+   "name": "DreamWorks Imagination Celebration",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.show.dreamWorks_imagination_celebration",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:45:00-05:00",
+     "startTime": "2026-11-26T15:45:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:45:00-05:00",
+     "startTime": "2026-11-26T16:45:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:45:00-05:00",
+     "startTime": "2026-11-26T17:45:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T18:45:00-05:00",
+     "startTime": "2026-11-26T18:45:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:47:48.546Z"
+  },
+  {
+   "id": "cc2f2601-09d2-43b8-83ef-2a367b929761",
+   "name": "Triwizard Spirit Rally",
+   "entityType": "SHOW",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.shows.triwizard_spirit_rally",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:00:00-05:00",
+     "startTime": "2026-11-26T16:00:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:02:50.476Z"
+  },
+  {
+   "id": "d7310719-f158-4d92-a476-13202c7162cd",
+   "name": "Ollivanders™ Experience in Hogsmeade™",
+   "entityType": "SHOW",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.shows.ollivanders",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 30
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:39:15.628Z"
+  },
+  {
+   "id": "db5b2165-15c2-4e51-8bd1-611e9c351866",
+   "name": "Jurassic Park River Adventure",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.jurassic_park_river_adventure",
+   "status": "CLOSED",
+   "lastUpdated": "2026-11-24T01:02:44.541Z"
+  },
+  {
+   "id": "dbc4f0d8-fdef-4dfc-a1c2-33917f742f40",
+   "name": "Harry Potter and the Battle at the Ministry™",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.harry_potter_and_the_battle_at_the_ministry",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 140
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:14:53.588Z"
+  },
+  {
+   "id": "dd8c015d-511f-47d4-b98b-18ce15735588",
+   "name": "Mine-Cart Madness™",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.mine-cart_madness",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 140
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:11:52.457Z"
+  },
+  {
+   "id": "e3dd1ecd-f674-4aa7-83d9-9c7b4a8c886d",
+   "name": "The Untrainable Dragon",
+   "entityType": "SHOW",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.shows.the_untrainable_dragon",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:40:00-05:00",
+     "startTime": "2026-11-26T15:40:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:30:00-05:00",
+     "startTime": "2026-11-26T16:30:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:20:00-05:00",
+     "startTime": "2026-11-26T17:20:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T18:10:00-05:00",
+     "startTime": "2026-11-26T18:10:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T19:00:00-05:00",
+     "startTime": "2026-11-26T19:00:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:32:46.357Z"
+  },
+  {
+   "id": "e99b72a6-37d0-46df-ab11-e9ff6603f259",
+   "name": "Ollivanders™ Experience in Diagon Alley™",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.ollivanders",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 5
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T14:03:49.537Z"
+  },
+  {
+   "id": "ea72aa9c-3d89-4593-9fe8-ff25c88289a8",
+   "name": "Classic Comic Book Characters",
+   "entityType": "SHOW",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.shows.classic_comic_book_characters",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:45:00-05:00",
+     "startTime": "2026-11-26T15:45:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:17:52.184Z"
+  },
+  {
+   "id": "eaca831d-bcbb-4a1e-9bf0-6ea97ccc88e0",
+   "name": "Curse of the Werewolf",
+   "entityType": "ATTRACTION",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.rides.curse_of_the_werewolf",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 50
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:14:53.581Z"
+  },
+  {
+   "id": "ec25d9a7-b4d4-4ebf-a6c4-c18389351764",
+   "name": "Revenge of the Mummy",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.revenge_of_the_mummy",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 45
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    },
+    "SINGLE_RIDER": {
+     "waitTime": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:11:52.442Z"
+  },
+  {
+   "id": "ec4c8603-5ccd-4af2-a7b1-0684664c0bc1",
+   "name": "The Tales of Beedle the Bard",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.thetalesofbeedlethebard",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:30:00-05:00",
+     "startTime": "2026-11-26T16:30:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:30:00-05:00",
+     "startTime": "2026-11-26T17:30:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T18:30:00-05:00",
+     "startTime": "2026-11-26T18:30:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:02:50.503Z"
+  },
+  {
+   "id": "f0750e5e-7629-4c53-99d2-e0924a8afeed",
+   "name": "Hogwarts Express™ - King's Cross Station",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.hogwarts_express_-_kings_cross_station",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 75
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T19:09:13.313Z"
+  },
+  {
+   "id": "f44a531c-09cf-40c4-b2d4-236e8a9285dc",
+   "name": "Hogwarts™ Express - First Train",
+   "entityType": "ATTRACTION",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.rides.hogwarts_express_first_train",
+   "status": "CLOSED",
+   "operatingHours": [
+    {
+     "type": "OPERATING",
+     "endTime": null,
+     "startTime": "2026-11-26T14:00:00.000Z"
+    }
+   ],
+   "lastUpdated": "2026-11-26T02:06:17.699Z"
+  },
+  {
+   "id": "f6d4294c-8825-4712-a891-36d45b5eb0f4",
+   "name": "Seuss Character Zone",
+   "entityType": "SHOW",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.shows.seuss_character_zone",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:15:00-05:00",
+     "startTime": "2026-11-26T16:15:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:17:52.191Z"
+  },
+  {
+   "id": "f6dc44e3-02f4-414d-9adc-c3c342efa275",
+   "name": "Meet Princess Peach",
+   "entityType": "SHOW",
+   "parkId": "12dbb85b-265f-44e6-bccf-f1faa17211fc",
+   "externalId": "uor.ueu.show.meet_princess_peach",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T15:50:00-05:00",
+     "startTime": "2026-11-26T15:50:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:40:00-05:00",
+     "startTime": "2026-11-26T16:40:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T17:40:00-05:00",
+     "startTime": "2026-11-26T17:40:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T18:40:00-05:00",
+     "startTime": "2026-11-26T18:40:00-05:00"
+    },
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T19:40:00-05:00",
+     "startTime": "2026-11-26T19:40:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T19:50:50.603Z"
+  },
+  {
+   "id": "fa63f462-74b4-4b1e-96fe-0b6e7e0b31c2",
+   "name": "Hogwarts™ Always",
+   "entityType": "SHOW",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.shows.hogwartsalways",
+   "status": "CLOSED",
+   "lastUpdated": "2026-11-23T01:45:01.275Z"
+  },
+  {
+   "id": "fa701040-b46a-4291-afb9-b8dc2c8e9a16",
+   "name": "¡Vamos! – Báilalo",
+   "entityType": "SHOW",
+   "parkId": "eb3f4560-2383-4a36-9152-6b3e5ed6bc57",
+   "externalId": "uor.usf.shows.vamos_bailalo",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T16:00:00-05:00",
+     "startTime": "2026-11-26T16:00:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T20:02:50.509Z"
+  },
+  {
+   "id": "fa743143-281b-4b5b-b87b-d49fcb006772",
+   "name": "The Incredible Hulk Coaster®",
+   "entityType": "ATTRACTION",
+   "parkId": "267615cc-8943-4c2a-ae2c-5da728ca591f",
+   "externalId": "uor.ioa.rides.the_incredible_hulk_coaster",
+   "queue": {
+    "STANDBY": {
+     "waitTime": 35
+    },
+    "RETURN_TIME": {
+     "state": "TEMP_FULL",
+     "returnEnd": null,
+     "returnStart": null
+    },
+    "PAID_STANDBY": {
+     "waitTime": null
+    },
+    "SINGLE_RIDER": {
+     "waitTime": null
+    }
+   },
+   "status": "OPERATING",
+   "lastUpdated": "2026-11-26T20:11:52.405Z"
+  }
+ ]
+}

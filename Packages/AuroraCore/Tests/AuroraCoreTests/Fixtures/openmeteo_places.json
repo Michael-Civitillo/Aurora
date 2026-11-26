@@ -1,0 +1,73 @@
+{
+ "results": [
+  {
+   "id": 4167147,
+   "name": "Orlando",
+   "latitude": 28.53834,
+   "longitude": -81.37924,
+   "elevation": 30.0,
+   "feature_code": "PPLA2",
+   "country_code": "US",
+   "admin1_id": 4155751,
+   "admin2_id": 4167060,
+   "timezone": "America/New_York",
+   "population": 334854,
+   "country_id": 6252001,
+   "country": "United States",
+   "admin1": "Florida",
+   "admin2": "Orange"
+  },
+  {
+   "id": 4547288,
+   "name": "Orlando",
+   "latitude": 36.14893,
+   "longitude": -97.3781,
+   "elevation": 335.0,
+   "feature_code": "PPL",
+   "country_code": "US",
+   "admin1_id": 4544379,
+   "admin2_id": 4541599,
+   "timezone": "America/Chicago",
+   "population": 163,
+   "country_id": 6252001,
+   "country": "United States",
+   "admin1": "Oklahoma",
+   "admin2": "Logan"
+  },
+  {
+   "id": 4303317,
+   "name": "Orlando",
+   "latitude": 37.37286,
+   "longitude": -84.26799,
+   "elevation": 280.0,
+   "feature_code": "PPL",
+   "country_code": "US",
+   "admin1_id": 6254925,
+   "admin2_id": 4306470,
+   "timezone": "America/New_York",
+   "country_id": 6252001,
+   "country": "United States",
+   "admin1": "Kentucky",
+   "admin2": "Rockcastle"
+  },
+  {
+   "id": 4124985,
+   "name": "Orlando",
+   "latitude": 33.71983,
+   "longitude": -92.14125,
+   "elevation": 58.0,
+   "feature_code": "PPL",
+   "country_code": "US",
+   "admin1_id": 4099753,
+   "admin2_id": 4106032,
+   "admin3_id": 4118614,
+   "timezone": "America/Chicago",
+   "country_id": 6252001,
+   "country": "United States",
+   "admin1": "Arkansas",
+   "admin2": "Cleveland County",
+   "admin3": "Lee Township"
+  }
+ ],
+ "generationtime_ms": 0.24974346
+}
