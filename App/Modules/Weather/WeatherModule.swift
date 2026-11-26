@@ -183,10 +183,12 @@ struct WeatherTile: View {
         VStack(alignment: .leading, spacing: 14) {
             if let report = store.primary {
                 TimelineView(.everyMinute) { timeline in
-                    // A tall tile also lists the days ahead; a short one keeps to today.
+                    // A tall tile also lists the days ahead; a short one keeps to now.
                     ViewThatFits(in: .vertical) {
-                        summary(report, now: timeline.date, showsWeek: true)
-                        summary(report, now: timeline.date, showsWeek: false)
+                        summary(report, now: timeline.date, days: 5, showsHours: true)
+                        summary(report, now: timeline.date, days: 3, showsHours: true)
+                        summary(report, now: timeline.date, days: 0, showsHours: true)
+                        summary(report, now: timeline.date, days: 0, showsHours: false)
                     }
                 }
             } else if store.places.isEmpty {
@@ -199,16 +201,18 @@ struct WeatherTile: View {
         }
     }
 
-    private func summary(_ report: WeatherReport, now: Date, showsWeek: Bool) -> some View {
+    private func summary(_ report: WeatherReport, now: Date, days: Int, showsHours: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             CurrentConditions(report: report, now: now, isLarge: false)
-            HourStrip(hours: report.upcomingHours(from: now, count: 5), timeZone: report.timeZone)
+            if showsHours {
+                HourStrip(hours: report.upcomingHours(from: now, count: 5), timeZone: report.timeZone)
+            }
             if let today = report.today(at: now) {
                 TipList(tips: WeatherAdvice.tips(for: today))
             }
-            if showsWeek {
+            if days > 0 {
                 Divider()
-                ForEach(report.upcomingDays(from: now, count: 6).dropFirst()) { day in
+                ForEach(report.upcomingDays(from: now, count: days + 1).dropFirst()) { day in
                     CompactDayRow(day: day)
                 }
             }

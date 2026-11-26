@@ -117,7 +117,9 @@ struct CalendarTile: View {
                     }
                 }
             }
+            .padding(.bottom, 20)
         }
+        .fadesBottomEdge()
         .scrollIndicators(.hidden)
     }
 

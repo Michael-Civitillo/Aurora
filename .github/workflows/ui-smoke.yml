@@ -115,3 +115,10 @@ jobs:
             echo
             echo "=== END IMAGE"
           done
+          for name in 01-home 31-home-portrait; do
+            [ -f "build/screens/$name.jpg" ] || continue
+            echo "=== IMAGE full-$name"
+            base64 -i "build/screens/$name.jpg" | tr -d '\n' | fold -w 12000
+            echo
+            echo "=== END IMAGE"
+          done
