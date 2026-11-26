@@ -12,7 +12,6 @@ on:
   push:
     branches:
       - main
-      - mcdev/modest-planck-qeuz74   # temporary, while checking the new features
     paths:
       - "App/**"
       - "AppUITests/**"
@@ -103,22 +102,3 @@ jobs:
           path: build/screens
           retention-days: 7
           if-no-files-found: ignore
-      - name: Print key screens into the log (temporary)
-        if: always()
-        run: |
-          mkdir -p build/small
-          for name in 01-home 03b-ride-detail 04b-countdowns 04c-meals 13-settings-photo-frame 14-settings-ask-siri 30-photo-frame 31-home-portrait 40-alert-banner 41-weather-alert 51-calendar-connected 53-calendar-with-event; do
-            [ -f "build/screens/$name.jpg" ] || continue
-            sips -s format jpeg -s formatOptions 55 --resampleWidth 1000 "build/screens/$name.jpg" --out "build/small/$name.jpg" > /dev/null
-            echo "=== IMAGE $name"
-            base64 -i "build/small/$name.jpg" | tr -d '\n' | fold -w 12000
-            echo
-            echo "=== END IMAGE"
-          done
-          for name in 01-home 31-home-portrait; do
-            [ -f "build/screens/$name.jpg" ] || continue
-            echo "=== IMAGE full-$name"
-            base64 -i "build/screens/$name.jpg" | tr -d '\n' | fold -w 12000
-            echo
-            echo "=== END IMAGE"
-          done
