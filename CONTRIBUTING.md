@@ -65,7 +65,7 @@ Themes live in `App/Theme/Theme.swift`. Define another `AuroraTheme` with its sk
 
 ## Ground rules
 
-- **Run the tests** before you open a pull request: `swift test --package-path Packages/AuroraCore`.
+- **Run the tests** before you open a pull request: `swift test --package-path Packages/AuroraCore` for the logic, and Command-U in Xcode for the smoke test that opens every screen. If you add a screen, add a visit to it in `AppUITests/SmokeTests.swift`.
 - **Be a good guest of the feeds.** They are free community services. Do not refresh faster than the existing modules do (two minutes for waits, fifteen for weather), and keep the backoff after failures.
 - **No secrets in the repository.** Aurora needs no API keys. Signing details belong in `Config/Local.xcconfig`, which git ignores.
 - **Original artwork only.** Do not add logos, characters, fonts or imagery that belong to Disney, Universal or anyone else. Park and ride names appear as plain text, to identify them.

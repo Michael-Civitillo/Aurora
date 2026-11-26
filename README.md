@@ -29,6 +29,8 @@ Steps:
 2. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`. Fill in your Apple team ID and a bundle prefix of your own, such as `com.yourname`. Git ignores this file, so your details stay on your Mac.
 3. Connect the iPad, choose it as the run destination, and press Run. To try it without an iPad, choose an iPad simulator instead.
 
+To see a full board before setting anything up, launch with the demo family: in Xcode choose Product → Scheme → Edit Scheme, select Run, and add `-AuroraDemo YES` under Arguments Passed On Launch. Demo mode uses made-up events and its own throwaway settings. Weather and waits stay live.
+
 ## Set up the hub
 
 1. **Calendar.** On the iPad, add your calendar account in Settings → Calendar → Accounts (from iPadOS 18, Settings → Apps → Calendar → Calendar Accounts). Switching on Calendars alone is enough. Then open Aurora and tap **Connect Calendar** on the calendar tile.
@@ -53,7 +55,8 @@ Aurora is not affiliated with, endorsed by, or sponsored by The Walt Disney Comp
 | Path | Contents |
 |---|---|
 | `App/` | The iPad app, written in SwiftUI. Each feature lives in its own folder under `App/Modules`. |
-| `Packages/AuroraCore/` | Models, feed clients and logic with no user interface. It builds on macOS, iOS and Linux, and holds the tests. |
+| `AppUITests/` | A smoke test that launches the app with the demo family and opens every screen. |
+| `Packages/AuroraCore/` | Models, feed clients and logic with no user interface. It builds on macOS, iOS and Linux, and holds the unit tests. |
 | `Config/` | Build settings as text. `Local.xcconfig` holds your signing details and is not committed. |
 | `scripts/` | Scripts that generate the Xcode project and the app icon. |
 
@@ -72,6 +75,14 @@ swift run --package-path Packages/AuroraCore aurora waits "Magic Kingdom"
 swift run --package-path Packages/AuroraCore aurora hours
 swift run --package-path Packages/AuroraCore aurora weather Orlando
 ```
+
+Open every screen in a simulator (press Command-U in Xcode, or):
+
+```sh
+xcodebuild test -project Aurora.xcodeproj -scheme Aurora -destination 'platform=iOS Simulator,name=iPad (A16)'
+```
+
+Use the name of any iPad simulator you have installed.
 
 To add a tile of your own, see [CONTRIBUTING.md](CONTRIBUTING.md).
 

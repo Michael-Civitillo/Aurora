@@ -109,12 +109,10 @@ struct WeatherTile: View {
         VStack(alignment: .leading, spacing: 14) {
             if let report = store.primary {
                 TimelineView(.everyMinute) { timeline in
-                    VStack(alignment: .leading, spacing: 14) {
-                        CurrentConditions(report: report, now: timeline.date, isLarge: false)
-                        HourStrip(hours: report.upcomingHours(from: timeline.date, count: 5), timeZone: report.timeZone)
-                        if let today = report.today(at: timeline.date) {
-                            TipList(tips: WeatherAdvice.tips(for: today))
-                        }
+                    // A tall tile also lists the days ahead; a short one keeps to today.
+                    ViewThatFits(in: .vertical) {
+                        summary(report, now: timeline.date, showsWeek: true)
+                        summary(report, now: timeline.date, showsWeek: false)
                     }
                 }
             } else if store.places.isEmpty {
@@ -124,6 +122,53 @@ struct WeatherTile: View {
             }
             Spacer(minLength: 0)
             FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+        }
+    }
+
+    private func summary(_ report: WeatherReport, now: Date, showsWeek: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            CurrentConditions(report: report, now: now, isLarge: false)
+            HourStrip(hours: report.upcomingHours(from: now, count: 5), timeZone: report.timeZone)
+            if let today = report.today(at: now) {
+                TipList(tips: WeatherAdvice.tips(for: today))
+            }
+            if showsWeek {
+                Divider()
+                ForEach(report.upcomingDays(from: now, count: 6).dropFirst()) { day in
+                    CompactDayRow(day: day)
+                }
+            }
+        }
+    }
+}
+
+/// A day of the week in one short line, for the tile.
+struct CompactDayRow: View {
+    @Environment(HubModel.self) private var hub
+    let day: DailyWeather
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(DayText.weekday(day.day, abbreviated: true))
+                .font(.headline)
+                .frame(width: 50, alignment: .leading)
+            Image(systemName: day.condition.symbolName(isDay: true))
+                .symbolRenderingMode(.multicolor)
+                .font(.title3)
+                .frame(width: 34)
+            if let chance = day.precipitationChance, chance >= 20 {
+                Text(String(chance) + "%")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color(PaletteColor.sky))
+            }
+            Spacer(minLength: 0)
+            Text(WeatherFormat.temperature(celsius: day.lowC, in: hub.settings.units))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            Text(WeatherFormat.temperature(celsius: day.highC, in: hub.settings.units))
+                .font(.headline)
+                .monospacedDigit()
+                .frame(width: 46, alignment: .trailing)
         }
     }
 }
@@ -156,14 +201,20 @@ struct CurrentConditions: View {
                     .font(.headline)
                     .lineLimit(1)
                 if let today = report.today(at: now) {
-                    Text("High \(temperature(today.highC))  Low \(temperature(today.lowC))")
+                    Text(isLarge
+                        ? "High \(temperature(today.highC))  Low \(temperature(today.lowC))"
+                        : "H \(temperature(today.highC))  L \(temperature(today.lowC))")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
                 if let feelsLike = report.current?.feelsLikeC {
                     Text("Feels like \(temperature(feelsLike))")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
         }
