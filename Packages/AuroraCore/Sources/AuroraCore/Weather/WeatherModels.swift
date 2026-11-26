@@ -7,6 +7,8 @@ public struct Place: Identifiable, Hashable, Codable, Sendable {
     /// State or province.
     public var region: String?
     public var country: String?
+    /// Two-letter country code, such as "US".
+    public var countryCode: String?
     public var latitude: Double
     public var longitude: Double
     public var timeZoneID: String?
@@ -16,6 +18,7 @@ public struct Place: Identifiable, Hashable, Codable, Sendable {
         name: String,
         region: String? = nil,
         country: String? = nil,
+        countryCode: String? = nil,
         latitude: Double,
         longitude: Double,
         timeZoneID: String? = nil
@@ -24,6 +27,7 @@ public struct Place: Identifiable, Hashable, Codable, Sendable {
         self.name = name
         self.region = region
         self.country = country
+        self.countryCode = countryCode
         self.latitude = latitude
         self.longitude = longitude
         self.timeZoneID = timeZoneID
@@ -39,6 +43,7 @@ public struct Place: Identifiable, Hashable, Codable, Sendable {
         name: "Orlando",
         region: "Florida",
         country: "United States",
+        countryCode: "US",
         latitude: 28.53834,
         longitude: -81.37924,
         timeZoneID: "America/New_York"

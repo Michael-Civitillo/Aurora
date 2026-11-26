@@ -18,6 +18,9 @@ public struct HubSettings: Hashable, Codable, Sendable {
     public var weather: WeatherSettings
     public var parks: ParksSettings
     public var hubMode: HubModeSettings
+    public var countdowns: CountdownSettings
+    public var meals: MealSettings
+    public var photoFrame: PhotoFrameSettings
 
     public init(
         schemaVersion: Int = HubSettings.currentSchemaVersion,
@@ -29,7 +32,10 @@ public struct HubSettings: Hashable, Codable, Sendable {
         calendar: CalendarSettings = CalendarSettings(),
         weather: WeatherSettings = WeatherSettings(),
         parks: ParksSettings = ParksSettings(),
-        hubMode: HubModeSettings = HubModeSettings()
+        hubMode: HubModeSettings = HubModeSettings(),
+        countdowns: CountdownSettings = CountdownSettings(),
+        meals: MealSettings = MealSettings(),
+        photoFrame: PhotoFrameSettings = PhotoFrameSettings()
     ) {
         self.schemaVersion = schemaVersion
         self.family = family
@@ -41,10 +47,14 @@ public struct HubSettings: Hashable, Codable, Sendable {
         self.weather = weather
         self.parks = parks
         self.hubMode = hubMode
+        self.countdowns = countdowns
+        self.meals = meals
+        self.photoFrame = photoFrame
     }
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion, family, modules, themeID, units, timeStyle, calendar, weather, parks, hubMode
+        case countdowns, meals, photoFrame
     }
 
     public init(from decoder: any Decoder) throws {
@@ -59,6 +69,9 @@ public struct HubSettings: Hashable, Codable, Sendable {
         weather = container.value(.weather, default: WeatherSettings())
         parks = container.value(.parks, default: ParksSettings())
         hubMode = container.value(.hubMode, default: HubModeSettings())
+        countdowns = container.value(.countdowns, default: CountdownSettings())
+        meals = container.value(.meals, default: MealSettings())
+        photoFrame = container.value(.photoFrame, default: PhotoFrameSettings())
     }
 
     /// Lines the saved tile list up with the modules this build of the app contains:
@@ -121,18 +134,22 @@ public struct CalendarSettings: Hashable, Codable, Sendable {
 public struct WeatherSettings: Hashable, Codable, Sendable {
     /// Places to show, the first being the one on the home board.
     public var places: [Place]
+    /// Show National Weather Service warnings (US places only).
+    public var showsAlerts: Bool
 
-    public init(places: [Place] = [.orlando]) {
+    public init(places: [Place] = [.orlando], showsAlerts: Bool = true) {
         self.places = places
+        self.showsAlerts = showsAlerts
     }
 
     enum CodingKeys: String, CodingKey {
-        case places
+        case places, showsAlerts
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         places = container.value(.places, default: [.orlando])
+        showsAlerts = container.value(.showsAlerts, default: true)
     }
 }
 
@@ -235,6 +252,87 @@ public struct HubModeSettings: Hashable, Codable, Sendable {
         nightEndMinute = min(max(container.value(.nightEndMinute, default: 6 * 60 + 30), 0), 1439)
         nightDimming = min(max(container.value(.nightDimming, default: 0.6), 0), 0.9)
         returnHomeAfterSeconds = max(container.value(.returnHomeAfterSeconds, default: 300), 0)
+    }
+}
+
+public struct CountdownSettings: Hashable, Codable, Sendable {
+    /// Calendars whose events become countdowns.
+    public var calendarIDs: Set<String>
+    public var unit: CountdownUnit
+
+    public init(calendarIDs: Set<String> = [], unit: CountdownUnit = .sleeps) {
+        self.calendarIDs = calendarIDs
+        self.unit = unit
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case calendarIDs, unit
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        calendarIDs = container.value(.calendarIDs, default: [])
+        unit = container.value(.unit, default: .sleeps)
+    }
+}
+
+public struct MealSettings: Hashable, Codable, Sendable {
+    /// The calendar that holds the meal plan, one event per meal.
+    public var calendarID: String?
+
+    public init(calendarID: String? = nil) {
+        self.calendarID = calendarID
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case calendarID
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        calendarID = container.value(.calendarID, default: nil)
+    }
+}
+
+/// What the hub shows when nobody has touched it for a while.
+public struct PhotoFrameSettings: Hashable, Codable, Sendable {
+    public var isEnabled: Bool
+    /// The Photos album to show. Without one, the clock and weather show on the sky.
+    public var albumID: String?
+    /// The album's name, kept so Settings can show it before Photos access is checked.
+    public var albumName: String?
+    public var startAfterMinutes: Int
+    public var secondsPerPhoto: Int
+    public var shuffles: Bool
+
+    public init(
+        isEnabled: Bool = true,
+        albumID: String? = nil,
+        albumName: String? = nil,
+        startAfterMinutes: Int = 10,
+        secondsPerPhoto: Int = 15,
+        shuffles: Bool = true
+    ) {
+        self.isEnabled = isEnabled
+        self.albumID = albumID
+        self.albumName = albumName
+        self.startAfterMinutes = startAfterMinutes
+        self.secondsPerPhoto = secondsPerPhoto
+        self.shuffles = shuffles
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case isEnabled, albumID, albumName, startAfterMinutes, secondsPerPhoto, shuffles
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        isEnabled = container.value(.isEnabled, default: true)
+        albumID = container.value(.albumID, default: nil)
+        albumName = container.value(.albumName, default: nil)
+        startAfterMinutes = min(max(container.value(.startAfterMinutes, default: 10), 1), 120)
+        secondsPerPhoto = min(max(container.value(.secondsPerPhoto, default: 15), 5), 600)
+        shuffles = container.value(.shuffles, default: true)
     }
 }
 

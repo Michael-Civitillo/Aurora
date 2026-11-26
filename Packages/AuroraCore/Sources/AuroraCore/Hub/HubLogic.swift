@@ -87,18 +87,101 @@ public enum BoardLayout {
     /// the first tile (usually the calendar) gets the most height. Three tiles in two
     /// columns become one tile on the left and two stacked on the right.
     public static func columns<Item>(for items: [Item], columnCount: Int) -> [[Item]] {
+        columns(for: items, weights: Array(repeating: 1, count: items.count), columnCount: columnCount)
+    }
+
+    /// Splits `items` into columns, in order, keeping the heaviest column as light as
+    /// possible. A tile's weight is how much height it wants: a calendar wants more than
+    /// a countdown. Between equally good splits, the one with lighter columns on the
+    /// left wins, so the first tile gets the most room.
+    public static func columns<Item>(for items: [Item], weights: [Double], columnCount: Int) -> [[Item]] {
         guard !items.isEmpty else { return [] }
+        let weights = items.indices.map { $0 < weights.count ? max(weights[$0], 0.01) : 1 }
         let count = min(max(columnCount, 1), items.count)
-        let base = items.count / count
-        let extra = items.count % count
-        var columns: [[Item]] = []
+
+        var best: (sizes: [Int], totals: [Double])?
+        func consider(_ sizes: [Int]) {
+            var totals: [Double] = []
+            var start = 0
+            for size in sizes {
+                totals.append(weights[start..<start + size].reduce(0, +))
+                start += size
+            }
+            guard let current = best else {
+                best = (sizes, totals)
+                return
+            }
+            if isBetter(totals, than: current.totals) {
+                best = (sizes, totals)
+            }
+        }
+        // Every way to cut the items into `count` non-empty runs.
+        func split(remaining: Int, columns: Int, sizes: [Int]) {
+            if columns == 1 {
+                consider(sizes + [remaining])
+                return
+            }
+            for size in 1...(remaining - columns + 1) {
+                split(remaining: remaining - size, columns: columns - 1, sizes: sizes + [size])
+            }
+        }
+        split(remaining: items.count, columns: count, sizes: [])
+
+        var result: [[Item]] = []
         var start = 0
-        for index in 0..<count {
-            let size = base + (index >= count - extra ? 1 : 0)
-            columns.append(Array(items[start..<start + size]))
+        for size in best?.sizes ?? [items.count] {
+            result.append(Array(items[start..<start + size]))
             start += size
         }
-        return columns
+        return result
+    }
+
+    private static func isBetter(_ candidate: [Double], than current: [Double]) -> Bool {
+        let tolerance = 1e-9
+        let candidateMax = candidate.max() ?? 0, currentMax = current.max() ?? 0
+        if abs(candidateMax - currentMax) > tolerance {
+            return candidateMax < currentMax
+        }
+        for (lhs, rhs) in zip(candidate, current) where abs(lhs - rhs) > tolerance {
+            return lhs < rhs
+        }
+        return false
+    }
+}
+
+/// What the hub shows once nobody has touched it for a while.
+public enum IdleScreen: String, Sendable {
+    /// The board itself.
+    case none
+    /// The photo frame, with the clock and weather on top.
+    case photos
+    /// A dim clock that drifts around the screen at night.
+    case nightClock
+}
+
+public enum IdleSchedule {
+    public static func screen(idleSeconds: TimeInterval, isNight: Bool, settings: PhotoFrameSettings) -> IdleScreen {
+        guard settings.isEnabled, idleSeconds >= TimeInterval(settings.startAfterMinutes * 60) else { return .none }
+        return isNight ? .nightClock : .photos
+    }
+}
+
+/// Moves things that stay on screen for hours, so no part of the display shows the
+/// same image all night. That matters most on OLED iPads, which can burn in.
+public enum Drift {
+    /// A position from 0 to 1 on each axis that holds steady for `seconds`, then jumps
+    /// somewhere else. The same moment always gives the same position.
+    public static func position(at date: Date, every seconds: TimeInterval) -> (x: Double, y: Double) {
+        let step = max(seconds, 1)
+        let bucket = UInt64(max(0, (date.timeIntervalSince1970 / step).rounded(.down)))
+        func scramble(_ value: UInt64) -> Double {
+            var z = value &+ 0x9E37_79B9_7F4A_7C15
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            z ^= z >> 31
+            return Double(z % 10_000) / 9_999
+        }
+        return (scramble(bucket &* 2), scramble(bucket &* 2 &+ 1))
     }
 }
 

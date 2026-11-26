@@ -139,6 +139,7 @@ public enum OpenMeteo {
                 name: result.name,
                 region: result.admin1,
                 country: result.country,
+                countryCode: result.countryCode,
                 latitude: result.latitude,
                 longitude: result.longitude,
                 timeZoneID: result.timezone
@@ -239,6 +240,12 @@ private struct SearchDTO: Decodable {
         let longitude: Double
         let timezone: String?
         let country: String?
+        let countryCode: String?
         let admin1: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id, name, latitude, longitude, timezone, country, admin1
+            case countryCode = "country_code"
+        }
     }
 }

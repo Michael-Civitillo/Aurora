@@ -1,0 +1,542 @@
+{
+ "@context": [
+  "https://geojson.org/geojson-ld/geojson-context.jsonld",
+  {
+   "@version": "1.1",
+   "wx": "https://api.weather.gov/ontology#",
+   "@vocab": "https://api.weather.gov/ontology#"
+  }
+ ],
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.98866329a0fd435d6c8305daefcab75fa79538c8.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.98866329a0fd435d6c8305daefcab75fa79538c8.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.98866329a0fd435d6c8305daefcab75fa79538c8.001.1",
+    "areaDesc": "St. Marys, MD",
+    "geocode": {
+     "SAME": [
+      "024037"
+     ],
+     "UGC": [
+      "MDC037"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/MDC037"
+    ],
+    "references": [],
+    "sent": "2026-11-26T17:37:00-05:00",
+    "effective": "2026-11-26T17:37:00-05:00",
+    "onset": "2026-11-26T17:37:00-05:00",
+    "expires": "2026-11-26T23:30:00-05:00",
+    "ends": "2026-11-26T23:30:00-05:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Flood Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Baltimore MD/Washington DC",
+    "headline": "Flood Warning issued November 26 at 5:37PM EST until November 26 at 11:30PM EST by NWS Baltimore MD/Washington DC",
+    "description": "* WHAT...Small stream flooding caused by excessive rainfall is\nexpected.\n\n* WHERE...Central St. Marys County in southern Maryland...\n\n* WHEN...Until 1130 PM EST.\n\n* IMPACTS...Flooding of rivers, creeks, streams, and other low-lying\nand flood-prone locations is imminent or occurring. Streams\ncontinue to rise due to excess runoff from earlier rainfall.\nLow-water crossings are inundated with water and may not be\npassable.\n\n* ADDITIONAL DETAILS...\n- At 536 PM EST, Gauge reports indicated heavy rain. Flooding is\nalready occurring along the St. Mary's River at Great Mills.\n- This includes the following streams and drainages...\nJarboesville Run and Saint Marys River. Flooding impacts will\ncontinue, but no additional rainfall is expected.\n- Some locations that will experience flooding include...\nCalifornia, Great Mills and Callaway.\n- http://www.weather.gov/safety/flood",
+    "instruction": "Turn around, don't drown when encountering flooded roads. Most flood\ndeaths occur in vehicles.\n\nBe especially cautious at night when it is harder to recognize the\ndangers of flooding.",
+    "response": "Avoid",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "FLWLWX"
+     ],
+     "WMOidentifier": [
+      "WGUS41 KLWX 262237"
+     ],
+     "NWSheadline": [
+      "FLOOD WARNING IN EFFECT UNTIL 1130 PM EST THIS EVENING"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.NEW.KLWX.FA.W.0021.261126T2237Z-261127T0430Z/"
+     ],
+     "eventEndingTime": [
+      "2026-11-26T23:30:00-05:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "FLW"
+     ],
+     "NationalWeatherService": [
+      "FAW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.d914e9d1eb1e5c56d7207b8c785d1e6c732c924e.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.d914e9d1eb1e5c56d7207b8c785d1e6c732c924e.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.d914e9d1eb1e5c56d7207b8c785d1e6c732c924e.001.1",
+    "areaDesc": "Eastern Beaufort Sea Coast",
+    "geocode": {
+     "SAME": [
+      "002185"
+     ],
+     "UGC": [
+      "AKZ805"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/AKZ805"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.432c597076dae8142c0f2ff63950523ea82f7383.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.432c597076dae8142c0f2ff63950523ea82f7383.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-11-25T21:54:00-09:00"
+     }
+    ],
+    "sent": "2026-11-26T10:33:00-09:00",
+    "effective": "2026-11-26T10:33:00-09:00",
+    "onset": "2026-11-26T10:33:00-09:00",
+    "expires": "2026-11-27T07:00:00-09:00",
+    "ends": "2026-11-27T22:00:00-09:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Winter Storm Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Fairbanks AK",
+    "headline": "Winter Storm Warning issued November 26 at 10:33AM AKST until November 27 at 10:00PM AKST by NWS Fairbanks AK",
+    "description": "* WHAT...Periods of blizzard conditions. Winds gusting as high as 45\nmph.\n\n* WHERE...Point Thompson.\n\n* WHEN...Until 10 PM AKST Friday.\n\n* IMPACTS...Areas of blowing snow could significantly reduce\nvisibility.\n\n* ADDITIONAL DETAILS...Very little additional falling snow is\nexpected. Strong winds will blow snow already on the ground to\ncreate areas of low visibility near the surface. No significant\nvisibility reductions are expected at Barter Island/Kaktovik due to\nopen water limiting the availability of blowable snow to the east.",
+    "instruction": "If you must travel, keep an extra flashlight, food, and water in your\nvehicle in case of an emergency.",
+    "response": "Prepare",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WSWNSB"
+     ],
+     "WMOidentifier": [
+      "WWAK41 PAFG 261933"
+     ],
+     "NWSheadline": [
+      "WINTER STORM WARNING NOW IN EFFECT UNTIL 10 PM AKST FRIDAY"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.EXT.PAFG.WS.W.0029.000000T0000Z-261128T0700Z/"
+     ],
+     "eventEndingTime": [
+      "2026-11-27T22:00:00-09:00"
+     ],
+     "expiredReferences": [
+      "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.2326d0b63b00a96b98808b0d5440bafb9c503e9d.001.2,2026-11-25T07:52:00-09:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "WSW"
+     ],
+     "NationalWeatherService": [
+      "WSW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3eea70474b9c089dcb8d1b01b99f4ae1059cc267.002.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.3eea70474b9c089dcb8d1b01b99f4ae1059cc267.002.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.3eea70474b9c089dcb8d1b01b99f4ae1059cc267.002.1",
+    "areaDesc": "Eastern Strait of Juan de Fuca; Western Strait of Juan de Fuca; Northern Washington Coast",
+    "geocode": {
+     "SAME": [
+      "053009",
+      "053031"
+     ],
+     "UGC": [
+      "WAZ325",
+      "WAZ326",
+      "WAZ330"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/WAZ325",
+     "https://api.weather.gov/zones/forecast/WAZ326",
+     "https://api.weather.gov/zones/forecast/WAZ330"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.ef6a3627f61e3579a73661cfbf41ff492282a55f.007.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.ef6a3627f61e3579a73661cfbf41ff492282a55f.007.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-11-26T09:55:00-08:00"
+     }
+    ],
+    "sent": "2026-11-26T13:49:00-08:00",
+    "effective": "2026-11-26T13:49:00-08:00",
+    "onset": "2026-11-26T13:49:00-08:00",
+    "expires": "2026-11-26T16:00:00-08:00",
+    "ends": "2026-11-26T16:00:00-08:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Coastal Flood Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Seattle WA",
+    "headline": "Coastal Flood Warning issued November 26 at 1:49PM PST until November 26 at 4:00PM PST by NWS Seattle WA",
+    "description": "* WHAT...Significant coastal flooding expected. Inundation of\n2.5 to 4 feet above ground level is possible along shorelines\nand low- lying coastal areas.\n\n* WHERE...Eastern Strait of Juan de Fuca, Western Strait of Juan\nde Fuca and Northern Washington Coast zones.\n\n* WHEN...Until 4 PM PST this afternoon.\n\n* IMPACTS...Significant coastal flooding due to high tides and\nstorm surge is expected. This is expected to lead to numerous\nroad closures. Low lying property including homes, businesses,\nand some critical infrastructure may be inundated. Shoreline\nerosion or damage may occur.",
+    "instruction": "Take the necessary actions to protect flood-prone property. If\ntravel is required, do not drive around barricades or through\nwater of unknown depth.\n\nInundation above ground level refers to the height above the Mean\nHigher High Water (MHHW) level.",
+    "response": "Avoid",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "CFWSEW"
+     ],
+     "WMOidentifier": [
+      "WHUS46 KSEW 262149"
+     ],
+     "NWSheadline": [
+      "COASTAL FLOOD WARNING REMAINS IN EFFECT UNTIL 4 PM PST THIS AFTERNOON"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "EAS-ORG": [
+      "WXR"
+     ],
+     "VTEC": [
+      "/O.CON.KSEW.CF.W.0008.000000T0000Z-261127T0000Z/"
+     ],
+     "eventEndingTime": [
+      "2026-11-26T16:00:00-08:00"
+     ],
+     "expiredReferences": [
+      "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.4cab40822fe157908caddf76922d9999ca74b0b1.003.1,2026-11-26T02:40:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.103bceee63c6e0a2e2fb2e91c87ceee50238c3d7.003.1,2026-11-25T16:33:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.8d60a5a8dcb7c34700257994088f1fcc10f832ac.003.3,2026-11-25T15:42:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.8d60a5a8dcb7c34700257994088f1fcc10f832ac.002.4,2026-11-25T15:42:00-08:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "CFW"
+     ],
+     "NationalWeatherService": [
+      "CFW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.5eba8b6b3988b431a3e38343e464c02fc1d3257d.003.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.5eba8b6b3988b431a3e38343e464c02fc1d3257d.003.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.5eba8b6b3988b431a3e38343e464c02fc1d3257d.003.1",
+    "areaDesc": "Carroll; Madison; Chester; Henderson; Decatur; McNairy; Hardin",
+    "geocode": {
+     "SAME": [
+      "047017",
+      "047113",
+      "047023"
+     ],
+     "UGC": [
+      "TNZ021",
+      "TNZ052",
+      "TNZ053"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/TNZ021",
+     "https://api.weather.gov/zones/forecast/TNZ052",
+     "https://api.weather.gov/zones/forecast/TNZ053"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.35fda85860b58f25811af8467dfe9b3e8b2c4f68.003.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.35fda85860b58f25811af8467dfe9b3e8b2c4f68.003.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-11-26T15:14:00-06:00"
+     }
+    ],
+    "sent": "2026-11-26T16:26:00-06:00",
+    "effective": "2026-11-26T16:26:00-06:00",
+    "onset": "2026-11-26T16:26:00-06:00",
+    "expires": "2026-11-26T21:00:00-06:00",
+    "ends": "2026-11-26T21:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Moderate",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Winter Weather Advisory",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Memphis TN",
+    "headline": "Winter Weather Advisory issued November 26 at 4:26PM CST until November 26 at 9:00PM CST by NWS Memphis TN",
+    "description": "* WHAT...Snow. Additional snow accumulations up to one inch.\n\n* WHERE...A portion of West Tennessee.\n\n* WHEN...Until 9 PM CST this evening.\n\n* IMPACTS...Plan on slippery road conditions. The hazardous\nconditions will impact the Thanksgiving Day commute.",
+    "instruction": "Slow down and use caution while traveling. The latest road conditions\nfor the state you are calling from can be obtained by going to\nweather.gov/meg/roadconditions",
+    "response": "Execute",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "WSWMEG"
+     ],
+     "WMOidentifier": [
+      "WWUS44 KMEG 262226"
+     ],
+     "NWSheadline": [
+      "WINTER WEATHER ADVISORY NOW IN EFFECT UNTIL 9 PM CST THIS EVENING"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "VTEC": [
+      "/O.EXT.KMEG.WW.Y.0001.000000T0000Z-261127T0300Z/"
+     ],
+     "eventEndingTime": [
+      "2026-11-26T21:00:00-06:00"
+     ],
+     "expiredReferences": [
+      "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.35dab40099204b151b31c0143b616c408646abd4.003.1,2026-11-26T10:25:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.e7851c0522346944d8f76f11caf861ed512cacac.001.1,2026-11-26T07:18:00-06:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.e5c3d242198c8b3030fc5a2ac08ae5052f109450.003.1,2026-11-26T10:15:00-06:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "WWY"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.014d1bc581fa54bfdcfa86e9204316a67d5a950f.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.014d1bc581fa54bfdcfa86e9204316a67d5a950f.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.014d1bc581fa54bfdcfa86e9204316a67d5a950f.001.1",
+    "areaDesc": "Western Magic Valley; Southern Twin  Falls County",
+    "geocode": {
+     "SAME": [
+      "016047",
+      "016053",
+      "016083"
+     ],
+     "UGC": [
+      "IDZ016",
+      "IDZ030"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/IDZ016",
+     "https://api.weather.gov/zones/forecast/IDZ030"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.7329e1461663b7fe1073170a0c2dbbd5f7928766.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.7329e1461663b7fe1073170a0c2dbbd5f7928766.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-11-26T14:58:00-07:00"
+     }
+    ],
+    "sent": "2026-11-26T15:06:00-07:00",
+    "effective": "2026-11-26T15:06:00-07:00",
+    "onset": "2026-11-28T02:00:00-07:00",
+    "expires": "2026-11-27T06:00:00-07:00",
+    "ends": "2026-11-28T08:00:00-07:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Moderate",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Wind Advisory",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Boise ID",
+    "headline": "Wind Advisory issued November 26 at 3:06PM MST until November 28 at 8:00AM MST by NWS Boise ID",
+    "description": "* WHAT...West winds 25 to 35 mph with gusts up to 50 mph expected.\n\n* WHERE...Southern Twin Falls County and Western Magic Valley.\n\n* WHEN...From 2 AM to 8 AM MST Saturday.\n\n* IMPACTS...Gusty winds will blow around unsecured objects. Tree\nlimbs could be blown down and a few power outages may result.",
+    "instruction": "Winds this strong can make driving difficult, especially for high\nprofile vehicles. Use extra caution.",
+    "response": "Execute",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "NPWBOI"
+     ],
+     "WMOidentifier": [
+      "WWUS75 KBOI 262206"
+     ],
+     "NWSheadline": [
+      "WIND ADVISORY NOW IN EFFECT FROM 2 AM TO 8 AM MST SATURDAY"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "VTEC": [
+      "/O.EXT.KBOI.WI.Y.0014.261128T0900Z-261128T1500Z/"
+     ],
+     "eventEndingTime": [
+      "2026-11-28T08:00:00-07:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "WIY"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b1beec16f390610778c4a12b6a9782fac5fef2fd.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.b1beec16f390610778c4a12b6a9782fac5fef2fd.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.b1beec16f390610778c4a12b6a9782fac5fef2fd.001.1",
+    "areaDesc": "Coastal waters from Pt. St. George to Cape Mendocino CA out 10 nm",
+    "geocode": {
+     "SAME": [
+      "057450"
+     ],
+     "UGC": [
+      "PZZ450"
+     ]
+    },
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/PZZ450"
+    ],
+    "references": [
+     {
+      "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.1d1dda3c4c2e4b69763714cadfbc0e96c2e28df9.001.1",
+      "identifier": "urn:oid:2.49.0.1.840.0.1d1dda3c4c2e4b69763714cadfbc0e96c2e28df9.001.1",
+      "sender": "w-nws.webmaster@noaa.gov",
+      "sent": "2026-11-26T09:13:00-08:00"
+     }
+    ],
+    "sent": "2026-11-26T14:38:00-08:00",
+    "effective": "2026-11-26T14:38:00-08:00",
+    "onset": "2026-11-26T14:38:00-08:00",
+    "expires": "2026-11-26T22:45:00-08:00",
+    "ends": "2026-11-28T03:00:00-08:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Minor",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Small Craft Advisory",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Eureka CA",
+    "headline": "Small Craft Advisory issued November 26 at 2:38PM PST until November 28 at 3:00AM PST by NWS Eureka CA",
+    "description": "* WHAT...Seas 8 to 13 feet.\n\n* WHERE...Coastal waters from Pt. St. George to Cape Mendocino\nCA out 10 nm.\n\n* WHEN...Until 3 AM PST Saturday.\n\n* IMPACTS...Conditions will be hazardous to small craft.",
+    "instruction": "Inexperienced mariners, especially those operating smaller\nvessels, should avoid navigating in hazardous conditions.",
+    "response": "Avoid",
+    "note": null,
+    "parameters": {
+     "AWIPSidentifier": [
+      "MWWEKA"
+     ],
+     "WMOidentifier": [
+      "WHUS76 KEKA 262238"
+     ],
+     "NWSheadline": [
+      "SMALL CRAFT ADVISORY NOW IN EFFECT UNTIL 3 AM PST SATURDAY"
+     ],
+     "BLOCKCHANNEL": [
+      "EAS",
+      "NWEM",
+      "CMAS"
+     ],
+     "VTEC": [
+      "/O.EXT.KEKA.SC.Y.0109.000000T0000Z-261128T1100Z/"
+     ],
+     "eventEndingTime": [
+      "2026-11-28T03:00:00-08:00"
+     ],
+     "expiredReferences": [
+      "w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.4b25e97b2419f93eb26ff13a1a4a3cb4816f074e.001.1,2026-11-26T04:24:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.ad693066cb1c11e63e8f522ec8ca3a284e2d03d0.001.2,2026-11-25T16:50:00-08:00 w-nws.webmaster@noaa.gov,urn:oid:2.49.0.1.840.0.eb8923d2b6597b3dd232d82a3cfbdfc971a3676c.001.2,2026-11-25T14:52:00-08:00"
+     ]
+    },
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "SCY"
+     ]
+    }
+   }
+  }
+ ],
+ "title": "Current watches, warnings, and advisories",
+ "updated": "2026-11-26T22:47:22+00:00"
+}
