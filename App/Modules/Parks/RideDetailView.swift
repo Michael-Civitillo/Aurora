@@ -117,7 +117,7 @@ struct RideDetailView: View {
     private func todaysForecast(_ ride: LiveAttraction, now: Date, zone: TimeZone, closing: Date?) -> [WaitForecastPoint] {
         let today = LocalDay(now, in: zone)
         return ride.forecast
-            .filter { LocalDay($0.time, in: zone) == today && (closing.map { close in $0.time < close } ?? true) }
+            .filter { point in LocalDay(point.time, in: zone) == today && (closing.map { point.time < $0 } ?? true) }
             .sorted { $0.time < $1.time }
     }
 
