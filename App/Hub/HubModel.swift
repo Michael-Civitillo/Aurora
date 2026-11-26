@@ -31,7 +31,7 @@ final class HubModel {
     }
 
     /// Settings live in the app's Application Support folder.
-    static var defaultStore: SettingsStore {
+    nonisolated static var defaultStore: SettingsStore {
         let folder = (try? FileManager.default.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,

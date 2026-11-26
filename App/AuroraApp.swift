@@ -19,16 +19,17 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        @Bindable var hub = hub
+        // Bindings into the hub come from this wrapper; everything else reads `hub` directly.
+        @Bindable var bindableHub = hub
         HomeBoardView()
             .nightDimming()
-            .fullScreenCover(item: $hub.openModule) { reference in
+            .fullScreenCover(item: $bindableHub.openModule) { reference in
                 ModuleScreen(moduleID: reference.id)
                     .environment(hub)
                     .hubAppearance(hub.theme)
                     .nightDimming()
             }
-            .sheet(isPresented: $hub.isShowingSettings) {
+            .sheet(isPresented: $bindableHub.isShowingSettings) {
                 SettingsView()
                     .environment(hub)
                     .hubAppearance(hub.theme)
