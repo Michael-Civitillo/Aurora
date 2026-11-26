@@ -23,7 +23,7 @@ struct EventRow: View {
                     .lineLimit(2)
                 Text(timeText)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -100,7 +100,7 @@ struct CalendarAccessView: View {
                     .font(isCompact ? .headline : .title2.weight(.bold))
                 Text("Aurora shows the calendars already on this iPad. Add your Google or iCloud account in the iPad's Settings, then connect.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
                 Button("Connect Calendar") {
                     Task { await store.requestAccess() }
                 }
@@ -111,7 +111,7 @@ struct CalendarAccessView: View {
                     .font(isCompact ? .headline : .title2.weight(.bold))
                 Text("Allow full access for Aurora in the iPad's Settings to show events here.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
@@ -167,11 +167,11 @@ struct CalendarTile: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(DayText.title(for: day.day, today: today))
                 .font(.headline)
-                .foregroundStyle(day.day == today ? Color(PaletteColor.coral) : Color.secondary)
+                .foregroundStyle(day.day == today ? AnyShapeStyle(Color(PaletteColor.coral)) : AnyShapeStyle(.subdued))
             if day.events.isEmpty {
                 Text("Nothing planned. Enjoy the free day!")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
             }
             ForEach(day.events) { event in
                 EventRow(event: event, member: store.member(for: event), now: now, isCompact: true)
@@ -344,7 +344,7 @@ struct CalendarDetailView: View {
         VStack(spacing: 4) {
             Text(DayText.weekday(day, abbreviated: true).uppercased())
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.subdued)
             Text("\(day.day)")
                 .font(.title2.weight(.heavy))
                 .foregroundStyle(isToday ? Color.white : Color.primary)
@@ -366,7 +366,7 @@ struct CalendarDetailView: View {
                     ForEach(grid.weeks.first ?? [], id: \.self) { day in
                         Text(DayText.weekday(day, abbreviated: true).uppercased())
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.subdued)
                             .frame(maxWidth: .infinity)
                     }
                 }
@@ -395,7 +395,7 @@ struct CalendarDetailView: View {
                 let events = eventsByDay[selectedDay] ?? []
                 if events.isEmpty {
                     Text("Nothing planned.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.subdued)
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -482,7 +482,7 @@ struct MonthCell: View {
             if events.count > 2 {
                 Text("+\(events.count - 2) more")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
             }
             Spacer(minLength: 0)
         }
@@ -519,7 +519,7 @@ struct CalendarSettingsView: View {
                                     Text(calendar.title)
                                     Text(calendar.account)
                                         .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(.subdued)
                                 }
                             }
                         }

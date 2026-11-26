@@ -235,7 +235,7 @@ struct MemberCalendarsView: View {
         Form {
             if calendars.isEmpty {
                 Text("No calendars to link yet. Connect the calendar from the Calendar tile first.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
             }
             ForEach(calendars) { calendar in
                 Toggle(isOn: isLinked(calendar)) {
@@ -247,7 +247,7 @@ struct MemberCalendarsView: View {
                             Text(calendar.title)
                             Text(calendar.account)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.subdued)
                         }
                     }
                 }
@@ -301,7 +301,7 @@ struct BoardSettingsView: View {
             } header: {
                 Text("Tiles")
             } footer: {
-                Text("Tap Edit and drag to reorder. Tiles fill the board from left to right.")
+                Text("Tap Edit and drag to reorder. Tiles fill the board from left to right, and the first one gets the most room.")
             }
 
             Section("Theme") {
@@ -395,7 +395,7 @@ struct HubModeSettingsView: View {
             Section("Locking the iPad to Aurora") {
                 Text("To stop little hands from leaving the app, turn on Guided Access in the iPad's Settings under Accessibility, then triple-click the top button while Aurora is open.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
             }
         }
         .navigationTitle("Hub mode")
@@ -427,10 +427,10 @@ struct AboutView: View {
                     Text("Aurora")
                         .font(.title.weight(.heavy))
                     Text("A family hub for the iPad. Open source under the MIT license.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.subdued)
                     Text("Version \(Self.version)")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.subdued)
                 }
                 .padding(.vertical, 4)
             }
@@ -456,10 +456,10 @@ struct AboutView: View {
             Section("Good to know") {
                 Text("Aurora is not affiliated with, endorsed by, or sponsored by The Walt Disney Company, Universal Destinations & Experiences, or any park operator. Park and attraction names belong to their owners and are shown only to identify them.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
                 Text("Aurora has no accounts and no analytics. Your settings stay on this iPad.")
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.subdued)
             }
         }
         .navigationTitle("About")
@@ -476,7 +476,7 @@ struct AboutView: View {
                 .font(.headline)
             Text(detail)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.subdued)
             if let link, let url = URL(string: link) {
                 Link(link, destination: url)
                     .font(.callout)

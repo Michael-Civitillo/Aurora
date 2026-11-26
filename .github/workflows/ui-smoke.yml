@@ -98,11 +98,3 @@ jobs:
           path: build/screens
           retention-days: 7
           if-no-files-found: ignore
-      - name: Show the home board (temporary check)
-        if: always()
-        run: |
-          sips -s format jpeg -s formatOptions 38 --resampleWidth 640 build/screens/01-home.jpg --out build/home-small.jpg > /dev/null || true
-          echo "=== IMAGE home"
-          base64 -i build/home-small.jpg | tr -d '\n' | fold -w 4000 || true
-          echo
-          echo "=== END IMAGE"

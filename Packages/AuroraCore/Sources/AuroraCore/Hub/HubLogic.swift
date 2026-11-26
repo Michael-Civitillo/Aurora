@@ -81,15 +81,24 @@ public enum Greeting {
 
 /// Arranges home-board tiles into columns.
 public enum BoardLayout {
-    /// Deals `items` into at most `columnCount` columns, left to right, so the first
-    /// tiles sit at the top of each column and later ones stack beneath them.
+    /// Splits `items` into at most `columnCount` columns, in order, left to right.
+    ///
+    /// When the tiles do not divide evenly, the later columns take the extra ones, so
+    /// the first tile (usually the calendar) gets the most height. Three tiles in two
+    /// columns become one tile on the left and two stacked on the right.
     public static func columns<Item>(for items: [Item], columnCount: Int) -> [[Item]] {
-        let count = min(max(columnCount, 1), max(items.count, 1))
-        var columns = Array(repeating: [Item](), count: count)
-        for (index, item) in items.enumerated() {
-            columns[index % count].append(item)
+        guard !items.isEmpty else { return [] }
+        let count = min(max(columnCount, 1), items.count)
+        let base = items.count / count
+        let extra = items.count % count
+        var columns: [[Item]] = []
+        var start = 0
+        for index in 0..<count {
+            let size = base + (index >= count - extra ? 1 : 0)
+            columns.append(Array(items[start..<start + size]))
+            start += size
         }
-        return columns.filter { !$0.isEmpty }
+        return columns
     }
 }
 
