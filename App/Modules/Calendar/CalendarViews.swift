@@ -244,7 +244,7 @@ struct CalendarDetailView: View {
                 } label: {
                     Label("Add event", systemImage: "plus")
                 }
-                .disabled(store.access != .granted)
+                .disabled(store.access != .granted || hub.isDemo)
             }
         }
         .sheet(item: $editor) { request in

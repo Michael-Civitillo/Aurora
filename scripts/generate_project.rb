@@ -16,6 +16,7 @@ require 'xcodeproj'
 ROOT = File.expand_path('..', __dir__)
 PROJECT_PATH = File.join(ROOT, 'Aurora.xcodeproj')
 TARGET_NAME = 'Aurora'
+UI_TESTS_NAME = 'AuroraUITests'
 
 FileUtils.rm_rf(PROJECT_PATH)
 project = Xcodeproj::Project.new(PROJECT_PATH, false, 77)
@@ -27,13 +28,30 @@ project.root_object.preferred_project_object_version = '77'
 # Build settings live in Config/Aurora.xcconfig so they can be read and diffed as text.
 config_group = project.main_group.new_group('Config', 'Config')
 xcconfig = config_group.new_file('Aurora.xcconfig')
+ui_tests_xcconfig = config_group.new_file('AuroraUITests.xcconfig')
 config_group.new_file('Local.xcconfig.example')
 
 target = project.new_target(:application, TARGET_NAME, :ios, '17.0', nil, :swift)
 
-# The generator links Foundation through a path tied to one SDK version. Swift links
-# the system frameworks it imports on its own, so that reference is dropped.
-target.frameworks_build_phase.files.to_a.each(&:remove_from_project)
+# The UI smoke tests launch the app in a simulator and open every screen.
+ui_tests = project.new_target(:ui_test_bundle, UI_TESTS_NAME, :ios, '17.0', nil, :swift)
+ui_tests.add_dependency(target)
+ui_tests.build_configurations.each do |config|
+  config.base_configuration_reference = ui_tests_xcconfig
+  config.build_settings = {
+    'SDKROOT' => 'iphoneos',
+    'LD_RUNPATH_SEARCH_PATHS' => ['$(inherited)', '@executable_path/Frameworks', '@loader_path/Frameworks'],
+  }
+end
+project.root_object.attributes['TargetAttributes'] = {
+  ui_tests.uuid => { 'TestTargetID' => target.uuid },
+}
+
+# The generator links system frameworks through paths tied to one SDK version. Swift
+# links the frameworks it imports on its own, so those references are dropped.
+[target, ui_tests].each do |each_target|
+  each_target.frameworks_build_phase.files.to_a.each(&:remove_from_project)
+end
 if (frameworks = project.main_group['Frameworks'])
   frameworks.recursive_children.reverse_each(&:remove_from_project)
   frameworks.remove_from_project
@@ -58,6 +76,12 @@ app_folder.source_tree = '<group>'
 project.main_group.children.insert(0, app_folder)
 target.file_system_synchronized_groups << app_folder
 
+ui_tests_folder = project.new(Xcodeproj::Project::Object::PBXFileSystemSynchronizedRootGroup)
+ui_tests_folder.path = 'AppUITests'
+ui_tests_folder.source_tree = '<group>'
+project.main_group.children.insert(1, ui_tests_folder)
+ui_tests.file_system_synchronized_groups << ui_tests_folder
+
 # AuroraCore is a local Swift package.
 package = project.new(Xcodeproj::Project::Object::XCLocalSwiftPackageReference)
 package.relative_path = 'Packages/AuroraCore'
@@ -78,6 +102,7 @@ project.save
 # A shared scheme, so `xcodebuild -scheme Aurora` works on a fresh clone and in CI.
 scheme = Xcodeproj::XCScheme.new
 scheme.add_build_target(target)
+scheme.add_test_target(ui_tests)
 scheme.set_launch_target(target)
 scheme.save_as(PROJECT_PATH, TARGET_NAME, true)
 

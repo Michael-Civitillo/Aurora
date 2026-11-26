@@ -37,6 +37,16 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "B524DE7432C44BB90F06D61AA07C0337"
+               BuildableName = "AuroraUITests.xctest"
+               BlueprintName = "AuroraUITests"
+               ReferencedContainer = "container:Aurora.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

@@ -1,0 +1,97 @@
+name: UI smoke test
+
+# Launches the app in an iPad simulator with the demo family, opens every screen,
+# and uploads a screenshot of each. It runs when the app itself changes.
+#
+# macOS runners count ten minutes for every minute on a private repository, and a
+# run takes several minutes. They are free on a public one. To run this only on
+# demand, delete the `push` block below and keep `workflow_dispatch`.
+on:
+  push:
+    paths:
+      - "App/**"
+      - "AppUITests/**"
+      - "Aurora.xcodeproj/**"
+      - "Config/**"
+      - "Packages/AuroraCore/Package.swift"
+      - "Packages/AuroraCore/Sources/**"
+      - ".github/workflows/ui-smoke.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ui-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Every screen opens (iPad Simulator)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Pick an iPad simulator
+        id: simulator
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available -j > devices.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          devices = json.load(open("devices.json"))["devices"]
+          ipads = [
+              (runtime, device)
+              for runtime, listed in devices.items() if "iOS" in runtime
+              for device in listed if device["name"].startswith("iPad")
+          ]
+          newest = max(runtime for runtime, _ in ipads)
+          candidates = [device for runtime, device in ipads if runtime == newest]
+          chosen = ([d for d in candidates if "11-inch" in d["name"]] or candidates)[0]
+          print(f"udid={chosen['udid']}")
+          print(f"name={chosen['name']} ({newest.rsplit('.', 1)[-1]})")
+          PY
+      - name: Run the smoke test
+        run: |
+          echo "Simulator: ${{ steps.simulator.outputs.name }}"
+          mkdir -p build
+          xcodebuild test \
+            -project Aurora.xcodeproj \
+            -scheme Aurora \
+            -destination "id=${{ steps.simulator.outputs.udid }}" \
+            -derivedDataPath build/DerivedData \
+            -resultBundlePath build/Smoke.xcresult \
+            > build/smoke.log 2>&1 || status=$?
+          sed -n '/^=== SCREEN/,/^=== END SCREEN/p' build/smoke.log | cut -c1-200
+          echo "--- results ---"
+          grep -E "error:|Test Case .*(passed|failed)|\*\* TEST|Testing failed|Executed [0-9]+ test" build/smoke.log | cut -c1-400 | sort -u | head -60 || true
+          exit ${status:-0}
+      - name: Export screenshots
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path build/Smoke.xcresult --output-path build/screenshots || true
+          python3 - <<'PY' || true
+          import json, os
+          folder = "build/screenshots"
+          def walk(node):
+              if isinstance(node, dict):
+                  exported, readable = node.get("exportedFileName"), node.get("suggestedHumanReadableName")
+                  if exported and readable and os.path.exists(os.path.join(folder, exported)):
+                      name = readable.split("_")[0] + os.path.splitext(exported)[1]
+                      os.rename(os.path.join(folder, exported), os.path.join(folder, name))
+                  for value in node.values():
+                      walk(value)
+              elif isinstance(node, list):
+                  for value in node:
+                      walk(value)
+          walk(json.load(open(os.path.join(folder, "manifest.json"))))
+          PY
+          ls -la build/screenshots || true
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurora-screens
+          path: build/screenshots
+          retention-days: 14
+          if-no-files-found: ignore

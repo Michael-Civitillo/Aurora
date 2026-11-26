@@ -10,13 +10,32 @@
 		AA5BE6D32FB59E004CED3919EFDB97C5 /* AuroraCore in Frameworks */ = {isa = PBXBuildFile; productRef = EC08243E02781E640D4545858F76B66C /* AuroraCore */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		252E7E7FC5BAFF0876A74407830EB6D3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA40D2EDA387253A1DE019E0E77D2C76 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7B2F1FD3C22E6673A8670A55910D2CE8;
+			remoteInfo = Aurora;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
-		095E50B06021A140B167AF561974EC09 /* Aurora.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Aurora.xcconfig; sourceTree = "<group>"; };
-		34CD14E19DA5BA0A9C0EDBDDAB093ABC /* Local.xcconfig.example */ = {isa = PBXFileReference; includeInIndex = 1; path = Local.xcconfig.example; sourceTree = "<group>"; };
-		C7D11A210BC6AFFD6C948D634707DDFF /* Aurora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Aurora.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		078254CA04B44A2120481FD96F61504D /* Aurora.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Aurora.xcconfig; sourceTree = "<group>"; };
+		198399BD5EB5B128F0E27CF555F713AE /* AuroraUITests.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = AuroraUITests.xcconfig; sourceTree = "<group>"; };
+		1F6A606B671C41EAB21738B67B30E2D0 /* AuroraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AuroraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9B33A70C524B3D68C2F1DC7FB4E27B34 /* Local.xcconfig.example */ = {isa = PBXFileReference; includeInIndex = 1; path = Local.xcconfig.example; sourceTree = "<group>"; };
+		EE7C5E2DF469909B613D825CA3DC6EDE /* Aurora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Aurora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		7EFF313FB7276AE7A8A3EE287A54728F /* AppUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
+			path = AppUITests;
+			sourceTree = "<group>";
+		};
 		D71B5763476A16E7E697F56F763CED21 /* App */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -35,34 +54,44 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BB398D456D7C4973ECD7488214162300 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		4EA0481777220B582FD3E166F6A2F7D6 /* Products */ = {
+		5FA697155A5AB361C65199EAA4024053 /* Config */ = {
 			isa = PBXGroup;
 			children = (
-				C7D11A210BC6AFFD6C948D634707DDFF /* Aurora.app */,
+				078254CA04B44A2120481FD96F61504D /* Aurora.xcconfig */,
+				198399BD5EB5B128F0E27CF555F713AE /* AuroraUITests.xcconfig */,
+				9B33A70C524B3D68C2F1DC7FB4E27B34 /* Local.xcconfig.example */,
 			);
-			name = Products;
+			name = Config;
+			path = Config;
 			sourceTree = "<group>";
 		};
 		6D48AD6D433CC6EFA977A1220F2F7BF9 = {
 			isa = PBXGroup;
 			children = (
 				D71B5763476A16E7E697F56F763CED21 /* App */,
-				4EA0481777220B582FD3E166F6A2F7D6 /* Products */,
-				B32D1B6ED11902D66F07FEC02E567F08 /* Config */,
+				7EFF313FB7276AE7A8A3EE287A54728F /* AppUITests */,
+				7FDFCFA506F93AB403CA7B2C8F4FF43F /* Products */,
+				5FA697155A5AB361C65199EAA4024053 /* Config */,
 			);
 			sourceTree = "<group>";
 		};
-		B32D1B6ED11902D66F07FEC02E567F08 /* Config */ = {
+		7FDFCFA506F93AB403CA7B2C8F4FF43F /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				095E50B06021A140B167AF561974EC09 /* Aurora.xcconfig */,
-				34CD14E19DA5BA0A9C0EDBDDAB093ABC /* Local.xcconfig.example */,
+				EE7C5E2DF469909B613D825CA3DC6EDE /* Aurora.app */,
+				1F6A606B671C41EAB21738B67B30E2D0 /* AuroraUITests.xctest */,
 			);
-			name = Config;
-			path = Config;
+			name = Products;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -88,8 +117,29 @@
 				EC08243E02781E640D4545858F76B66C /* AuroraCore */,
 			);
 			productName = Aurora;
-			productReference = C7D11A210BC6AFFD6C948D634707DDFF /* Aurora.app */;
+			productReference = EE7C5E2DF469909B613D825CA3DC6EDE /* Aurora.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B524DE7432C44BB90F06D61AA07C0337 /* AuroraUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 95A7C4E677328832AA48200C42A07CE3 /* Build configuration list for PBXNativeTarget "AuroraUITests" */;
+			buildPhases = (
+				A7B022E43E4BBE52146921912C7D7231 /* Sources */,
+				BB398D456D7C4973ECD7488214162300 /* Frameworks */,
+				83EF300B17413E69EB24CEC5903615EA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0AA8A934FFBAF4D3B029BD40310914EF /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7EFF313FB7276AE7A8A3EE287A54728F /* AppUITests */,
+			);
+			name = AuroraUITests;
+			productName = AuroraUITests;
+			productReference = 1F6A606B671C41EAB21738B67B30E2D0 /* AuroraUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
@@ -100,6 +150,11 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					B524DE7432C44BB90F06D61AA07C0337 = {
+						TestTargetID = 7B2F1FD3C22E6673A8670A55910D2CE8;
+					};
+				};
 			};
 			buildConfigurationList = 87C17412762671B1D82BE4F90BEADFDF /* Build configuration list for PBXProject "Aurora" */;
 			compatibilityVersion = "Xcode 16.0";
@@ -115,16 +170,24 @@
 				40399D2DF19E01B64AFE9DC86666DBE8 /* XCLocalSwiftPackageReference "AuroraCore" */,
 			);
 			preferredProjectObjectVersion = 77;
-			productRefGroup = 4EA0481777220B582FD3E166F6A2F7D6 /* Products */;
+			productRefGroup = 7FDFCFA506F93AB403CA7B2C8F4FF43F /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				7B2F1FD3C22E6673A8670A55910D2CE8 /* Aurora */,
+				B524DE7432C44BB90F06D61AA07C0337 /* AuroraUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		83EF300B17413E69EB24CEC5903615EA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		D02D3C13AA0D47CF4E6B85DBEB2EA75B /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -142,12 +205,28 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A7B022E43E4BBE52146921912C7D7231 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0AA8A934FFBAF4D3B029BD40310914EF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = Aurora;
+			target = 7B2F1FD3C22E6673A8670A55910D2CE8 /* Aurora */;
+			targetProxy = 252E7E7FC5BAFF0876A74407830EB6D3 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		272C437B33EBE8D9A3F1F65FA26EC6EC /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 095E50B06021A140B167AF561974EC09 /* Aurora.xcconfig */;
+			baseConfigurationReference = 078254CA04B44A2120481FD96F61504D /* Aurora.xcconfig */;
 			buildSettings = {
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -272,9 +351,35 @@
 			};
 			name = Release;
 		};
+		B54E009455E6ADD3061B78E473AEBBBF /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 198399BD5EB5B128F0E27CF555F713AE /* AuroraUITests.xcconfig */;
+			buildSettings = {
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+			};
+			name = Release;
+		};
+		B5FE75A192D36C53366BC8E62FE688B3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 198399BD5EB5B128F0E27CF555F713AE /* AuroraUITests.xcconfig */;
+			buildSettings = {
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
 		D362ECDDDB67F7DC672AD30B005ACBDE /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 095E50B06021A140B167AF561974EC09 /* Aurora.xcconfig */;
+			baseConfigurationReference = 078254CA04B44A2120481FD96F61504D /* Aurora.xcconfig */;
 			buildSettings = {
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -292,6 +397,15 @@
 			buildConfigurations = (
 				31EC7BC361CB7922E3F6D4835A0C9210 /* Debug */,
 				9D0BB3B1FE88D3C1152D30D83D964909 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		95A7C4E677328832AA48200C42A07CE3 /* Build configuration list for PBXNativeTarget "AuroraUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B54E009455E6ADD3061B78E473AEBBBF /* Release */,
+				B5FE75A192D36C53366BC8E62FE688B3 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -54,6 +54,7 @@ extension CalendarInfo {
 enum CalendarDirectory {
     /// Every calendar on the iPad, or none until the family has granted access.
     static func calendars() -> [CalendarInfo] {
+        if DemoMode.isOn { return DemoMode.calendars }
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
         return EKEventStore().calendars(for: .event)
             .map(CalendarInfo.init)
@@ -94,6 +95,10 @@ final class CalendarStore {
     // MARK: Access
 
     func refreshAccess() {
+        guard !hub.isDemo else {
+            access = .granted
+            return
+        }
         access = switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess: .granted
         case .writeOnly: .writeOnly
@@ -103,6 +108,7 @@ final class CalendarStore {
     }
 
     func requestAccess() async {
+        guard !hub.isDemo else { return }
         _ = try? await eventStore.requestFullAccessToEvents()
         refreshAccess()
         reload()
@@ -111,6 +117,10 @@ final class CalendarStore {
     // MARK: Loading
 
     func start() {
+        guard !hub.isDemo else {
+            reload()
+            return
+        }
         if changeObserver == nil {
             changeObserver = NotificationCenter.default.addObserver(
                 forName: .EKEventStoreChanged,
@@ -144,6 +154,12 @@ final class CalendarStore {
     }
 
     func reload() {
+        if hub.isDemo {
+            let hidden = hub.settings.calendar.hiddenCalendarIDs
+            calendars = DemoMode.calendars
+            events = DemoMode.events(around: .today, family: hub.settings.family).filter { !hidden.contains($0.calendarID) }
+            return
+        }
         guard access == .granted else {
             calendars = []
             events = []

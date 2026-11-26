@@ -17,15 +17,21 @@ final class HubModel {
     /// Set when settings could not be written to disk.
     private(set) var saveProblem: String?
 
+    /// True when the app was launched with the made-up demo family. See `DemoMode`.
+    let isDemo: Bool
+
     @ObservationIgnored private(set) var modules: [any HubModule] = []
     private let store: SettingsStore
     @ObservationIgnored private var lastTouch = Date()
     @ObservationIgnored private var runningModuleIDs: Set<String> = []
     @ObservationIgnored private var isActive = false
 
-    init(store: SettingsStore = HubModel.defaultStore) {
-        self.store = store
-        self.settings = store.load()
+    init(store: SettingsStore? = nil) {
+        let isDemo = DemoMode.isOn
+        let chosenStore = store ?? (isDemo ? DemoMode.makeStore() : HubModel.defaultStore)
+        self.isDemo = isDemo
+        self.store = chosenStore
+        self.settings = chosenStore.load()
         self.modules = ModuleRegistry.makeModules(hub: self)
         self.settings.reconcileModules(available: modules.map { $0.id })
     }
