@@ -1,0 +1,113 @@
+import AuroraCore
+import Foundation
+
+/// A made-up family with a full calendar, for trying Aurora without setting anything up.
+///
+/// Launch with `-AuroraDemo YES` (in Xcode: Product → Scheme → Edit Scheme → Run →
+/// Arguments). Demo mode uses its own throwaway settings and never reads the real
+/// calendar. Weather and waits are still live. The screenshots in the README and the
+/// UI smoke tests both run in demo mode.
+enum DemoMode {
+    static var isOn: Bool {
+        UserDefaults.standard.bool(forKey: "AuroraDemo")
+    }
+
+    /// A settings file in the temporary folder, rewritten on every launch.
+    static func makeStore() -> SettingsStore {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AuroraDemo", isDirectory: true)
+            .appendingPathComponent("settings.json")
+        let store = SettingsStore(fileURL: file)
+        try? store.save(settings)
+        return store
+    }
+
+    private static let mia = FamilyMember(
+        id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,
+        name: "Mia", emoji: "🦄", color: .orchid, calendarIDs: ["demo-mia"]
+    )
+    private static let sam = FamilyMember(
+        id: UUID(uuidString: "00000000-0000-4000-8000-000000000002")!,
+        name: "Sam", emoji: "🚀", color: .ocean, calendarIDs: ["demo-sam"]
+    )
+    private static let mom = FamilyMember(
+        id: UUID(uuidString: "00000000-0000-4000-8000-000000000003")!,
+        name: "Mom", emoji: "🌟", color: .coral, calendarIDs: ["demo-mom"]
+    )
+    private static let dad = FamilyMember(
+        id: UUID(uuidString: "00000000-0000-4000-8000-000000000004")!,
+        name: "Dad", emoji: "🎧", color: .mint, calendarIDs: ["demo-dad"]
+    )
+
+    static var settings: HubSettings {
+        var settings = HubSettings()
+        settings.family = [mia, sam, mom, dad]
+        settings.parks.favoriteAttractionIDs = [
+            "5a43d1a7-ad53-4d25-abfe-25625f0da304",   // TRON Lightcycle / Run
+            "9d4d5229-7142-44b6-b4fb-528920969a2c",   // Seven Dwarfs Mine Train
+            "399aa0a1-98e2-4d2b-b297-2b451e9665e1",   // Slinky Dog Dash
+            "dbc4f0d8-fdef-4dfc-a1c2-33917f742f40",   // Harry Potter and the Battle at the Ministry
+            "43df71bf-aa7c-46c0-925c-46f69d8bf23f",   // Mario Kart: Bowser's Challenge
+            "61079a31-4165-4fb0-b36f-c01c5971f80a",   // Jurassic World VelociCoaster
+        ]
+        // A demo should look the same at any hour, so it never dims or closes screens.
+        settings.hubMode.dimAtNight = false
+        settings.hubMode.returnHomeAfterSeconds = 0
+        return settings
+    }
+
+    static let calendars = [
+        CalendarInfo(id: "demo-mia", title: "Mia", account: "Demo", color: PaletteColor.orchid.rgb),
+        CalendarInfo(id: "demo-sam", title: "Sam", account: "Demo", color: PaletteColor.ocean.rgb),
+        CalendarInfo(id: "demo-mom", title: "Mom", account: "Demo", color: PaletteColor.coral.rgb),
+        CalendarInfo(id: "demo-dad", title: "Dad", account: "Demo", color: PaletteColor.mint.rgb),
+        CalendarInfo(id: "demo-family", title: "Family", account: "Demo", color: PaletteColor.sunshine.rgb),
+    ]
+
+    /// Three weeks of plans arranged around `today`.
+    static func events(around today: LocalDay, family: [FamilyMember]) -> [AgendaEvent] {
+        var events: [AgendaEvent] = []
+
+        func add(_ title: String, calendar: String, day offset: Int, at hour: Double? = nil, hours: Double = 1, days: Int = 1, place: String? = nil) {
+            let dayStart = today.adding(days: offset).start(in: .current)
+            let start = dayStart.addingTimeInterval((hour ?? 0) * 3600)
+            let end = hour == nil
+                ? today.adding(days: offset + days).start(in: .current).addingTimeInterval(-1)
+                : start.addingTimeInterval(hours * 3600)
+            let info = calendars.first { $0.id == calendar }
+            events.append(AgendaEvent(
+                id: "demo-\(events.count)",
+                title: title,
+                start: start,
+                end: end,
+                isAllDay: hour == nil,
+                calendarID: calendar,
+                calendarName: info?.title ?? "",
+                color: family.owner(ofCalendar: calendar)?.color.rgb ?? info?.color ?? PaletteColor.sky.rgb,
+                location: place
+            ))
+        }
+
+        add("Pajama day at school", calendar: "demo-mia", day: 0)
+        add("School drop-off", calendar: "demo-mom", day: 0, at: 8.25, hours: 0.5)
+        add("Soccer practice", calendar: "demo-sam", day: 0, at: 15.5, place: "Field 3")
+        add("Taco night", calendar: "demo-family", day: 0, at: 18)
+        add("Dentist", calendar: "demo-mia", day: 1, at: 9, place: "Dr. Patel")
+        add("Piano lesson", calendar: "demo-sam", day: 1, at: 17, hours: 0.75)
+        add("Date night", calendar: "demo-dad", day: 1, at: 19, hours: 2.5)
+        add("Grandma visits", calendar: "demo-family", day: 2, days: 3)
+        add("Magic Kingdom day", calendar: "demo-family", day: 2, at: 9, hours: 10, place: "Rope drop!")
+        add("Library books due", calendar: "demo-mia", day: 4)
+        add("Swim lessons", calendar: "demo-sam", day: 4, at: 16)
+        add("Book club", calendar: "demo-mom", day: 5, at: 19, hours: 1.5)
+        add("Farmers market", calendar: "demo-family", day: 6, at: 9, hours: 2)
+        add("Science fair", calendar: "demo-mia", day: 8, at: 13, hours: 2, place: "School gym")
+        add("Band rehearsal", calendar: "demo-dad", day: 9, at: 20, hours: 2)
+        add("Sam's birthday", calendar: "demo-sam", day: 11)
+        add("Birthday party", calendar: "demo-family", day: 11, at: 14, hours: 3, place: "Our house")
+        add("Epic Universe trip", calendar: "demo-family", day: 16, days: 2)
+        add("Parent-teacher night", calendar: "demo-mom", day: -2, at: 18)
+        add("Movie night", calendar: "demo-family", day: -1, at: 19, hours: 2)
+        return events
+    }
+}
