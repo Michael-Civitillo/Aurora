@@ -13,6 +13,7 @@ struct AuroraCommand {
       aurora destinations [text]    Resorts the wait-time feed covers
       aurora weather [place]        Forecast for Orlando, or for the first place matching the text
       aurora places <text>          Places matching the text
+      aurora alerts [place]         Weather service alerts for Orlando or a US place
 
     Set AURORA_USER_AGENT to change how requests identify themselves.
     """
@@ -32,6 +33,7 @@ struct AuroraCommand {
             case "destinations": try await destinations(matching: text, provider: parks)
             case "weather": try await forecast(placeQuery: text, client: weather)
             case "places": try await places(matching: text, client: weather)
+            case "alerts": try await alerts(placeQuery: text, search: weather, client: NWSAlertsClient(http: http))
             default: print(usage)
             }
         } catch {
@@ -42,14 +44,23 @@ struct AuroraCommand {
 
     static func waits(parkFilter: String, provider: any ParksProvider) async throws {
         let bands = WaitBandThresholds()
+        let now = Date()
         for destination in ParkCatalog.orlando {
             let live = try await provider.live(destinationID: destination.id)
+            let schedules = (try? await provider.schedules(destinationID: destination.id)) ?? []
             for park in destination.parks where parkFilter.isEmpty || park.name.localizedCaseInsensitiveContains(parkFilter) {
                 let pulse = ParkBoard.pulse(for: park.id, in: live.attractions)
                 let average = pulse.averageWait.map { "average \($0) min" } ?? "no waits posted"
                 print("\n\(park.name)  (\(average), \(pulse.ridesReporting) reporting, \(pulse.ridesDown) down)")
+                let schedule = schedules.first { $0.id == park.id }
+                let closing = schedule.flatMap { $0.operatingHours(on: $0.parkDay(at: now))?.closes }
                 for ride in ParkBoard.rows(from: live.attractions, filter: ParkBoardFilter(parkID: park.id)) {
-                    print("  \(pad(waitText(ride, bands: bands), 12)) \(ride.name)")
+                    var line = "  \(pad(waitText(ride, bands: bands), 12)) \(ride.name)"
+                    if let best = RideForecast.suggestion(for: ride, now: now, closing: closing) {
+                        let amount = best.waitMinutes == 0 ? "no wait" : "about \(best.waitMinutes) min"
+                        line += "   (\(amount) around \(SpokenTime.text(best.time, in: live.timeZone)))"
+                    }
+                    print(line)
                 }
             }
         }
@@ -139,6 +150,37 @@ struct AuroraCommand {
         for place in found {
             let label = [place.name, place.subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
             print("\(label)  (\(place.latitude), \(place.longitude))  \(place.timeZoneID ?? "")")
+        }
+    }
+
+    static func alerts(placeQuery: String, search: OpenMeteoClient, client: NWSAlertsClient) async throws {
+        var place = Place.orlando
+        if !placeQuery.isEmpty {
+            guard let match = try await search.places(matching: placeQuery, limit: 1).first else {
+                print("No place matches \"\(placeQuery)\".")
+                return
+            }
+            place = match
+        }
+        guard NWSAlerts.covers(place) else {
+            print("The National Weather Service only covers the United States, so there are no alerts for \(place.name).")
+            return
+        }
+        let now = Date()
+        let active = NWSAlerts.active(try await client.alerts(for: place), at: now)
+        let zone = place.timeZoneID.flatMap(TimeZone.init(identifier:)) ?? .current
+        print("\(place.name): \(active.count) active alert\(active.count == 1 ? "" : "s")")
+        if let banner = NWSAlerts.bannerAlert(in: active, at: now) {
+            print("Home board banner: \(banner.event)")
+        }
+        for alert in active {
+            let when = switch alert.timing(at: now) {
+            case .starts(let date): "from \(clock(date, zone))"
+            case .until(let date): "until \(clock(date, zone))"
+            case .ongoing: "in effect"
+            }
+            print("  [\(alert.severity)] \(alert.event), \(when)")
+            if let area = alert.area { print("      \(area.prefix(100))") }
         }
     }
 
