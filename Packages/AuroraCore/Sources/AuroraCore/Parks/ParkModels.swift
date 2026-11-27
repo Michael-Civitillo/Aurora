@@ -246,6 +246,12 @@ public struct ParkSchedule: Identifiable, Hashable, Codable, Sendable {
         }
     }
 
+    /// Separately ticketed events on `day`, such as a holiday party. Early entry is not one.
+    public func ticketedEvents(on day: LocalDay) -> [ParkHours] {
+        let early = earlyEntry(on: day)
+        return extras(on: day).filter { $0.kind == .ticketedEvent && $0 != early }
+    }
+
     /// Whether `date` falls inside regular operating hours.
     public func isOpen(at date: Date) -> Bool {
         entries.contains { $0.kind == .operating && $0.opens <= date && date < $0.closes }

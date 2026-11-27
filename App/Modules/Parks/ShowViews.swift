@@ -1,15 +1,15 @@
 import AuroraCore
 import SwiftUI
 
-/// A park's parades and fireworks for the day: the regular day first, then anything for
-/// a separately ticketed event or after closing time.
+/// A park's parades and fireworks for the day: the regular day first, then the shows of
+/// a separately ticketed event, such as a holiday party.
 struct ShowLineupView: View {
     @Environment(HubModel.self) private var hub
     let lineup: ShowLineup
     let timeZone: TimeZone
     let now: Date
-    /// The heading over after-hours shows, such as the park's ticketed event and its hours.
-    var afterHoursTitle = "After regular park hours"
+    /// The heading over the ticketed event's shows, such as the event and its hours.
+    var ticketedTitle = "Separately ticketed event"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -21,12 +21,12 @@ struct ShowLineupView: View {
             ForEach(lineup.regular, id: \.self) { show in
                 row(show)
             }
-            if !lineup.afterHours.isEmpty {
-                Text(afterHoursTitle)
+            if !lineup.ticketed.isEmpty {
+                Text(ticketedTitle)
                     .font(.headline)
                     .foregroundStyle(.subdued)
                     .padding(.top, lineup.regular.isEmpty ? 0 : 8)
-                ForEach(lineup.afterHours, id: \.self) { show in
+                ForEach(lineup.ticketed, id: \.self) { show in
                     row(show)
                 }
             }
@@ -70,7 +70,7 @@ struct ParkShowsOverview: View {
                             lineup: store.lineup(for: park.id, at: timeline.date),
                             timeZone: store.parkTimeZone(park.id),
                             now: timeline.date,
-                            afterHoursTitle: store.afterHoursTitle(for: park.id, at: timeline.date)
+                            ticketedTitle: store.ticketedTitle(for: park.id, at: timeline.date)
                         )
                     }
                     if park.id != store.followedParks.last?.id {

@@ -244,7 +244,7 @@ struct ParkDayPlanView: View {
                     lineup: store.lineup(for: park.id, on: featured.parkDay.day, at: now),
                     timeZone: store.parkTimeZone(park.id),
                     now: now,
-                    afterHoursTitle: store.afterHoursTitle(for: park.id, on: featured.parkDay.day, at: now)
+                    ticketedTitle: store.ticketedTitle(for: park.id, on: featured.parkDay.day, at: now)
                 )
             }
         }

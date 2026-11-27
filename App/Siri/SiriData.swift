@@ -220,7 +220,7 @@ enum SiriData {
 
     static func parkShowsAnswer(parkID: String, name: String, destinationID: String) async -> String {
         do {
-            // Hours come alongside the shows, to tell the regular day from a ticketed event.
+            // The park's hours come alongside, to tell the regular day from a ticketed event.
             async let hours = allSchedules(destinationID)
             let live = try await ThemeParksWikiClient().live(destinationID: destinationID)
             let schedule = await hours.first { $0.id == parkID }
@@ -232,7 +232,7 @@ enum SiriData {
                 parkID: parkID,
                 on: day,
                 timeZone: zone,
-                closing: schedule?.operatingHours(on: day)?.closes
+                ticketedEvents: schedule?.ticketedEvents(on: day) ?? []
             )
             return SpokenAnswers.parkShows(parkName: name, lineup: lineup, now: now, timeZone: zone)
         } catch {

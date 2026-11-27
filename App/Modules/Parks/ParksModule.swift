@@ -191,19 +191,17 @@ final class ParksStore {
             parkID: parkID,
             on: day,
             timeZone: zone,
-            closing: schedules[parkID]?.operatingHours(on: day)?.closes
+            ticketedEvents: schedules[parkID]?.ticketedEvents(on: day) ?? []
         )
     }
 
-    /// The heading over a park's after-hours shows: its ticketed event and that event's
-    /// hours when there is one, such as "Special Ticketed Event, 7:00 PM to 12:00 AM".
-    func afterHoursTitle(for parkID: String, on day: LocalDay? = nil, at now: Date = Date()) -> String {
+    /// The heading over the shows of a park's ticketed event: the event and its hours,
+    /// such as "Special Ticketed Event, 7:00 PM to 12:00 AM".
+    func ticketedTitle(for parkID: String, on day: LocalDay? = nil, at now: Date = Date()) -> String {
         let zone = parkTimeZone(parkID)
         let day = day ?? LocalDay(now, in: zone)
-        guard let schedule = schedules[parkID] else { return "After regular park hours" }
-        let early = schedule.earlyEntry(on: day)
-        guard let event = schedule.extras(on: day).first(where: { $0 != early && $0.kind == .ticketedEvent }) else {
-            return "After regular park hours"
+        guard let event = schedules[parkID]?.ticketedEvents(on: day).first else {
+            return "Separately ticketed event"
         }
         let style = hub.settings.timeStyle
         let hours = "\(ClockText.time(event.opens, style: style, in: zone)) to \(ClockText.time(event.closes, style: style, in: zone))"
