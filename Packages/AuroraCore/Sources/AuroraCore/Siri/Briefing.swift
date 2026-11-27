@@ -90,7 +90,8 @@ public struct Briefing: Sendable {
 
 extension Briefing.ParkPlan {
     /// The plan for a featured park day: its hours, the rain expected while it is open,
-    /// and the parades and evening shows still to come.
+    /// and the parades and evening shows still to come while it is open. Shows after
+    /// closing time belong to separately ticketed events, such as a holiday party.
     ///
     /// - Parameters:
     ///   - forecast: Hourly weather at the park. Hours already past are ignored.
@@ -111,7 +112,8 @@ extension Briefing.ParkPlan {
         let closes = hours?.closes ?? day.start(in: zone).addingTimeInterval(22 * 3600)
         let shows = featured.isTomorrow
             ? []
-            : ShowSchedule.headliners(in: attractions, parkID: featured.parkDay.park.id, on: day, timeZone: zone).filter { $0.time >= now }
+            : ShowSchedule.headliners(in: attractions, parkID: featured.parkDay.park.id, on: day, timeZone: zone)
+                .filter { show in show.time >= now && (hours.map { show.time < $0.closes } ?? true) }
         self.init(
             parkName: featured.parkDay.park.name,
             isTomorrow: featured.isTomorrow,
@@ -196,15 +198,9 @@ extension SpokenAnswers {
     /// "Festival of Fantasy Parade is at noon and 3 PM, and Happily Ever After is at 8 PM."
     /// The first two shows of the day, with every time each one plays.
     static func showsSentence(_ performances: [Performance], timeZone: TimeZone) -> String? {
-        var names: [String] = []
-        var times: [String: [Date]] = [:]
-        for performance in performances.sorted(by: { $0.time < $1.time }) {
-            if times[performance.name] == nil { names.append(performance.name) }
-            times[performance.name, default: []].append(performance.time)
-        }
-        let clauses = names.prefix(2).map { name in
-            let spoken = (times[name] ?? []).map { SpokenTime.text($0, in: timeZone) }
-            return "\(spokenName(name)) is at \(spoken.joined(separator: " and "))"
+        let clauses = ShowSchedule.grouped(performances).prefix(2).map { show in
+            let spoken = show.times.map { SpokenTime.text($0, in: timeZone) }
+            return "\(spokenName(show.name)) is at \(spoken.joined(separator: " and "))"
         }
         guard !clauses.isEmpty else { return nil }
         return clauses.joined(separator: ", and ") + "."

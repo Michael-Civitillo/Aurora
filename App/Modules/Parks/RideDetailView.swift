@@ -263,7 +263,9 @@ private struct ForecastChart: View {
                 }
             }
         }
+        // Room at each end, so the first and last hour labels are not cut off.
+        .chartXScale(range: .plotDimension(startPadding: 8, endPadding: 24))
         .environment(\.timeZone, zone)
-        .accessibilityLabel("Predicted waits by hour")
+        .accessibilityLabel("Waits by hour")
     }
 }

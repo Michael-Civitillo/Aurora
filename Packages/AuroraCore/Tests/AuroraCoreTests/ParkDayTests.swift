@@ -432,6 +432,41 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
     }
 }
 
+@Suite struct PartyNightTests {
+    @Test func showsAfterClosingAreForTicketedEvents() throws {
+        let schedules = try ThemeParksWiki.parseSchedules(Fixture.data("themeparks_schedule_wdw"))
+        let kingdom = try #require(schedules.first { $0.id == magicKingdom })
+        let friday = nov26Orlando + 86_400
+        func show(_ name: String, at hours: Double...) -> LiveAttraction {
+            LiveAttraction(id: name, name: name, kind: .show, parkID: magicKingdom, status: .operating,
+                           showtimes: hours.map { TimeSpan(start: instant(friday + $0 * 3600), label: "Performance Time") })
+        }
+        // On the Friday, the park closes at 6 PM for a party.
+        let attractions = [
+            show("Festival of Fantasy Parade", at: 12, 14),
+            show("Party Parade", at: 20.5, 23),
+            show("Party Fireworks", at: 22),
+        ]
+        let park = try #require(ParksSettings.orlandoParks.first { $0.id == magicKingdom })
+        let featured = FeaturedParkDay(parkDay: ParkDay(park: park, day: thanksgiving.adding(days: 1), eventTitle: "Magic Kingdom day"), isTomorrow: false)
+        let plan = Briefing.ParkPlan(featured: featured, schedule: kingdom, forecast: [], attractions: attractions,
+                                     now: instant(friday + 7 * 3600), fallbackTimeZone: .gmt)
+        #expect(plan.hours?.closes == instant(friday + 18 * 3600))
+        #expect(plan.headliners.map(\.name) == ["Festival of Fantasy Parade", "Festival of Fantasy Parade"])
+        #expect(SpokenAnswers.parkPlan(plan).hasSuffix("Festival of Fantasy Parade is at noon and 2 PM."))
+    }
+
+    @Test func performancesGroupByShow() {
+        let at = { (hour: Double) in instant(nov26Orlando + hour * 3600) }
+        let grouped = ShowSchedule.grouped([
+            Performance(name: "B", time: at(20)), Performance(name: "A", time: at(15)),
+            Performance(name: "B", time: at(18)), Performance(name: "A", time: at(12)),
+        ])
+        #expect(grouped == [ShowTimes(name: "A", times: [at(12), at(15)]), ShowTimes(name: "B", times: [at(18), at(20)])])
+        #expect(ShowSchedule.grouped([]).isEmpty)
+    }
+}
+
 @Suite struct WaitHistoryMoreTests {
     @Test func oneSampleCoversEveryResort() throws {
         let disney = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_wdw"), fetchedAt: instant(0))

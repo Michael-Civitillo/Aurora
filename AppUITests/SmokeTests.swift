@@ -36,12 +36,14 @@ final class SmokeTests: XCTestCase {
         text("Parks").tap()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The parks screen did not open")
         record("02-parks-favorites")
-        tap("Magic Kingdom Park")
-        record("03-parks-one-park")
+        // A starred ride from the favorites, which stay near the top at any hour. A park's
+        // full list sorts closed rides by name, so at night a ride can be out of view.
         tap("TRON Lightcycle / Run")
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), "The ride's screen did not open")
         record("03b-ride-detail")
         app.buttons["Done"].tap()
+        tap("Magic Kingdom Park")
+        record("03-parks-one-park")
         tap("Home")
 
         // Weather
@@ -275,7 +277,8 @@ final class SmokeTests: XCTestCase {
             text(label),
             app.staticTexts.matching(contains).firstMatch,
         ]
-        guard let match = candidates.first(where: { $0.exists }) else {
+        // Text behind a full screen can match too, so something that can be touched comes first.
+        guard let match = candidates.first(where: { $0.exists && $0.isHittable }) ?? candidates.first(where: { $0.exists }) else {
             XCTFail("Nothing on screen is labelled \(label)")
             return
         }

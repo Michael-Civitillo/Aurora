@@ -117,13 +117,22 @@ struct ParkDayPlanView: View {
         ParkDayFinder.shortName(park.name)
     }
 
+    /// The date, and the calendar event's own name when it says more than the heading.
+    private var subtitle: String {
+        let date = DayText.long(featured.parkDay.day)
+        let title = EmojiTitle.split(featured.parkDay.eventTitle).title
+        let isHeading = RideDirectory.normalize(title) == RideDirectory.normalize("\(shortName) day")
+            || RideDirectory.normalize(title) == RideDirectory.normalize(shortName)
+        return isHeading ? date : "\(date)  ·  \(title)"
+    }
+
     private func content(now: Date) -> some View {
         let plan = store.plan(for: featured, at: now)
         return VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(featured.isTomorrow ? "Tomorrow at \(shortName)" : "\(shortName) day")
                     .font(.largeTitle.weight(.heavy))
-                Text("From your calendar: \(EmojiTitle.split(featured.parkDay.eventTitle).title)")
+                Text(subtitle)
                     .font(.headline)
                     .foregroundStyle(.subdued)
                 hoursPills(plan)
@@ -222,31 +231,50 @@ struct ParkDayPlanView: View {
 
     private func shows(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Parades and fireworks", systemImage: "sparkles")
+            Label("Parades and shows", systemImage: "sparkles")
                 .font(.title3.weight(.bold))
             if featured.isTomorrow {
                 Text("Show times are posted on the day.")
                     .foregroundStyle(.subdued)
             } else {
                 let all = store.headliners(in: park.id, on: featured.parkDay.day)
-                if all.isEmpty {
-                    Text("No parades or evening shows are listed today.")
+                let closes = store.schedules[park.id]?.operatingHours(on: featured.parkDay.day)?.closes
+                // Shows after closing time belong to separately ticketed events, such as a holiday party.
+                let during = ShowSchedule.grouped(all.filter { show in closes.map { show.time < $0 } ?? true })
+                let after = ShowSchedule.grouped(all.filter { show in closes.map { show.time >= $0 } ?? false })
+                if during.isEmpty {
+                    Text("No parades or evening shows are listed during park hours today.")
                         .foregroundStyle(.subdued)
                 }
-                ForEach(all, id: \.self) { show in
-                    HStack(spacing: 14) {
-                        Text(clock(show.time))
-                            .font(.headline)
-                            .monospacedDigit()
-                            .frame(minWidth: 96, alignment: .leading)
-                        Text(show.name)
-                            .font(.title3.weight(.semibold))
-                        Spacer(minLength: 0)
+                ForEach(during, id: \.self) { show in
+                    showRow(show, now: now)
+                }
+                if !after.isEmpty {
+                    Text("After regular park hours")
+                        .font(.headline)
+                        .foregroundStyle(.subdued)
+                        .padding(.top, 8)
+                    ForEach(after, id: \.self) { show in
+                        showRow(show, now: now)
                     }
-                    .opacity(show.time < now ? 0.45 : 1)
                 }
             }
         }
+    }
+
+    /// A show's name, with every time it plays. Shows that have finished for the day fade.
+    private func showRow(_ show: ShowTimes, now: Date) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(show.name)
+                .font(.title3.weight(.semibold))
+            Spacer(minLength: 12)
+            Text(show.times.map { clock($0) }.joined(separator: ", "))
+                .font(.headline)
+                .monospacedDigit()
+                .foregroundStyle(.subdued)
+                .multilineTextAlignment(.trailing)
+        }
+        .opacity(show.times.allSatisfy { $0 < now } ? 0.45 : 1)
     }
 
     // MARK: Rides

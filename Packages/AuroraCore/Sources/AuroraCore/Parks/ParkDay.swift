@@ -162,6 +162,33 @@ public enum ShowSchedule {
     }
 }
 
+/// One show and every time it plays that day.
+public struct ShowTimes: Hashable, Sendable {
+    public var name: String
+    public var times: [Date]
+
+    public init(name: String, times: [Date]) {
+        self.name = name
+        self.times = times
+    }
+}
+
+extension ShowSchedule {
+    /// Performances gathered by show, in order of each show's first performance, so a
+    /// parade that runs twice reads as one line with two times.
+    public static func grouped(_ performances: [Performance]) -> [ShowTimes] {
+        var names: [String] = []
+        var times: [String: [Date]] = [:]
+        for performance in performances.sorted(by: { ($0.time, $0.name) < ($1.time, $1.name) }) {
+            if times[performance.name] == nil {
+                names.append(performance.name)
+            }
+            times[performance.name, default: []].append(performance.time)
+        }
+        return names.map { ShowTimes(name: $0, times: times[$0] ?? []) }
+    }
+}
+
 /// Where a park is, for its own weather forecast.
 public struct ParkLocation: Identifiable, Hashable, Codable, Sendable {
     public let id: String
