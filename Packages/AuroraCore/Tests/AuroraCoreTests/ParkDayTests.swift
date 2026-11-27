@@ -537,43 +537,53 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
     }
 
     @Test func partyShowsAreKeptApart() {
-        let lineup = ShowSchedule.lineup(in: partyNight, parkID: magicKingdom, on: thanksgiving.adding(days: 1), timeZone: newYork,
-                                         closing: instant(friday + 18 * 3600))
+        let lineup = ShowSchedule.lineup(in: partyNight, parkID: magicKingdom, on: thanksgiving.adding(days: 1), timeZone: newYork)
         #expect(lineup.hasPostedTimes)
         #expect(lineup.regular.map(\.name) == ["Disney Adventure Friends Cavalcade", "Disney Festival of Fantasy Parade"])
-        #expect(lineup.afterHours == [
+        #expect(lineup.ticketed == [
             ShowTimes(name: "Frozen Holiday Surprise", times: [instant(friday + 18.25 * 3600), instant(friday + 20.25 * 3600)], isTicketedEvent: true),
             ShowTimes(name: "Minnie's Wonderful Christmastime Fireworks at the party", times: [instant(friday + 22 * 3600)], isTicketedEvent: true),
         ])
-        // Without a ticket label, a show after closing still counts as after hours.
-        let late = [show("Late Fireworks", [(22, "Performance Time")])]
-        let afterClosing = ShowSchedule.lineup(in: late, parkID: magicKingdom, on: thanksgiving.adding(days: 1), timeZone: newYork,
-                                               closing: instant(friday + 21 * 3600))
-        #expect(afterClosing.regular.isEmpty)
-        #expect(afterClosing.afterHours.map(\.isTicketedEvent) == [false])
+    }
+
+    @Test func nighttimeShowsAtClosingAreForEveryone() throws {
+        // EPCOT closes at 9 PM, and its fireworks start at 9:15.
+        let late = [show("Luminous", park: "epcot", [(21.25, "Performance Time")])]
+        let lineup = ShowSchedule.lineup(in: late, parkID: "epcot", on: thanksgiving.adding(days: 1), timeZone: newYork)
+        #expect(lineup.regular.map(\.name) == ["Luminous"])
+        #expect(lineup.ticketed.isEmpty)
+        // Without a label, a show within the hours of the park's party belongs to the party.
+        let schedules = try ThemeParksWiki.parseSchedules(Fixture.data("themeparks_schedule_wdw"))
+        let kingdom = try #require(schedules.first { $0.id == magicKingdom })
+        let events = kingdom.ticketedEvents(on: thanksgiving.adding(days: 1))
+        #expect(events.map(\.opens) == [instant(friday + 19 * 3600)])
+        #expect(kingdom.ticketedEvents(on: thanksgiving).isEmpty)
+        let unlabelled = [show("Party Parade", [(20.5, "Performance Time")]), show("Afternoon Parade", [(15, "Performance Time")])]
+        let party = ShowSchedule.lineup(in: unlabelled, parkID: magicKingdom, on: thanksgiving.adding(days: 1), timeZone: newYork, ticketedEvents: events)
+        #expect(party.regular.map(\.name) == ["Afternoon Parade"])
+        #expect(party.ticketed.map(\.name) == ["Party Parade"])
     }
 
     @Test func aRegularNightFromTheFixture() throws {
         let live = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_wdw"), fetchedAt: instant(0))
-        let lineup = ShowSchedule.lineup(in: live.attractions, parkID: magicKingdom, on: thanksgiving, timeZone: newYork,
-                                         closing: instant(nov26Orlando + 23 * 3600))
+        let lineup = ShowSchedule.lineup(in: live.attractions, parkID: magicKingdom, on: thanksgiving, timeZone: newYork)
         #expect(lineup.regular.map(\.name) == ["Frozen Holiday Surprise", "Happily Ever After"])
-        #expect(lineup.afterHours.isEmpty)
+        #expect(lineup.ticketed.isEmpty)
         #expect(lineup.hasPostedTimes)
     }
 
     @Test func universalPostsWhatIsStillToCome() throws {
         let live = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_uor"), fetchedAt: instant(0))
         let epic = "12dbb85b-265f-44e6-bccf-f1faa17211fc"
-        let today = ShowSchedule.lineup(in: live.attractions, parkID: epic, on: thanksgiving, timeZone: newYork, closing: nil)
+        let today = ShowSchedule.lineup(in: live.attractions, parkID: epic, on: thanksgiving, timeZone: newYork)
         #expect(today.regular.map(\.name) == ["Universal Celestial Goodnight"])
         #expect(today.hasPostedTimes)
         // Until the morning, the new day has no times at all.
-        let tomorrow = ShowSchedule.lineup(in: live.attractions, parkID: epic, on: thanksgiving.adding(days: 1), timeZone: newYork, closing: nil)
+        let tomorrow = ShowSchedule.lineup(in: live.attractions, parkID: epic, on: thanksgiving.adding(days: 1), timeZone: newYork)
         #expect(!tomorrow.hasPostedTimes)
         #expect(tomorrow.isEmpty)
         // A park without any shows has nothing to wait for.
-        #expect(ShowSchedule.lineup(in: [], parkID: epic, on: thanksgiving, timeZone: newYork, closing: nil).hasPostedTimes)
+        #expect(ShowSchedule.lineup(in: [], parkID: epic, on: thanksgiving, timeZone: newYork).hasPostedTimes)
     }
 
     @Test func ticketedAndRegularShowingsOfOneShowStayApart() {
@@ -585,11 +595,10 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
     }
 
     @Test func siriReadsTheLineup() {
-        let lineup = ShowSchedule.lineup(in: partyNight, parkID: magicKingdom, on: thanksgiving.adding(days: 1), timeZone: newYork,
-                                         closing: instant(friday + 18 * 3600))
+        let lineup = ShowSchedule.lineup(in: partyNight, parkID: magicKingdom, on: thanksgiving.adding(days: 1), timeZone: newYork)
         let morning = SpokenAnswers.parkShows(parkName: "Magic Kingdom Park", lineup: lineup, now: instant(friday + 9 * 3600), timeZone: newYork)
         #expect(morning == "Today at Magic Kingdom, Disney Adventure Friends Cavalcade is at 11:06 AM, and Disney Festival of Fantasy Parade is at 2 PM. "
-            + "After regular hours, for a separately ticketed event, Frozen Holiday Surprise is at 6:15 PM and 8:15 PM, and Minnie's Wonderful Christmastime Fireworks at the party is at 10 PM.")
+            + "For a separately ticketed event, Frozen Holiday Surprise is at 6:15 PM and 8:15 PM, and Minnie's Wonderful Christmastime Fireworks at the party is at 10 PM.")
         let evening = SpokenAnswers.parkShows(parkName: "Magic Kingdom Park", lineup: lineup, now: instant(friday + 21 * 3600), timeZone: newYork)
         #expect(evening == "Tonight at Magic Kingdom, for a separately ticketed event, Minnie's Wonderful Christmastime Fireworks at the party is at 10 PM.")
         let late = SpokenAnswers.parkShows(parkName: "Magic Kingdom Park", lineup: lineup, now: instant(friday + 23 * 3600), timeZone: newYork)

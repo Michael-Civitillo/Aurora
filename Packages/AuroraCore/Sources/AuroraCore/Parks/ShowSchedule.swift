@@ -30,22 +30,23 @@ public struct ShowTimes: Hashable, Sendable {
 
 /// A park's parades and fireworks for one day.
 public struct ShowLineup: Hashable, Sendable {
-    /// Shows during the park's regular hours.
+    /// Shows any guest that day can see. Nighttime shows often play at or after the
+    /// park's posted closing time, so they count too.
     public var regular: [ShowTimes]
-    /// Shows for a separately ticketed event, or after the park's regular closing time.
-    public var afterHours: [ShowTimes]
+    /// Shows for a separately ticketed event, such as a holiday party.
+    public var ticketed: [ShowTimes]
     /// False when the park has shows but no times for the day yet. Universal's parks post
     /// the day's times in the morning, and drop each one once it has played.
     public var hasPostedTimes: Bool
 
-    public init(regular: [ShowTimes] = [], afterHours: [ShowTimes] = [], hasPostedTimes: Bool = true) {
+    public init(regular: [ShowTimes] = [], ticketed: [ShowTimes] = [], hasPostedTimes: Bool = true) {
         self.regular = regular
-        self.afterHours = afterHours
+        self.ticketed = ticketed
         self.hasPostedTimes = hasPostedTimes
     }
 
     public var isEmpty: Bool {
-        regular.isEmpty && afterHours.isEmpty
+        regular.isEmpty && ticketed.isEmpty
     }
 }
 
@@ -90,20 +91,24 @@ public enum ShowSchedule {
         return order
     }
 
-    /// A park's parades and fireworks on `day`. Shows marked as part of a ticketed event,
-    /// or starting at or after `closing`, are kept apart from the regular day.
-    public static func lineup(in attractions: [LiveAttraction], parkID: String, on day: LocalDay, timeZone: TimeZone, closing: Date?) -> ShowLineup {
+    /// Whether a performance belongs to a separately ticketed event: the feed says so, or
+    /// it falls within the hours of one of the park's ticketed events that day.
+    public static func isTicketed(_ performance: Performance, events: [ParkHours]) -> Bool {
+        performance.isTicketedEvent || events.contains { $0.opens <= performance.time && performance.time < $0.closes }
+    }
+
+    /// A park's parades and fireworks on `day`, with the shows of its ticketed events
+    /// (see `ParkSchedule.ticketedEvents(on:)`) kept apart from the regular day.
+    public static func lineup(in attractions: [LiveAttraction], parkID: String, on day: LocalDay, timeZone: TimeZone, ticketedEvents: [ParkHours] = []) -> ShowLineup {
         let performances = headliners(in: attractions, parkID: parkID, on: day, timeZone: timeZone)
-        let isAfterHours = { (performance: Performance) in
-            performance.isTicketedEvent || (closing.map { performance.time >= $0 } ?? false)
-        }
+        let ticketed = { (performance: Performance) in isTicketed(performance, events: ticketedEvents) }
         let shows = attractions.filter { $0.kind == .show && $0.parkID == parkID }
         let hasPostedTimes = shows.isEmpty || shows.contains { show in
             show.showtimes.contains { ($0.label ?? "").lowercased() != "operating" && LocalDay($0.start, in: timeZone) == day }
         }
         return ShowLineup(
-            regular: grouped(performances.filter { !isAfterHours($0) }),
-            afterHours: grouped(performances.filter(isAfterHours)),
+            regular: grouped(performances.filter { !ticketed($0) }),
+            ticketed: grouped(performances.filter(ticketed)),
             hasPostedTimes: hasPostedTimes
         )
     }

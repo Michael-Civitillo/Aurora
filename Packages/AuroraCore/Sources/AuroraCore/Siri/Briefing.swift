@@ -90,8 +90,8 @@ public struct Briefing: Sendable {
 
 extension Briefing.ParkPlan {
     /// The plan for a featured park day: its hours, the rain expected while it is open,
-    /// and the parades and evening shows still to come while it is open. Shows after
-    /// closing time belong to separately ticketed events, such as a holiday party.
+    /// and the parades and evening shows still to come, leaving out those for a
+    /// separately ticketed event, such as a holiday party.
     ///
     /// - Parameters:
     ///   - forecast: Hourly weather at the park. Hours already past are ignored.
@@ -110,10 +110,11 @@ extension Briefing.ParkPlan {
         // Without posted hours, cover a typical park day of 9 AM to 10 PM.
         let opens = hours?.opens ?? day.start(in: zone).addingTimeInterval(9 * 3600)
         let closes = hours?.closes ?? day.start(in: zone).addingTimeInterval(22 * 3600)
+        let events = schedule?.ticketedEvents(on: day) ?? []
         let shows = featured.isTomorrow
             ? []
             : ShowSchedule.headliners(in: attractions, parkID: featured.parkDay.park.id, on: day, timeZone: zone)
-                .filter { show in !show.isTicketedEvent && show.time >= now && (hours.map { show.time < $0.closes } ?? true) }
+                .filter { $0.time >= now && !ShowSchedule.isTicketed($0, events: events) }
         self.init(
             parkName: featured.parkDay.park.name,
             isTomorrow: featured.isTomorrow,
@@ -227,19 +228,18 @@ extension SpokenAnswers {
             }
         }
         let regular = ahead(lineup.regular)
-        let afterHours = ahead(lineup.afterHours)
-        guard !regular.isEmpty || !afterHours.isEmpty else {
+        let ticketed = ahead(lineup.ticketed)
+        guard !regular.isEmpty || !ticketed.isEmpty else {
             return "\(name)'s parades and fireworks are over for today."
         }
         var sentences: [String] = []
         if let list = showsList(regular, limit: 3, timeZone: timeZone) {
             sentences.append("Today at \(name), \(list).")
         }
-        if let list = showsList(afterHours, limit: 2, timeZone: timeZone) {
-            let ticketed = afterHours.allSatisfy(\.isTicketedEvent) ? ", for a separately ticketed event," : ","
+        if let list = showsList(ticketed, limit: 2, timeZone: timeZone) {
             sentences.append(regular.isEmpty
-                ? "Tonight at \(name)\(ticketed) \(list)."
-                : "After regular hours\(ticketed) \(list).")
+                ? "Tonight at \(name), for a separately ticketed event, \(list)."
+                : "For a separately ticketed event, \(list).")
         }
         return sentences.joined(separator: " ")
     }

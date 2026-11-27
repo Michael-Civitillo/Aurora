@@ -427,7 +427,7 @@ struct ParksDetailView: View {
                     lineup: lineup,
                     timeZone: store.parkTimeZone(parkID),
                     now: Date(),
-                    afterHoursTitle: store.afterHoursTitle(for: parkID)
+                    ticketedTitle: store.ticketedTitle(for: parkID)
                 )
             }
             .padding(18)
