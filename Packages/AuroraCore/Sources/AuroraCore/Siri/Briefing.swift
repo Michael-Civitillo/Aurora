@@ -1,0 +1,211 @@
+import Foundation
+
+/// Everything the morning briefing can mention. Each part is optional; the briefing
+/// leaves out whatever is missing.
+public struct Briefing: Sendable {
+    public struct Weather: Sendable {
+        public var placeName: String
+        public var currentC: Double?
+        public var condition: WeatherCondition?
+        public var highC: Double?
+        public var tip: String?
+
+        public init(placeName: String, currentC: Double? = nil, condition: WeatherCondition? = nil, highC: Double? = nil, tip: String? = nil) {
+            self.placeName = placeName
+            self.currentC = currentC
+            self.condition = condition
+            self.highC = highC
+            self.tip = tip
+        }
+    }
+
+    public struct ParkPlan: Sendable {
+        public var parkName: String
+        /// True when the visit is tomorrow, for an evening preview.
+        public var isTomorrow: Bool
+        public var hours: ParkHours?
+        public var earlyEntry: ParkHours?
+        public var rain: [RainWindow]
+        public var headliners: [Performance]
+        public var timeZone: TimeZone
+
+        public init(
+            parkName: String,
+            isTomorrow: Bool = false,
+            hours: ParkHours? = nil,
+            earlyEntry: ParkHours? = nil,
+            rain: [RainWindow] = [],
+            headliners: [Performance] = [],
+            timeZone: TimeZone
+        ) {
+            self.parkName = parkName
+            self.isTomorrow = isTomorrow
+            self.hours = hours
+            self.earlyEntry = earlyEntry
+            self.rain = rain
+            self.headliners = headliners
+            self.timeZone = timeZone
+        }
+    }
+
+    public var now: Date
+    public var timeZone: TimeZone
+    public var units: UnitSystem
+    public var weather: Weather?
+    public var alert: WeatherAlert?
+    public var alertTimeZone: TimeZone?
+    /// Today's events, in order. Those already over are skipped.
+    public var events: [AgendaEvent]
+    public var park: ParkPlan?
+    public var dinner: AgendaEvent?
+    public var countdown: Countdown?
+    public var countdownUnit: CountdownUnit
+
+    public init(
+        now: Date,
+        timeZone: TimeZone,
+        units: UnitSystem = .us,
+        weather: Weather? = nil,
+        alert: WeatherAlert? = nil,
+        alertTimeZone: TimeZone? = nil,
+        events: [AgendaEvent] = [],
+        park: ParkPlan? = nil,
+        dinner: AgendaEvent? = nil,
+        countdown: Countdown? = nil,
+        countdownUnit: CountdownUnit = .sleeps
+    ) {
+        self.now = now
+        self.timeZone = timeZone
+        self.units = units
+        self.weather = weather
+        self.alert = alert
+        self.alertTimeZone = alertTimeZone
+        self.events = events
+        self.park = park
+        self.dinner = dinner
+        self.countdown = countdown
+        self.countdownUnit = countdownUnit
+    }
+}
+
+extension SpokenTime {
+    static let monthNames = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    ]
+
+    /// "Thursday, November 26"
+    public static func date(_ day: LocalDay) -> String {
+        "\(weekday(day)), \(monthNames[(day.month - 1) % 12]) \(day.day)"
+    }
+}
+
+extension SpokenAnswers {
+    /// The morning briefing, as Siri or the hub reads it aloud.
+    public static func briefing(_ briefing: Briefing) -> String {
+        let zone = briefing.timeZone
+        let today = LocalDay(briefing.now, in: zone)
+        let hour = NightSchedule.minuteOfDay(for: briefing.now, in: zone) / 60
+        var sentences = ["\(Greeting.text(hour: hour))! It's \(SpokenTime.date(today))."]
+
+        if let weather = briefing.weather {
+            sentences.append(weatherSentence(weather, units: briefing.units))
+        }
+        if let alert = briefing.alert {
+            let alertZone = briefing.alertTimeZone ?? zone
+            switch alert.timing(at: briefing.now) {
+            case .until(let end): sentences.append("There's a \(alert.event) until \(SpokenTime.text(end, in: alertZone)).")
+            case .starts(let start): sentences.append("There's a \(alert.event) starting at \(SpokenTime.text(start, in: alertZone)).")
+            case .ongoing: sentences.append("There's a \(alert.event) in effect.")
+            }
+        }
+        if let park = briefing.park {
+            sentences.append(parkPlan(park))
+        }
+        sentences.append(eventsSentence(briefing.events, now: briefing.now, timeZone: zone))
+        if let dinner = briefing.dinner {
+            sentences.append("Dinner tonight is \(EmojiTitle.split(dinner.title).title).")
+        }
+        if let countdown = briefing.countdown {
+            let line = Countdowns.sentence(for: countdown, on: today, unit: briefing.countdownUnit)
+            sentences.append(line.hasSuffix("!") ? line : line + "!")
+        }
+        return sentences.joined(separator: " ")
+    }
+
+    /// "It's Magic Kingdom day! It's open from 8 AM to 11 PM, with early entry at 7:30 AM.
+    /// Rain is likely from 3 to 5 PM. Happily Ever After is at 8 PM."
+    public static func parkPlan(_ plan: Briefing.ParkPlan) -> String {
+        let zone = plan.timeZone
+        let name = spokenName(ParkDayFinder.shortName(plan.parkName))
+        var parts = [plan.isTomorrow ? "Tomorrow is \(name) day!" : "It's \(name) day!"]
+        if let hours = plan.hours {
+            var line = "It's open from \(SpokenTime.text(hours.opens, in: zone)) to \(SpokenTime.text(hours.closes, in: zone))"
+            if let early = plan.earlyEntry {
+                line += ", with early entry at \(SpokenTime.text(early.opens, in: zone))"
+            }
+            parts.append(line + ".")
+        } else {
+            parts.append("There are no hours posted yet.")
+        }
+        if let rain = plan.rain.first {
+            parts.append("Rain is likely from \(SpokenTime.text(rain.start, in: zone)) to \(SpokenTime.text(rain.end, in: zone)).")
+        }
+        if let show = plan.headliners.first {
+            parts.append("\(spokenName(show.name)) is at \(SpokenTime.text(show.time, in: zone)).")
+        }
+        return parts.joined(separator: " ")
+    }
+
+    static func weatherSentence(_ weather: Briefing.Weather, units: UnitSystem) -> String {
+        var line = "In \(weather.placeName)"
+        if let current = weather.currentC {
+            line += " it's \(WeatherFormat.degrees(celsius: current, in: units)) degrees"
+            if let condition = weather.condition, condition != .unknown {
+                line += " and \(condition.label.lowercased())"
+            }
+        } else if let condition = weather.condition, condition != .unknown {
+            line += " it's \(condition.label.lowercased())"
+        } else {
+            line += " the weather is unknown"
+        }
+        if let high = weather.highC {
+            line += ", with a high of \(WeatherFormat.degrees(celsius: high, in: units))"
+        }
+        line += "."
+        if let tip = weather.tip {
+            line += " \(tip)"
+        }
+        return line
+    }
+
+    static func eventsSentence(_ events: [AgendaEvent], now: Date, timeZone: TimeZone) -> String {
+        let ahead = events.filter { $0.isAllDay || $0.end > now }
+        guard !ahead.isEmpty else {
+            return "There's nothing else on the calendar today."
+        }
+        let shown = ahead.prefix(5).map { event -> String in
+            let title = EmojiTitle.split(event.title).title
+            return event.isAllDay ? title : "\(title) at \(SpokenTime.text(event.start, in: timeZone))"
+        }
+        var list = shown.count == 1 ? shown[0] : shown.dropLast().joined(separator: ", ") + " and " + shown.last!
+        if ahead.count > shown.count {
+            list = shown.joined(separator: ", ") + ", and \(ahead.count - shown.count) more"
+        }
+        return "On the calendar: \(list)."
+    }
+}
+
+/// When the hub reads the briefing aloud.
+public enum BriefingSchedule {
+    /// Whether the briefing should play now: it is switched on, today is a briefing day,
+    /// the chosen time has passed by less than an hour, and it has not played today.
+    public static func isDue(now: Date, timeZone: TimeZone, settings: BriefingSettings, lastPlayed: LocalDay?) -> Bool {
+        guard settings.speaksAloud else { return false }
+        let today = LocalDay(now, in: timeZone)
+        guard lastPlayed != today else { return false }
+        if settings.weekdaysOnly, WaitHistory.isWeekend(today) { return false }
+        let minute = NightSchedule.minuteOfDay(for: now, in: timeZone)
+        return minute >= settings.minuteOfDay && minute < settings.minuteOfDay + 60
+    }
+}

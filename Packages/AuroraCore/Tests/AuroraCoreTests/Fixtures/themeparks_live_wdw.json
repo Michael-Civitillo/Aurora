@@ -2637,6 +2637,80 @@
     }
    ],
    "lastUpdated": "2026-11-26T15:00:00.524Z"
+  },
+  {
+   "id": "1a6e4b4a-fdf4-4379-83e4-741c9f5c343e",
+   "name": "Mickey's Once Upon a Christmastime Parade",
+   "entityType": "SHOW",
+   "parkId": "75ea578a-adc8-4116-a54d-dccb60765ef9",
+   "externalId": "411854078;entityType=Entertainment",
+   "status": "CLOSED",
+   "showtimes": [],
+   "lastUpdated": "2026-11-12T05:02:01.137Z"
+  },
+  {
+   "id": "22b78ed9-a692-47cb-b6a4-6d1224ff67e3",
+   "name": "Happily Ever After",
+   "entityType": "SHOW",
+   "parkId": "75ea578a-adc8-4116-a54d-dccb60765ef9",
+   "externalId": "18672598;entityType=Entertainment",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T20:00:00-05:00",
+     "startTime": "2026-11-26T20:00:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T05:01:51.802Z"
+  },
+  {
+   "id": "2a55aee6-c87a-4bda-a3d4-b022693a62a3",
+   "name": "Tree of Life Awakenings",
+   "entityType": "SHOW",
+   "parkId": "1c84a229-8862-4648-9c71-378ddd2c7693",
+   "externalId": "18447293;entityType=Entertainment",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T19:00:00-05:00",
+     "startTime": "2026-11-26T18:00:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T05:01:51.794Z"
+  },
+  {
+   "id": "42328c39-76ab-4f03-b862-4206c8d9f7bb",
+   "name": "Fantasmic!",
+   "entityType": "SHOW",
+   "parkId": "288747d1-8b4f-4a64-867e-ea7c9b27bad8",
+   "externalId": "80010887;entityType=Entertainment",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T21:30:00-05:00",
+     "startTime": "2026-11-26T21:30:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T05:01:52.091Z"
+  },
+  {
+   "id": "46a67154-8d90-427a-ad5c-700b41d90966",
+   "name": "Frozen Holiday Surprise",
+   "entityType": "SHOW",
+   "parkId": "75ea578a-adc8-4116-a54d-dccb60765ef9",
+   "externalId": "412009394;entityType=Entertainment",
+   "status": "OPERATING",
+   "showtimes": [
+    {
+     "type": "Performance Time",
+     "endTime": "2026-11-26T18:15:00-05:00",
+     "startTime": "2026-11-26T18:15:00-05:00"
+    }
+   ],
+   "lastUpdated": "2026-11-26T05:01:51.947Z"
   }
  ]
 }

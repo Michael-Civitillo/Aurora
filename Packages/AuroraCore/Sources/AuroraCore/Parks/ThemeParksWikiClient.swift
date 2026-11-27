@@ -7,8 +7,8 @@ import Foundation
 public struct ThemeParksWikiClient: ParksProvider {
     public static let defaultBaseURL = URL(string: "https://api.themeparks.wiki/v1")!
 
-    private let http: any HTTPClient
-    private let baseURL: URL
+    let http: any HTTPClient
+    let baseURL: URL
 
     public init(http: any HTTPClient = URLSessionHTTPClient(), baseURL: URL = ThemeParksWikiClient.defaultBaseURL) {
         self.http = http

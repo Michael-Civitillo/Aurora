@@ -42,9 +42,9 @@ private func universalLive() throws -> DestinationLive {
         let live = try disneyLive()
         #expect(live.destinationID == ParkCatalog.waltDisneyWorld.id)
         #expect(live.timeZoneID == "America/New_York")
-        #expect(live.attractions.count == 45)
+        #expect(live.attractions.count == 50)
         #expect(live.attractions.filter { $0.kind == .ride }.count == 36)
-        #expect(live.attractions.filter { $0.kind == .show }.count == 6)
+        #expect(live.attractions.filter { $0.kind == .show }.count == 11)
         #expect(live.attractions.filter { $0.kind == .dining }.count == 3)
         #expect(live.attractions.filter { $0.parkID == nil }.count == 4)
     }
