@@ -38,8 +38,7 @@ struct RadarCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Label("Rain radar", systemImage: "cloud.rain.fill")
-                    .font(.title3.weight(.bold))
+                SectionTitle("Rain radar", symbol: "cloud.rain.fill")
                 Spacer(minLength: 8)
                 if let frame = currentFrame {
                     Text(frameLabel(frame))

@@ -194,12 +194,11 @@ struct ParkDayPlanView: View {
 
     private func weather(_ plan: Briefing.ParkPlan, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Weather at \(shortName)", systemImage: "cloud.sun.fill")
-                .font(.title3.weight(.bold))
+            SectionTitle("Weather at \(shortName)", symbol: "cloud.sun.fill")
             if let report = store.parkWeather[park.id] {
                 Text(rainSentence(plan))
                     .font(.headline)
-                    .foregroundStyle(plan.rain.isEmpty ? AnyShapeStyle(.primary) : AnyShapeStyle(Color(PaletteColor.sky)))
+                    .foregroundStyle(plan.rain.isEmpty ? AnyShapeStyle(.primary) : AnyShapeStyle(PaletteColor.sky.ink))
                 let hours = parkHours(report, plan: plan, now: now)
                 if !hours.isEmpty {
                     ScrollView(.horizontal) {
@@ -240,8 +239,7 @@ struct ParkDayPlanView: View {
 
     private func shows(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Parades and fireworks", systemImage: "sparkles")
-                .font(.title3.weight(.bold))
+            SectionTitle("Parades and fireworks", symbol: "sparkles")
             if featured.isTomorrow {
                 Text("Show times are posted on the day.")
                     .foregroundStyle(.subdued)
@@ -260,8 +258,7 @@ struct ParkDayPlanView: View {
 
     private var rides: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Your rides", systemImage: "star.fill")
-                .font(.title3.weight(.bold))
+            SectionTitle("Your rides", symbol: "star.fill")
             if featured.isTomorrow {
                 Text("Waits and the best times to ride show here on the day.")
                     .foregroundStyle(.subdued)

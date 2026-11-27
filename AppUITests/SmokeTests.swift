@@ -29,8 +29,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(text("Traffic").exists, "The traffic tile is missing")
         XCTAssertTrue(text("Soccer practice").waitForExistence(timeout: 10), "The demo family's events are missing")
         XCTAssertTrue(text("Taco night").exists, "Tonight's dinner is missing from the meals tile")
-        let updated = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Updated'")).firstMatch
-        let hasLiveData = updated.waitForExistence(timeout: 45)
+        let hasLiveData = liveTemperature.waitForExistence(timeout: 45)
         record("01-home", note: hasLiveData ? "live data arrived" : "no live data within 45 seconds")
 
         // Parks
@@ -204,8 +203,7 @@ final class SmokeTests: XCTestCase {
         // The plan for the day across the top of the board
         let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Park day'")).firstMatch
         XCTAssertTrue(banner.waitForExistence(timeout: 40), "The park day banner did not appear")
-        let updated = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Updated'")).firstMatch
-        let hasLiveData = updated.waitForExistence(timeout: 45)
+        let hasLiveData = liveTemperature.waitForExistence(timeout: 45)
         // The park's own forecast follows the waits.
         sleep(4)
         record("60-park-day-board", note: hasLiveData ? "live data arrived" : "no live data within 45 seconds")
@@ -280,6 +278,13 @@ final class SmokeTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// The weather tile's temperature, such as "62°", which appears once live weather
+    /// arrives. Tiles no longer say "Updated just now", so this stands in for it.
+    @MainActor
+    private var liveTemperature: XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^-?[0-9]+°$")).firstMatch
+    }
 
     /// Taps the event editor's confirm button. Its label differs between iPadOS
     /// versions, and newer ones draw it as a bare checkmark.

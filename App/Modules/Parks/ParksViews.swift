@@ -126,7 +126,7 @@ struct RideRow: View {
                 if let suggestion = store.suggestion(for: attraction) {
                     Label(suggestionText(suggestion), systemImage: "clock.arrow.circlepath")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color(PaletteColor.mint))
+                        .foregroundStyle(PaletteColor.mint.ink)
                         .lineLimit(1)
                 }
             }
@@ -187,7 +187,7 @@ struct ParksTile: View {
                 favoriteRows
             }
             Spacer(minLength: 0)
-            FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+            FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 10 * 60)
         }
     }
 
@@ -210,7 +210,7 @@ struct ParksTile: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label("\(ParkDayFinder.shortName(park.name)) today", systemImage: "sparkles")
                     .font(.headline)
-                    .foregroundStyle(Color(PaletteColor.grape))
+                    .foregroundStyle(PaletteColor.grape.ink)
                 ForEach(store.parkDayRides(in: park.id)) { attraction in
                     RideRow(attraction: attraction, store: store, isCompact: true)
                 }
@@ -422,7 +422,7 @@ struct ParksDetailView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("Parades and fireworks today", systemImage: "sparkles")
                     .font(.headline)
-                    .foregroundStyle(Color(PaletteColor.grape))
+                    .foregroundStyle(PaletteColor.grape.ink)
                 ShowLineupView(
                     lineup: lineup,
                     timeZone: store.parkTimeZone(parkID),

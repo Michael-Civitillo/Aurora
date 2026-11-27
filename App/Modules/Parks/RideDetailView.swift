@@ -75,7 +75,7 @@ struct RideDetailView: View {
                             .font(.title3.weight(.semibold))
                     } icon: {
                         Image(systemName: "clock.arrow.circlepath")
-                            .foregroundStyle(Color(PaletteColor.mint))
+                            .foregroundStyle(PaletteColor.mint.ink)
                     }
                 }
 

@@ -16,7 +16,7 @@ struct BriefingOverlay: View {
                 HStack(spacing: 14) {
                     Image(systemName: "waveform")
                         .font(.title.weight(.bold))
-                        .foregroundStyle(Color(PaletteColor.grape))
+                        .foregroundStyle(PaletteColor.grape.ink)
                         .symbolEffect(.variableColor.iterative)
                     Text("Today in Aurora")
                         .font(.title2.weight(.heavy))
@@ -38,7 +38,7 @@ struct BriefingOverlay: View {
             }
             .padding(30)
             .frame(maxWidth: 760)
-            .hubCard()
+            .hubCard(tint: .grape)
             .padding(40)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("briefing")
