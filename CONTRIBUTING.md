@@ -88,6 +88,7 @@ Themes live in `App/Theme/Theme.swift`. Define another `AuroraTheme` with its sk
 - **Use `.subdued` for secondary text, not `.secondary`.** On a card, `.secondary` disappears inside a scroll view. `SubduedStyle` in `App/Theme/Theme.swift` explains why.
 - **Keep it readable from across the room.** Large type, strong contrast, and touch targets a child can hit. Never rely on color alone: pair it with a number, a word or an icon.
 - **Respect privacy.** No analytics, no accounts, and nothing about a family leaves their iPad.
+- **Keep the emergency page in reach.** It is never dimmed, closed, or covered by the photo frame or the briefing, and it should read clearly from arm's length in every theme.
 
 ## Regenerating the Xcode project
 

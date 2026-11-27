@@ -86,6 +86,31 @@ enum DemoMode {
             home: Place(id: "demo-home", name: "Home", latitude: 28.5999, longitude: -81.3392, timeZoneID: "America/New_York")
         )
         settings.meals.calendarID = "demo-meals"
+        // Made-up numbers from the 555-01xx range, which is kept for fiction.
+        settings.emergency = EmergencyInfo(
+            address: "45 Sample Lane, Winter Park, FL 32789",
+            contacts: [
+                EmergencyContact(name: "Mom", role: "Cell", phone: "(407) 555-0142"),
+                EmergencyContact(name: "Dad", role: "Cell", phone: "(407) 555-0177"),
+                EmergencyContact(name: "Grandma Rose", role: "Ten minutes away", phone: "(407) 555-0123"),
+                EmergencyContact(name: "The Garcias", role: "Next-door neighbors", phone: "(407) 555-0188"),
+            ],
+            healthNotes: [
+                HealthNote(
+                    memberID: sam.id,
+                    allergies: "Peanuts and tree nuts",
+                    medications: "EpiPen Jr. in the kitchen drawer by the fridge",
+                    notes: "His allergy action plan is on the fridge."
+                ),
+                HealthNote(memberID: mia.id, allergies: "Penicillin", medications: "Asthma inhaler, in the front pocket of her backpack"),
+            ],
+            doctors: [
+                EmergencyContact(name: "Dr. Rivera", role: "Pediatrician", phone: "(407) 555-0110"),
+                EmergencyContact(name: "Nurse line", role: "Nights and weekends", phone: "(407) 555-0111"),
+                .poisonControl,
+            ],
+            notes: "Bedtime is 8:00 for Sam and 8:30 for Mia. The first-aid kit is under the bathroom sink, and there's a flashlight in the hall closet."
+        )
         // A demo should look the same at any hour, so it never dims, closes screens,
         // or starts the photo frame on its own. Settings can still preview the frame.
         settings.hubMode.dimAtNight = false

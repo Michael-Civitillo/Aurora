@@ -15,6 +15,11 @@ struct SettingsView: View {
                         Label("Family", systemImage: "person.2.fill")
                     }
                     NavigationLink {
+                        EmergencySettingsView()
+                    } label: {
+                        Label("Emergency info", systemImage: "staroflife.fill")
+                    }
+                    NavigationLink {
                         BoardSettingsView()
                     } label: {
                         Label("Home board and look", systemImage: "square.grid.2x2.fill")

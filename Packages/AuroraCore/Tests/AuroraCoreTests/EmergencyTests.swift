@@ -1,0 +1,179 @@
+import Foundation
+import Testing
+@testable import AuroraCore
+
+private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+    try JSONDecoder().decode(T.self, from: Data(json.utf8))
+}
+
+@Suite struct EmergencyTests {
+    @Test func phoneNumbersAreDialedAsDigits() {
+        #expect(PhoneNumber.dialable("+1 (407) 555-0142") == "+14075550142")
+        #expect(PhoneNumber.dialable("(407) 555-0142") == "4075550142")
+        #expect(PhoneNumber.dialable("1-800-222-1222") == "18002221222")
+        #expect(PhoneNumber.dialable(" 911 ") == "911")
+        #expect(PhoneNumber.dialable("407.555.0142") == "4075550142")
+        #expect(PhoneNumber.dialable("") == nil)
+        #expect(PhoneNumber.dialable("Ask next door") == nil)
+        #expect(PhoneNumber.callURL("1-800-222-1222")?.absoluteString == "tel:18002221222")
+        #expect(PhoneNumber.callURL("+44 20 7946 0958")?.absoluteString == "tel:+442079460958")
+        #expect(PhoneNumber.callURL("none") == nil)
+    }
+
+    @Test func aNewPageHasTheHelpLinesAndNothingElse() {
+        let info = EmergencyInfo()
+        #expect(info.emergencyNumber == "911")
+        #expect(info.doctors == [.poisonControl])
+        #expect(info.contacts.isEmpty)
+        #expect(!info.isFilledIn)
+        #expect(EmergencyContact.poisonControl.phone == "1-800-222-1222")
+        #expect(HubSettings().emergency == EmergencyInfo())
+    }
+
+    @Test func olderSettingsFilesGetTheDefaults() throws {
+        let settings = try decode(HubSettings.self, #"{"themeID": "sunset"}"#)
+        #expect(settings.themeID == "sunset")
+        #expect(settings.emergency == EmergencyInfo())
+        let empty = try decode(EmergencyInfo.self, "{}")
+        #expect(empty == EmergencyInfo())
+    }
+
+    @Test func aFamilyCanRemovePoisonControl() throws {
+        let info = try decode(EmergencyInfo.self, #"{"doctors": []}"#)
+        #expect(info.doctors.isEmpty)
+        #expect(info.emergencyNumber == "911")
+    }
+
+    @Test func oneDamagedEntryDoesNotLoseTheRest() throws {
+        let sam = UUID()
+        let json = """
+        {
+          "emergencyNumber": "112",
+          "address": "12 Lake Rd",
+          "contacts": [
+            {"name": "Alex", "role": "Mom", "phone": "407-555-0142"},
+            "not a contact",
+            {"name": "Jordan", "phone": 4075550199}
+          ],
+          "healthNotes": [
+            {"allergies": "No member"},
+            {"memberID": "\(sam.uuidString)", "allergies": "Peanuts", "medications": 5}
+          ],
+          "doctors": [{"name": "Dr. Lee", "role": "Pediatrician", "phone": "407-555-0110"}, 7]
+        }
+        """
+        let info = try decode(EmergencyInfo.self, json)
+        #expect(info.emergencyNumber == "112")
+        #expect(info.contacts.map(\.name) == ["Alex", "Jordan"])
+        #expect(info.contacts.first?.role == "Mom")
+        // A number saved as a number rather than text is dropped, but the person stays.
+        #expect(info.contacts.last?.phone == "")
+        #expect(info.healthNotes.count == 1)
+        #expect(info.healthNote(for: sam)?.allergies == "Peanuts")
+        #expect(info.healthNote(for: sam)?.medications == "")
+        #expect(info.doctors.map(\.name) == ["Dr. Lee"])
+    }
+
+    @Test func theWholePageSurvivesASave() throws {
+        let sam = UUID()
+        let info = EmergencyInfo(
+            address: "12 Lake Rd, Winter Park",
+            contacts: [EmergencyContact(name: "Alex", role: "Mom", phone: "407-555-0142")],
+            healthNotes: [HealthNote(memberID: sam, allergies: "Peanuts", medications: "EpiPen", notes: "In the kitchen drawer")],
+            doctors: [.poisonControl, EmergencyContact(name: "Dr. Lee", role: "Pediatrician", phone: "407-555-0110")],
+            notes: "Bedtime is 8."
+        )
+        let data = try JSONEncoder().encode(HubSettings(emergency: info))
+        #expect(try JSONDecoder().decode(HubSettings.self, from: data).emergency == info)
+    }
+
+    @Test func healthNotesBelongToOnePerson() {
+        let sam = UUID()
+        let riley = UUID()
+        var info = EmergencyInfo()
+        #expect(info.healthNote(for: sam) == nil)
+
+        info.setHealthNote(HealthNote(memberID: sam, allergies: "Peanuts"))
+        info.setHealthNote(HealthNote(memberID: riley, notes: "  "))
+        #expect(info.healthNotes.count == 2)
+        #expect(info.healthNote(for: sam)?.allergies == "Peanuts")
+        // A note with nothing in it is not shown.
+        #expect(info.healthNote(for: riley) == nil)
+
+        info.setHealthNote(HealthNote(memberID: sam, allergies: "Peanuts, bees", medications: "EpiPen"))
+        #expect(info.healthNotes.count == 2)
+        #expect(info.healthNote(for: sam)?.allergies == "Peanuts, bees")
+        #expect(info.healthNote(for: sam)?.medications == "EpiPen")
+    }
+
+    @Test func thePageCountsAsFilledInOnceTheFamilyAddsSomething() {
+        var info = EmergencyInfo()
+        info.notes = "   \n"
+        info.address = " "
+        info.setHealthNote(HealthNote(memberID: UUID()))
+        #expect(!info.isFilledIn)
+
+        var withAddress = info
+        withAddress.address = "12 Lake Rd"
+        #expect(withAddress.isFilledIn)
+
+        var withContact = info
+        withContact.contacts = [EmergencyContact(name: "Alex", phone: "407-555-0142")]
+        #expect(withContact.isFilledIn)
+
+        var withDoctor = info
+        withDoctor.doctors.append(EmergencyContact(name: "Dr. Lee", phone: "407-555-0110"))
+        #expect(withDoctor.isFilledIn)
+
+        var withAllergy = info
+        withAllergy.setHealthNote(HealthNote(memberID: UUID(), allergies: "Peanuts"))
+        #expect(withAllergy.isFilledIn)
+
+        var withoutHelpLine = info
+        withoutHelpLine.doctors = []
+        #expect(!withoutHelpLine.isFilledIn)
+
+        // Someone added and left empty does not count.
+        var withBlanks = info
+        withBlanks.contacts = [EmergencyContact(name: " ", phone: "")]
+        withBlanks.doctors.append(EmergencyContact(name: "", role: "\n", phone: " "))
+        let allBlank = withBlanks.contacts.allSatisfy(\.isBlank)
+        #expect(allBlank)
+        #expect(!withBlanks.isFilledIn)
+        #expect(!EmergencyContact(name: "", phone: "911").isBlank)
+    }
+
+    @Test func clearingTheEmergencyNumberBringsBack911() {
+        var info = EmergencyInfo(emergencyNumber: " 112 ")
+        #expect(info.numberToCall == "112")
+        info.emergencyNumber = "  "
+        #expect(info.numberToCall == "911")
+    }
+
+    @Test func aNoteReadsAllergiesFirst() {
+        let note = HealthNote(memberID: UUID(), allergies: " Peanuts ", medications: "", notes: "Inhaler in her backpack\n")
+        #expect(note.lines == [
+            HealthLine(topic: .allergies, text: "Peanuts"),
+            HealthLine(topic: .notes, text: "Inhaler in her backpack"),
+        ])
+        #expect(HealthNote(memberID: UUID(), medications: "EpiPen").lines.map(\.topic) == [.medications])
+    }
+
+    @Test func theHealthSectionFollowsTheFamilyOrder() {
+        let mia = FamilyMember(name: "Mia", emoji: "🦄", color: .orchid)
+        let sam = FamilyMember(name: "Sam", emoji: "🚀", color: .ocean)
+        let mom = FamilyMember(name: "Mom", emoji: "🌟", color: .coral)
+        var info = EmergencyInfo()
+        info.setHealthNote(HealthNote(memberID: sam.id, allergies: "Peanuts"))
+        info.setHealthNote(HealthNote(memberID: mia.id, medications: "Inhaler"))
+        info.setHealthNote(HealthNote(memberID: mom.id, notes: " "))
+        // A note for someone no longer in the family is not shown.
+        info.setHealthNote(HealthNote(memberID: UUID(), allergies: "Cats"))
+
+        let summary = info.healthSummary(for: [mia, sam, mom])
+        #expect(summary.entries.map(\.member.name) == ["Mia", "Sam"])
+        #expect(summary.entries.last?.note.allergies == "Peanuts")
+        #expect(summary.unlisted.map(\.name) == ["Mom"])
+        #expect(info.healthSummary(for: []).entries.isEmpty)
+    }
+}

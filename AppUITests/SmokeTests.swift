@@ -104,14 +104,35 @@ final class SmokeTests: XCTestCase {
         record("07b-calendar-family")
         tap("Home")
 
+        // The emergency page, one number shown large with a code to scan, and the editor
+        let emergency = app.buttons["Emergency page"]
+        XCTAssertTrue(emergency.waitForExistence(timeout: 15), "The home board has no emergency button")
+        emergency.tap()
+        let emergencyBanner = app.descendants(matching: .any)["emergency-banner"]
+        XCTAssertTrue(emergencyBanner.waitForExistence(timeout: 10), "The emergency page did not open")
+        XCTAssertTrue(emergencyBanner.label.contains("call 911"), "The emergency page does not say to call 911")
+        let allergy = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Peanuts and tree nuts")).firstMatch
+        XCTAssertTrue(allergy.exists, "The emergency page is missing Sam's allergies")
+        record("07c-emergency")
+        tap("Dr. Rivera")
+        XCTAssertTrue(app.images["A code to scan to call Dr. Rivera"].waitForExistence(timeout: 10), "The doctor's number did not open with a code to scan")
+        record("07d-emergency-call")
+        tap("Done")
+        tap("Edit")
+        XCTAssertTrue(app.buttons["Add someone to call"].waitForExistence(timeout: 10), "The emergency editor did not open")
+        record("07e-emergency-edit")
+        tap("Done")
+        tap("Home")
+
         // Settings and each of its pages
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the home board from the calendar")
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the home board from the emergency page")
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
         record("08-settings")
 
         let pages = [
             ("Family", "Family"),
+            ("Emergency info", "Emergency info"),
             ("Home board and look", "Home board and look"),
             ("Hub mode", "Hub mode"),
             ("Photo frame", "Photo frame"),

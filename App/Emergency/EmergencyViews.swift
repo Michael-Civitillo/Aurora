@@ -1,0 +1,474 @@
+import AuroraCore
+import CoreImage.CIFilterBuiltins
+import SwiftUI
+import UIKit
+
+/// The emergency page's colors: a strong red that reads on every theme.
+enum EmergencyStyle {
+    static let red = Color(red: 0.84, green: 0.12, blue: 0.17)
+    static let deepRed = Color(red: 0.6, green: 0.05, blue: 0.12)
+}
+
+// MARK: Home board button
+
+/// The red button beside Settings that opens the emergency page.
+struct EmergencyButton: View {
+    @Environment(HubModel.self) private var hub
+
+    var body: some View {
+        Button {
+            hub.showEmergency()
+        } label: {
+            Image(systemName: "staroflife.fill")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 52, height: 52)
+                .background(EmergencyStyle.red, in: Circle())
+                .shadow(color: EmergencyStyle.red.opacity(0.35), radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Emergency page")
+        .accessibilityHint("Numbers to call, allergies and doctors, for a babysitter.")
+    }
+}
+
+// MARK: The page
+
+/// What a babysitter needs in an emergency: the number for help and the address to
+/// give, the family's numbers, each person's allergies and medicines, and the doctors.
+/// The page never dims and stays open until someone closes it.
+struct EmergencyView: View {
+    @Environment(HubModel.self) private var hub
+    @State private var calling: EmergencyContact?
+    @State private var isEditing = false
+
+    private var info: EmergencyInfo {
+        hub.settings.emergency
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    EmergencyBanner(number: info.numberToCall, address: info.address)
+                    people
+                    health
+                    if !info.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        notesCard
+                    }
+                    footer
+                }
+                .padding(24)
+                .frame(maxWidth: 1100)
+                .frame(maxWidth: .infinity)
+            }
+            .background(AuroraBackground(theme: hub.theme))
+            .navigationTitle("Emergency info")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        hub.closeEmergency()
+                    } label: {
+                        Label("Home", systemImage: "house.fill")
+                            .labelStyle(.titleAndIcon)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Edit") { isEditing = true }
+                }
+            }
+            .sheet(item: $calling) { contact in
+                CallCard(contact: contact)
+                    .hubAppearance(hub.theme)
+            }
+            .sheet(isPresented: $isEditing) {
+                NavigationStack {
+                    EmergencySettingsView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { isEditing = false }
+                            }
+                        }
+                }
+                .environment(hub)
+                .hubAppearance(hub.theme)
+            }
+        }
+    }
+
+    // MARK: People to call
+
+    /// The family's numbers beside the doctors', or one above the other when narrow.
+    private var people: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 20) {
+                contactsCard
+                    .frame(minWidth: 400, idealWidth: 400, maxWidth: .infinity, alignment: .top)
+                doctorsCard
+                    .frame(minWidth: 400, idealWidth: 400, maxWidth: .infinity, alignment: .top)
+            }
+            VStack(spacing: 20) {
+                contactsCard
+                doctorsCard
+            }
+        }
+    }
+
+    private var contactsCard: some View {
+        ContactsCard(
+            title: "Parents and family",
+            symbol: "person.2.fill",
+            color: Color(PaletteColor.coral),
+            contacts: info.contacts.filter { !$0.isBlank },
+            emptyText: "No numbers added yet.",
+            onTap: { calling = $0 }
+        )
+    }
+
+    private var doctorsCard: some View {
+        ContactsCard(
+            title: "Doctors and help lines",
+            symbol: "stethoscope",
+            color: Color(PaletteColor.ocean),
+            contacts: info.doctors.filter { !$0.isBlank },
+            emptyText: "No doctors added yet.",
+            onTap: { calling = $0 }
+        )
+    }
+
+    // MARK: Health
+
+    private var health: some View {
+        let family = hub.settings.family
+        let summary = info.healthSummary(for: family)
+        let unlisted = summary.unlisted.map(\.name).filter { !$0.isEmpty }
+        return VStack(alignment: .leading, spacing: 14) {
+            EmergencyCardTitle(title: "Allergies, medicines and health", symbol: "cross.case.fill", color: EmergencyStyle.red)
+            if family.isEmpty {
+                Text("Add the family in Settings to list each person's allergies and medicines.")
+                    .foregroundStyle(.subdued)
+            } else if summary.entries.isEmpty {
+                Text("No allergies, medicines or health notes are listed.")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(.subdued)
+            }
+            ForEach(summary.entries) { entry in
+                HealthCard(member: entry.member, note: entry.note)
+            }
+            if !summary.entries.isEmpty, !unlisted.isEmpty {
+                Text("Nothing listed for \(ListFormatter.localizedString(byJoining: unlisted)).")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.subdued)
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .hubCard()
+    }
+
+    // MARK: Notes
+
+    private var notesCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            EmergencyCardTitle(title: "Notes for the sitter", symbol: "note.text", color: Color(PaletteColor.tangerine))
+            Text(info.notes.trimmingCharacters(in: .whitespacesAndNewlines))
+                .font(.title3.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .hubCard()
+    }
+
+    private var footer: some View {
+        VStack(spacing: 10) {
+            if !info.isFilledIn {
+                Text("Parents: tap Edit to add your numbers, each person's allergies and medicines, and your doctors.")
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+            }
+            Label("Kept on this iPad only. Aurora never sends it anywhere.", systemImage: "lock.fill")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.subdued)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+    }
+}
+
+// MARK: Pieces
+
+/// The red banner at the top: the number to call and the address to give.
+private struct EmergencyBanner: View {
+    let number: String
+    let address: String
+
+    var body: some View {
+        let trimmedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 16) {
+                Image(systemName: "phone.fill")
+                    .font(.system(size: 34, weight: .bold))
+                Text("In an emergency, call \(number)")
+                    .font(.system(size: 40, weight: .heavy))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Our address")
+                    .font(.headline)
+                    .opacity(0.85)
+                Text(trimmedAddress.isEmpty ? "Not added yet. Tap Edit to add it." : trimmedAddress)
+                    .font(.title2.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(colors: [EmergencyStyle.red, EmergencyStyle.deepRed], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
+        )
+        .shadow(color: EmergencyStyle.red.opacity(0.35), radius: 16, y: 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("emergency-banner")
+    }
+}
+
+private struct EmergencyCardTitle: View {
+    let title: String
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(color)
+        }
+        .font(.title3.weight(.bold))
+    }
+}
+
+/// A card of people to call. Tapping one shows their number large, with a code to scan.
+private struct ContactsCard: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    let contacts: [EmergencyContact]
+    let emptyText: String
+    let onTap: (EmergencyContact) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            EmergencyCardTitle(title: title, symbol: symbol, color: color)
+            if contacts.isEmpty {
+                Text(emptyText)
+                    .foregroundStyle(.subdued)
+            }
+            ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
+                if index > 0 {
+                    Divider()
+                }
+                ContactRow(contact: contact) { onTap(contact) }
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .hubCard()
+    }
+}
+
+private struct ContactRow: View {
+    let contact: EmergencyContact
+    let onTap: () -> Void
+
+    var body: some View {
+        let canCall = PhoneNumber.dialable(contact.phone) != nil
+        Button(action: onTap) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(contact.name.isEmpty ? "No name" : contact.name)
+                        .font(.title3.weight(.bold))
+                    if !contact.role.isEmpty {
+                        Text(contact.role)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.subdued)
+                    }
+                }
+                Spacer(minLength: 12)
+                Text(canCall ? contact.phone : "No number")
+                    .font(.title2.weight(.bold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(canCall ? AnyShapeStyle(.primary) : AnyShapeStyle(.subdued))
+                if canCall {
+                    Image(systemName: "qrcode")
+                        .font(.title3)
+                        .foregroundStyle(.subdued)
+                }
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canCall)
+        .accessibilityHint(canCall ? "Shows the number large, with a code a phone can scan to call it." : "")
+    }
+}
+
+/// One person's allergies, medicines and notes, on their color.
+private struct HealthCard: View {
+    let member: FamilyMember
+    let note: HealthNote
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            Text(member.emoji)
+                .font(.system(size: 30))
+                .frame(width: 56, height: 56)
+                .background(Color(member.color), in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(member.name.isEmpty ? "Someone" : member.name)
+                    .font(.title3.weight(.bold))
+                ForEach(note.lines, id: \.topic) { line in
+                    HealthLineView(line: line)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(member.color).opacity(0.14), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+private struct HealthLineView: View {
+    let line: HealthLine
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol)
+                .foregroundStyle(color)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(color)
+                Text(line.text)
+                    .font(line.topic == .allergies ? Font.title3.weight(.semibold) : Font.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        switch line.topic {
+        case .allergies: "Allergies"
+        case .medications: "Medicines"
+        case .notes: "Good to know"
+        }
+    }
+
+    private var symbol: String {
+        switch line.topic {
+        case .allergies: "exclamationmark.triangle.fill"
+        case .medications: "pills.fill"
+        case .notes: "heart.text.square.fill"
+        }
+    }
+
+    private var color: Color {
+        switch line.topic {
+        case .allergies: EmergencyStyle.red
+        case .medications: Color(PaletteColor.ocean)
+        case .notes: Color(PaletteColor.grape)
+        }
+    }
+}
+
+// MARK: Calling
+
+/// One number, large, with a code a phone's camera can scan to call it. An iPad
+/// cannot make phone calls itself, so the sitter calls from their own phone.
+private struct CallCard: View {
+    @Environment(\.dismiss) private var dismiss
+    let contact: EmergencyContact
+    private let code: UIImage?
+
+    init(contact: EmergencyContact) {
+        self.contact = contact
+        code = PhoneNumber.callURL(contact.phone).flatMap { QRCode.image(for: $0.absoluteString) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ViewThatFits(in: .vertical) {
+                content
+                ScrollView { content }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 20) {
+            VStack(spacing: 4) {
+                Text(contact.name)
+                    .font(.largeTitle.weight(.heavy))
+                    .multilineTextAlignment(.center)
+                if !contact.role.isEmpty {
+                    Text(contact.role)
+                        .font(.title3.weight(.medium))
+                        .foregroundStyle(.subdued)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            Text(contact.phone)
+                .font(.system(size: 48, weight: .heavy))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .textSelection(.enabled)
+            if let code {
+                Image(uiImage: code)
+                    .interpolation(.none)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 200, height: 200)
+                    .padding(14)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .accessibilityLabel("A code to scan to call \(contact.name)")
+                Label("Point your phone's camera at the code to call.", systemImage: "camera.fill")
+                    .font(.headline)
+                    .foregroundStyle(.subdued)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(32)
+    }
+}
+
+/// Draws QR codes, such as one a phone camera can scan to dial a number.
+enum QRCode {
+    static func image(for text: String, scale: CGFloat = 10) -> UIImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        guard let image = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
+        return UIImage(cgImage: image)
+    }
+}

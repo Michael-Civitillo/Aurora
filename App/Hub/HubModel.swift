@@ -12,6 +12,9 @@ final class HubModel {
     /// The module whose full screen is open, if any.
     var openModule: ModuleReference?
     var isShowingSettings = false
+    /// The babysitter's emergency page. While it is open the screen stays awake and
+    /// bright, and nothing closes it but a person.
+    private(set) var isShowingEmergency = false
     /// True at night once nobody has touched the screen for a while.
     private(set) var isDimmed = false
     /// The photo frame or night clock, once nobody has touched the screen for longer.
@@ -148,6 +151,35 @@ final class HubModel {
         }
     }
 
+    // MARK: Emergency page
+
+    /// Opens the emergency page, first closing a tile's screen or Settings.
+    func showEmergency() {
+        noteTouch()
+        guard openModule != nil || isShowingSettings else {
+            presentEmergency()
+            return
+        }
+        openModule = nil
+        isShowingSettings = false
+        Task { @MainActor in
+            // Let the screen finish closing before the page appears.
+            try? await Task.sleep(for: .milliseconds(650))
+            self.presentEmergency()
+        }
+    }
+
+    func closeEmergency() {
+        isShowingEmergency = false
+        noteTouch()
+        applyKeepAwake()
+    }
+
+    private func presentEmergency() {
+        isShowingEmergency = true
+        applyKeepAwake()
+    }
+
     // MARK: Morning briefing
 
     /// Reads today's briefing aloud over the home board, closing any screen on top of it.
@@ -223,6 +255,13 @@ final class HubModel {
     /// Called a few times a minute to apply night dimming, the photo frame, and the
     /// return to the home board.
     func tick(now: Date = Date()) {
+        // Someone may be on the phone with the page in front of them: no dimming, no
+        // photo frame, no briefing, and no going back to the board.
+        if isShowingEmergency {
+            if isDimmed { isDimmed = false }
+            return
+        }
+
         if !isDemo, BriefingSchedule.isDue(now: now, timeZone: .current, settings: settings.briefing, lastPlayed: briefingLastPlayed) {
             briefingLastPlayed = LocalDay(now, in: .current)
             playBriefing()
@@ -252,7 +291,7 @@ final class HubModel {
     }
 
     private func applyKeepAwake() {
-        UIApplication.shared.isIdleTimerDisabled = settings.hubMode.keepAwake
+        UIApplication.shared.isIdleTimerDisabled = settings.hubMode.keepAwake || isShowingEmergency
     }
 
     /// Starts the modules that should be refreshing and stops the rest.
