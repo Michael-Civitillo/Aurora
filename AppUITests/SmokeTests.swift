@@ -59,9 +59,13 @@ final class SmokeTests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(radar.waitForExistence(timeout: 10), "The weather screen has no radar")
-        // Give the map and its radar tiles a moment to load.
-        sleep(4)
-        record("04a-weather-radar")
+        // Bring the whole map into view, and give it and its radar tiles a moment to load.
+        app.swipeUp()
+        sleep(5)
+        // The radar is live, so its frames are noted rather than required. The frame on
+        // show is labelled with its time, such as "1:40 PM" or "1:40 PM, latest".
+        let frameTime = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]{1,2}:[0-9]{2}.*")).firstMatch
+        record("04a-weather-radar", note: frameTime.exists ? "radar frames loaded" : "no radar frames shown")
         tap("Home")
 
         // Countdowns and meals

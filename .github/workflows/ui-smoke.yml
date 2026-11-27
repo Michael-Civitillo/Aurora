@@ -106,9 +106,9 @@ jobs:
       - name: Print screenshots (temporary)
         if: always()
         run: |
-          for f in build/screens/04a-*.jpg build/screens/07b-*.jpg; do
+          for f in build/screens/04a-*.jpg; do
             [ -f "$f" ] || continue
-            sips -s format jpeg -s formatOptions 60 --resampleWidth 1200 "$f" --out /tmp/small.jpg > /dev/null
+            sips -s format jpeg -s formatOptions 55 --resampleWidth 1000 "$f" --out /tmp/small.jpg > /dev/null
             echo "=== IMAGE $(basename "$f")"
             base64 -i /tmp/small.jpg | fold -w 2000
             echo "=== END IMAGE"
