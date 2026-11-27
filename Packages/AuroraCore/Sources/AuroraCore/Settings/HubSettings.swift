@@ -113,25 +113,38 @@ public enum TimeStyle: String, Codable, Sendable, CaseIterable {
     case twentyFourHour
 }
 
+/// The ways the calendar screen can show events.
+public enum CalendarView: String, Codable, Sendable, CaseIterable {
+    /// Today with a column per person.
+    case family
+    case week
+    case month
+    case agenda
+}
+
 public struct CalendarSettings: Hashable, Codable, Sendable {
     /// Calendars the family chose not to show.
     public var hiddenCalendarIDs: Set<String>
     /// Days of events listed on the home board, counting today.
     public var daysOnBoard: Int
+    /// The view the calendar screen opens in: the one last chosen.
+    public var view: CalendarView
 
-    public init(hiddenCalendarIDs: Set<String> = [], daysOnBoard: Int = 3) {
+    public init(hiddenCalendarIDs: Set<String> = [], daysOnBoard: Int = 3, view: CalendarView = .week) {
         self.hiddenCalendarIDs = hiddenCalendarIDs
         self.daysOnBoard = daysOnBoard
+        self.view = view
     }
 
     enum CodingKeys: String, CodingKey {
-        case hiddenCalendarIDs, daysOnBoard
+        case hiddenCalendarIDs, daysOnBoard, view
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         hiddenCalendarIDs = container.value(.hiddenCalendarIDs, default: [])
         daysOnBoard = min(max(container.value(.daysOnBoard, default: 3), 1), 14)
+        view = container.value(.view, default: .week)
     }
 }
 
@@ -140,20 +153,24 @@ public struct WeatherSettings: Hashable, Codable, Sendable {
     public var places: [Place]
     /// Show National Weather Service warnings (US places only).
     public var showsAlerts: Bool
+    /// Show the rain radar map on the weather screen.
+    public var showsRadar: Bool
 
-    public init(places: [Place] = [.orlando], showsAlerts: Bool = true) {
+    public init(places: [Place] = [.orlando], showsAlerts: Bool = true, showsRadar: Bool = true) {
         self.places = places
         self.showsAlerts = showsAlerts
+        self.showsRadar = showsRadar
     }
 
     enum CodingKeys: String, CodingKey {
-        case places, showsAlerts
+        case places, showsAlerts, showsRadar
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         places = container.value(.places, default: [.orlando])
         showsAlerts = container.value(.showsAlerts, default: true)
+        showsRadar = container.value(.showsRadar, default: true)
     }
 }
 
