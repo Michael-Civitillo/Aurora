@@ -216,6 +216,34 @@ enum SiriData {
         return (try? await ThemeParksWikiClient().live(destinationID: destinationID))?.attractions ?? []
     }
 
+    // MARK: Parades and fireworks
+
+    static func parkShowsAnswer(parkID: String, name: String, destinationID: String) async -> String {
+        do {
+            // Hours come alongside the shows, to tell the regular day from a ticketed event.
+            async let hours = allSchedules(destinationID)
+            let live = try await ThemeParksWikiClient().live(destinationID: destinationID)
+            let schedule = await hours.first { $0.id == parkID }
+            let zone = schedule?.timeZone ?? live.timeZone
+            let now = Date()
+            let day = LocalDay(now, in: zone)
+            let lineup = ShowSchedule.lineup(
+                in: live.attractions,
+                parkID: parkID,
+                on: day,
+                timeZone: zone,
+                closing: schedule?.operatingHours(on: day)?.closes
+            )
+            return SpokenAnswers.parkShows(parkName: name, lineup: lineup, now: now, timeZone: zone)
+        } catch {
+            return "I couldn't reach the show times right now. Try again in a minute."
+        }
+    }
+
+    private static func allSchedules(_ destinationID: String) async -> [ParkSchedule] {
+        (try? await ThemeParksWikiClient().schedules(destinationID: destinationID)) ?? []
+    }
+
     // MARK: Calendar
 
     static var hasCalendarAccess: Bool {

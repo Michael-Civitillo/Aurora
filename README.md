@@ -8,20 +8,24 @@ Aurora is open source so that other families can run it and reshape it. Version 
 
 <img src="docs/home-portrait.jpg" alt="The home board in portrait" width="360">
 
+On a day the calendar has a park visit, the plan for that park sits across the top, and the morning briefing reads the day aloud:
+
+<img src="docs/park-day.jpg" alt="The home board on a Magic Kingdom day: a banner with the park's hours, early entry, no rain expected and the afternoon parade, and the parks tile showing the family's Magic Kingdom rides" width="49%"> <img src="docs/briefing.jpg" alt="The morning briefing over the home board, with the words being read aloud and a Stop button" width="49%">
+
 The screenshots show demo mode: a made-up family, with live weather and waits.
 
 ## What it does
 
 - **Home board.** A clock, the date, and one tile per feature, on a slowly shifting northern-lights sky.
 - **Calendar.** Week, month and agenda views of the calendars already on the iPad, so Google, iCloud and Outlook all work. Each family member has a color and an emoji, and their events take on that color. Tap to add or change an event.
-- **Parks.** Live ride waits and today's hours. It starts with the Walt Disney World and Universal Orlando parks, and can follow any park the feed covers. Star rides to pin them to the home board. A ride's screen charts its predicted waits for the rest of the day where the park publishes them (Disney's, so far), and its typical waits by the hour, which Aurora learns by noting every wait each quarter hour. Both give a better time to ride when waiting would save real time, so Universal's rides get one too.
+- **Parks.** Live ride waits and today's hours. It starts with the Walt Disney World and Universal Orlando parks, and can follow any park the feed covers. Star rides to pin them to the home board. A ride's screen charts its predicted waits for the rest of the day where the park publishes them (Disney's, so far), and its typical waits by the hour, which Aurora learns by noting every wait each quarter hour. Both give a better time to ride when waiting would save real time, so Universal's rides get one too. The Shows tab lists today's parades and fireworks in every park you follow, with the shows of a holiday party or other ticketed event kept apart.
 - **Park days.** When the calendar has a park visit, such as "Magic Kingdom day", the board switches to that park: its hours and early entry, when rain is likely from the park's own forecast, the parades and fireworks, and your rides with the best time to ride each. The evening before, it shows a preview: "Tomorrow: Magic Kingdom. Opens 8:00 AM, rain likely 3:00 PM to 5:00 PM."
 - **Countdowns.** "12 sleeps until Epic Universe!" Every event in a calendar you choose becomes a countdown, so anyone can add one from their phone.
 - **Meals.** Tonight's dinner and the week's plan, from a meals calendar the whole family can edit.
 - **Weather.** Current conditions, the next hours and the week ahead for the places you save, with a tip for the day when one applies. Severe and extreme National Weather Service warnings, such as a tornado warning, show as a banner across the board (US places only).
 - **Photo frame.** When nobody has touched the iPad for a while, photos from an album you choose fill the screen, with the clock, the weather, tonight's dinner and the next countdown on top. At night, a dim clock drifts around the screen instead.
 - **Morning briefing.** At a time you choose, Aurora says good morning and reads the day aloud, with the words on screen: the weather and any warning, a park day, what's on the calendar, dinner, and the next countdown.
-- **Siri.** Ask "What's happening today in Aurora?", "What's the wait for Slinky Dog Dash in Aurora?", "When does Magic Kingdom close in Aurora?", "What's for dinner in Aurora?" or "How many sleeps until Christmas in Aurora?". Settings → Ask Siri lists every question.
+- **Siri.** Ask "What's happening today in Aurora?", "What's the wait for Slinky Dog Dash in Aurora?", "When does Magic Kingdom close in Aurora?", "When are the fireworks at EPCOT in Aurora?", "What's for dinner in Aurora?" or "How many sleeps until Christmas in Aurora?". Settings → Ask Siri lists every question.
 - **Hub mode.** Keeps the screen awake, dims it at night, and returns to the home board when nobody is using it.
 - **Yours to shape.** Switch tiles on and off, reorder them, pick a theme, choose units and a 12 or 24 hour clock.
 
@@ -60,7 +64,7 @@ To see a full board before setting anything up, launch with the demo family: in 
 
 | Data | Source | Notes |
 |---|---|---|
-| Ride waits and park hours | [ThemeParks.wiki](https://themeparks.wiki) | A free community project. The numbers are unofficial, and can lag or be wrong. |
+| Ride waits, park hours and show times | [ThemeParks.wiki](https://themeparks.wiki) | A free community project. The numbers are unofficial, and can lag or be wrong. Show times cover today only: Disney lists the whole day, and Universal posts its times in the morning. |
 | Weather | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, licensed CC BY 4.0. No key needed. On a park day, also the forecast at the park. |
 | Weather warnings | [National Weather Service](https://www.weather.gov/documentation/services-web-api) | Free and public, for the United States and its territories. |
 | Typical waits | Learned on the iPad from the ride waits | About a kilobyte per ride, kept on the iPad. Settings → Parks can switch learning off or forget what was learned. |

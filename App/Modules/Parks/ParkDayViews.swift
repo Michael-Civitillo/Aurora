@@ -234,50 +234,20 @@ struct ParkDayPlanView: View {
 
     private func shows(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Parades and shows", systemImage: "sparkles")
+            Label("Parades and fireworks", systemImage: "sparkles")
                 .font(.title3.weight(.bold))
             if featured.isTomorrow {
                 Text("Show times are posted on the day.")
                     .foregroundStyle(.subdued)
             } else {
-                let all = store.headliners(in: park.id, on: featured.parkDay.day)
-                let closes = store.schedules[park.id]?.operatingHours(on: featured.parkDay.day)?.closes
-                // Shows after closing time belong to separately ticketed events, such as a holiday party.
-                let during = ShowSchedule.grouped(all.filter { show in closes.map { show.time < $0 } ?? true })
-                let after = ShowSchedule.grouped(all.filter { show in closes.map { show.time >= $0 } ?? false })
-                if during.isEmpty {
-                    Text("No parades or evening shows are listed during park hours today.")
-                        .foregroundStyle(.subdued)
-                }
-                ForEach(during, id: \.self) { show in
-                    showRow(show, now: now)
-                }
-                if !after.isEmpty {
-                    Text("After regular park hours")
-                        .font(.headline)
-                        .foregroundStyle(.subdued)
-                        .padding(.top, 8)
-                    ForEach(after, id: \.self) { show in
-                        showRow(show, now: now)
-                    }
-                }
+                ShowLineupView(
+                    lineup: store.lineup(for: park.id, on: featured.parkDay.day, at: now),
+                    timeZone: store.parkTimeZone(park.id),
+                    now: now,
+                    afterHoursTitle: store.afterHoursTitle(for: park.id, on: featured.parkDay.day, at: now)
+                )
             }
         }
-    }
-
-    /// A show's name, with every time it plays. Shows that have finished for the day fade.
-    private func showRow(_ show: ShowTimes, now: Date) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(show.name)
-                .font(.title3.weight(.semibold))
-            Spacer(minLength: 12)
-            Text(show.times.map { clock($0) }.joined(separator: ", "))
-                .font(.headline)
-                .monospacedDigit()
-                .foregroundStyle(.subdued)
-                .multilineTextAlignment(.trailing)
-        }
-        .opacity(show.times.allSatisfy { $0 < now } ? 0.45 : 1)
     }
 
     // MARK: Rides

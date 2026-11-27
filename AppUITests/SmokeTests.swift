@@ -44,6 +44,9 @@ final class SmokeTests: XCTestCase {
         app.buttons["Done"].tap()
         tap("Magic Kingdom Park")
         record("03-parks-one-park")
+        tap("Shows")
+        XCTAssertTrue(text("Disney's Hollywood Studios").waitForExistence(timeout: 10), "The shows tab did not list every park")
+        record("03c-parks-shows")
         tap("Home")
 
         // Weather

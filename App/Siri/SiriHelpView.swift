@@ -19,6 +19,10 @@ struct SiriHelpView: View {
             "When does Magic Kingdom close in Aurora?",
             "What are the hours for EPCOT in Aurora?",
         ], nil),
+        ("Parades and fireworks", [
+            "When are the fireworks at Magic Kingdom in Aurora?",
+            "When is the parade at Magic Kingdom in Aurora?",
+        ], "Today's times, from the parks that post them. Universal posts its times in the morning."),
         ("Dinner", [
             "What's for dinner in Aurora?",
         ], "Reads tonight's meal from your meals calendar."),

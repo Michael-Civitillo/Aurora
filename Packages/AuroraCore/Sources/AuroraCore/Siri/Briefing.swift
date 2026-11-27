@@ -113,7 +113,7 @@ extension Briefing.ParkPlan {
         let shows = featured.isTomorrow
             ? []
             : ShowSchedule.headliners(in: attractions, parkID: featured.parkDay.park.id, on: day, timeZone: zone)
-                .filter { show in show.time >= now && (hours.map { show.time < $0.closes } ?? true) }
+                .filter { show in !show.isTicketedEvent && show.time >= now && (hours.map { show.time < $0.closes } ?? true) }
         self.init(
             parkName: featured.parkDay.park.name,
             isTomorrow: featured.isTomorrow,
@@ -198,12 +198,50 @@ extension SpokenAnswers {
     /// "Festival of Fantasy Parade is at noon and 3 PM, and Happily Ever After is at 8 PM."
     /// The first two shows of the day, with every time each one plays.
     static func showsSentence(_ performances: [Performance], timeZone: TimeZone) -> String? {
-        let clauses = ShowSchedule.grouped(performances).prefix(2).map { show in
-            let spoken = show.times.map { SpokenTime.text($0, in: timeZone) }
-            return "\(spokenName(show.name)) is at \(spoken.joined(separator: " and "))"
+        showsList(ShowSchedule.grouped(performances), limit: 2, timeZone: timeZone).map { $0 + "." }
+    }
+
+    /// "A is at 2 PM, B is at 6 PM and 8 PM, and C is at 9 PM", for up to `limit` shows.
+    static func showsList(_ shows: [ShowTimes], limit: Int, timeZone: TimeZone) -> String? {
+        let clauses = shows.prefix(limit).map { show in
+            "\(spokenName(show.name)) is at \(show.times.map { SpokenTime.text($0, in: timeZone) }.joined(separator: " and "))"
         }
-        guard !clauses.isEmpty else { return nil }
-        return clauses.joined(separator: ", and ") + "."
+        guard let last = clauses.last else { return nil }
+        return clauses.count <= 2 ? clauses.joined(separator: ", and ") : clauses.dropLast().joined(separator: ", ") + ", and " + last
+    }
+
+    /// Today's parades and fireworks at a park, from now on: "Today at Magic Kingdom,
+    /// Disney Festival of Fantasy Parade is at 2 PM, and Happily Ever After is at 9 PM."
+    public static func parkShows(parkName: String, lineup: ShowLineup, now: Date, timeZone: TimeZone) -> String {
+        let name = spokenName(ParkDayFinder.shortName(parkName))
+        guard lineup.hasPostedTimes else {
+            return "\(name) hasn't posted today's show times yet."
+        }
+        guard !lineup.isEmpty else {
+            return "There are no parades or fireworks listed at \(name) today."
+        }
+        let ahead = { (shows: [ShowTimes]) in
+            shows.compactMap { show -> ShowTimes? in
+                let times = show.times.filter { $0 >= now }
+                return times.isEmpty ? nil : ShowTimes(name: show.name, times: times, isTicketedEvent: show.isTicketedEvent)
+            }
+        }
+        let regular = ahead(lineup.regular)
+        let afterHours = ahead(lineup.afterHours)
+        guard !regular.isEmpty || !afterHours.isEmpty else {
+            return "\(name)'s parades and fireworks are over for today."
+        }
+        var sentences: [String] = []
+        if let list = showsList(regular, limit: 3, timeZone: timeZone) {
+            sentences.append("Today at \(name), \(list).")
+        }
+        if let list = showsList(afterHours, limit: 2, timeZone: timeZone) {
+            let ticketed = afterHours.allSatisfy(\.isTicketedEvent) ? ", for a separately ticketed event," : ","
+            sentences.append(regular.isEmpty
+                ? "Tonight at \(name)\(ticketed) \(list)."
+                : "After regular hours\(ticketed) \(list).")
+        }
+        return sentences.joined(separator: " ")
     }
 
     static func weatherSentence(_ weather: Briefing.Weather, units: UnitSystem) -> String {

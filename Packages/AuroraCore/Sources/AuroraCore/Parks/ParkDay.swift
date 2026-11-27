@@ -128,67 +128,6 @@ extension ParkDayFinder {
     }
 }
 
-/// A performance worth planning a day around.
-public struct Performance: Hashable, Sendable {
-    public var name: String
-    public var time: Date
-
-    public init(name: String, time: Date) {
-        self.name = name
-        self.time = time
-    }
-}
-
-public enum ShowSchedule {
-    /// The day's headline shows in a park: parades, and evening shows that play once or
-    /// twice, such as fireworks. Character meets and the street performers who play all
-    /// day are left out.
-    public static func headliners(in attractions: [LiveAttraction], parkID: String, on day: LocalDay, timeZone: TimeZone) -> [Performance] {
-        var performances: [Performance] = []
-        for show in attractions where show.kind == .show && show.parkID == parkID {
-            let name = show.name.trimmingCharacters(in: .whitespaces)
-            guard !name.lowercased().hasPrefix("meet ") else { continue }
-            let times = show.showtimes
-                .filter { ($0.label ?? "").lowercased() != "operating" && LocalDay($0.start, in: timeZone) == day }
-                .map(\.start)
-            guard !times.isEmpty else { continue }
-            let isParade = name.lowercased().contains("parade")
-            let isEveningShow = times.count <= 2
-                && times.allSatisfy { NightSchedule.minuteOfDay(for: $0, in: timeZone) >= 18 * 60 }
-            guard isParade || isEveningShow else { continue }
-            performances += times.map { Performance(name: name, time: $0) }
-        }
-        return performances.sorted { ($0.time, $0.name) < ($1.time, $1.name) }
-    }
-}
-
-/// One show and every time it plays that day.
-public struct ShowTimes: Hashable, Sendable {
-    public var name: String
-    public var times: [Date]
-
-    public init(name: String, times: [Date]) {
-        self.name = name
-        self.times = times
-    }
-}
-
-extension ShowSchedule {
-    /// Performances gathered by show, in order of each show's first performance, so a
-    /// parade that runs twice reads as one line with two times.
-    public static func grouped(_ performances: [Performance]) -> [ShowTimes] {
-        var names: [String] = []
-        var times: [String: [Date]] = [:]
-        for performance in performances.sorted(by: { ($0.time, $0.name) < ($1.time, $1.name) }) {
-            if times[performance.name] == nil {
-                names.append(performance.name)
-            }
-            times[performance.name, default: []].append(performance.time)
-        }
-        return names.map { ShowTimes(name: $0, times: times[$0] ?? []) }
-    }
-}
-
 /// Where a park is, for its own weather forecast.
 public struct ParkLocation: Identifiable, Hashable, Codable, Sendable {
     public let id: String

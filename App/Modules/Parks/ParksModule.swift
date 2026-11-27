@@ -171,9 +171,43 @@ final class ParksStore {
         )
     }
 
-    /// Every parade and evening show in a park today, including those already over.
-    func headliners(in parkID: String, on day: LocalDay) -> [Performance] {
-        ShowSchedule.headliners(in: attractions, parkID: parkID, on: day, timeZone: schedules[parkID]?.timeZone ?? .current)
+    // MARK: Parades and fireworks
+
+    /// A park's own time zone.
+    func parkTimeZone(_ parkID: String) -> TimeZone {
+        if let schedule = schedules[parkID] {
+            return schedule.timeZone
+        }
+        return live.values.first { $0.attractions.contains { $0.parkID == parkID } }?.timeZone ?? .current
+    }
+
+    /// A park's parades and fireworks on `day`, or on the park's today. The feed only
+    /// has times for today.
+    func lineup(for parkID: String, on day: LocalDay? = nil, at now: Date = Date()) -> ShowLineup {
+        let zone = parkTimeZone(parkID)
+        let day = day ?? LocalDay(now, in: zone)
+        return ShowSchedule.lineup(
+            in: attractions,
+            parkID: parkID,
+            on: day,
+            timeZone: zone,
+            closing: schedules[parkID]?.operatingHours(on: day)?.closes
+        )
+    }
+
+    /// The heading over a park's after-hours shows: its ticketed event and that event's
+    /// hours when there is one, such as "Special Ticketed Event, 7:00 PM to 12:00 AM".
+    func afterHoursTitle(for parkID: String, on day: LocalDay? = nil, at now: Date = Date()) -> String {
+        let zone = parkTimeZone(parkID)
+        let day = day ?? LocalDay(now, in: zone)
+        guard let schedule = schedules[parkID] else { return "After regular park hours" }
+        let early = schedule.earlyEntry(on: day)
+        guard let event = schedule.extras(on: day).first(where: { $0 != early && $0.kind == .ticketedEvent }) else {
+            return "After regular park hours"
+        }
+        let style = hub.settings.timeStyle
+        let hours = "\(ClockText.time(event.opens, style: style, in: zone)) to \(ClockText.time(event.closes, style: style, in: zone))"
+        return "\(event.label ?? "Ticketed event"), \(hours)"
     }
 
     /// The rides to show on a park day: the family's favorites in that park, or the park's
