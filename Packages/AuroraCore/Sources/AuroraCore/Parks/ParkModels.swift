@@ -248,4 +248,6 @@ public protocol ParksProvider: Sendable {
     func destinations() async throws -> [ParkDestination]
     func live(destinationID: String) async throws -> DestinationLive
     func schedules(destinationID: String) async throws -> [ParkSchedule]
+    /// Where a park is, for its own weather forecast.
+    func location(ofPark id: String) async throws -> ParkLocation
 }

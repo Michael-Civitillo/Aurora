@@ -1,0 +1,346 @@
+import Foundation
+import Testing
+@testable import AuroraCore
+
+private let thanksgiving = LocalDay(year: 2026, month: 11, day: 26)
+private let orlandoParks = ParksSettings.orlandoParks
+private let magicKingdom = "75ea578a-adc8-4116-a54d-dccb60765ef9"
+
+private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, hours: Double = 10, days: Int = 1) -> AgendaEvent {
+    let dayStart = nov26Orlando + Double(offset) * 86_400
+    if let hour {
+        let start = instant(dayStart + hour * 3600)
+        return AgendaEvent(id: title, title: title, start: start, end: start.addingTimeInterval(hours * 3600), calendarID: "family")
+    }
+    return AgendaEvent(
+        id: title, title: title, start: instant(dayStart),
+        end: instant(dayStart + Double(days) * 86_400 - 1), isAllDay: true, calendarID: "family"
+    )
+}
+
+@Suite struct ParkDayFinderTests {
+    @Test func parksAnswerToTheirEverydayNames() {
+        #expect(ParkDayFinder.aliases(for: "Magic Kingdom Park") == ["magic kingdom park", "magic kingdom"])
+        #expect(ParkDayFinder.aliases(for: "Disney's Hollywood Studios") == ["disneys hollywood studios", "hollywood studios"])
+        #expect(ParkDayFinder.aliases(for: "Universal Studios Florida").contains("universal studios"))
+        #expect(!ParkDayFinder.aliases(for: "Universal Studios Florida").contains("studios"))
+        #expect(ParkDayFinder.aliases(for: "Universal Epic Universe") == ["universal epic universe", "epic universe"])
+        #expect(ParkDayFinder.aliases(for: "Disney's Animal Kingdom Theme Park").contains("animal kingdom"))
+        #expect(ParkDayFinder.aliases(for: "EPCOT") == ["epcot"])
+    }
+
+    @Test func shortNamesForSpeechAndHeadings() {
+        #expect(ParkDayFinder.shortName("Magic Kingdom Park") == "Magic Kingdom")
+        #expect(ParkDayFinder.shortName("Disney's Hollywood Studios") == "Hollywood Studios")
+        #expect(ParkDayFinder.shortName("Disney's Animal Kingdom Theme Park") == "Animal Kingdom")
+        #expect(ParkDayFinder.shortName("Disney's Typhoon Lagoon Water Park") == "Typhoon Lagoon")
+        #expect(ParkDayFinder.shortName("Universal Studios Florida") == "Universal Studios")
+        #expect(ParkDayFinder.shortName("Universal Islands of Adventure") == "Islands of Adventure")
+        #expect(ParkDayFinder.shortName("Universal Epic Universe") == "Epic Universe")
+        #expect(ParkDayFinder.shortName("EPCOT") == "EPCOT")
+    }
+
+    @Test func titlesNameTheirPark() {
+        func named(_ title: String) -> String? { ParkDayFinder.park(mentionedIn: title, among: orlandoParks)?.name }
+        #expect(named("Magic Kingdom day") == "Magic Kingdom Park")
+        #expect(named("🎢 Epic Universe") == "Universal Epic Universe")
+        #expect(named("Hollywood Studios with Grandma") == "Disney's Hollywood Studios")
+        #expect(named("Universal Studios!") == "Universal Studios Florida")
+        #expect(named("Animal Kingdom + dinner at Tusker House") == "Disney's Animal Kingdom Theme Park")
+        #expect(named("EPCOT, then Magic Kingdom") == "EPCOT")
+        #expect(named("Magic Kingdom, then EPCOT") == "Magic Kingdom Park")
+        #expect(named("Islands of Adventure") == "Universal Islands of Adventure")
+        #expect(named("Universal day") == nil)
+        #expect(named("Studios day") == nil)
+        #expect(named("The kingdom of magic") == nil)
+    }
+
+    @Test func onlyRealVisitsCount() {
+        let events = [
+            event("Book Magic Kingdom dining", hour: 10, hours: 0.5),
+            event("Soccer practice", hour: 15, hours: 1),
+            event("Magic Kingdom day", day: 2, hour: 9, hours: 10),
+            event("🎢 Epic Universe", day: 16, days: 2),
+        ]
+        func park(on offset: Int) -> String? {
+            ParkDayFinder.parkDay(on: thanksgiving.adding(days: offset), events: events, parks: orlandoParks, timeZone: newYork)?.park.name
+        }
+        #expect(park(on: 0) == nil)
+        #expect(park(on: 2) == "Magic Kingdom Park")
+        #expect(park(on: 16) == "Universal Epic Universe")
+        #expect(park(on: 17) == "Universal Epic Universe")
+        #expect(park(on: 18) == nil)
+        let found = ParkDayFinder.parkDay(on: thanksgiving.adding(days: 2), events: events, parks: orlandoParks, timeZone: newYork)
+        #expect(found?.eventTitle == "Magic Kingdom day")
+        #expect(found?.day == thanksgiving.adding(days: 2))
+    }
+}
+
+@Suite struct ShowScheduleTests {
+    @Test func headlinersAreParadesAndEveningShows() throws {
+        let live = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_wdw"), fetchedAt: instant(0))
+        let kingdom = ShowSchedule.headliners(in: live.attractions, parkID: magicKingdom, on: thanksgiving, timeZone: newYork)
+        #expect(kingdom == [
+            Performance(name: "Frozen Holiday Surprise", time: instant(nov26Orlando + 18.25 * 3600)),
+            Performance(name: "Happily Ever After", time: instant(nov26Orlando + 20 * 3600)),
+        ])
+        let studios = ShowSchedule.headliners(in: live.attractions, parkID: "288747d1-8b4f-4a64-867e-ea7c9b27bad8", on: thanksgiving, timeZone: newYork)
+        #expect(studios.map(\.name) == ["Fantasmic!"])
+        let animalKingdom = ShowSchedule.headliners(in: live.attractions, parkID: "1c84a229-8862-4648-9c71-378ddd2c7693", on: thanksgiving, timeZone: newYork)
+        #expect(animalKingdom.map(\.name) == ["Tree of Life Awakenings"])
+        #expect(ShowSchedule.headliners(in: live.attractions, parkID: magicKingdom, on: thanksgiving.adding(days: 1), timeZone: newYork).isEmpty)
+    }
+
+    @Test func daytimeParadesCount() {
+        let parade = LiveAttraction(
+            id: "p", name: "Festival of Fantasy Parade", kind: .show, parkID: "park", status: .operating,
+            showtimes: [TimeSpan(start: instant(nov26Orlando + 12 * 3600), label: "Performance Time"),
+                        TimeSpan(start: instant(nov26Orlando + 15 * 3600), label: "Performance Time")]
+        )
+        let band = LiveAttraction(
+            id: "b", name: "Street band", kind: .show, parkID: "park", status: .operating,
+            showtimes: [TimeSpan(start: instant(nov26Orlando + 13 * 3600), label: "Performance Time")]
+        )
+        let found = ShowSchedule.headliners(in: [parade, band], parkID: "park", on: thanksgiving, timeZone: newYork)
+        #expect(found.map(\.name) == ["Festival of Fantasy Parade", "Festival of Fantasy Parade"])
+    }
+}
+
+@Suite struct ParkLocationTests {
+    @Test func aParkKnowsWhereItIs() throws {
+        let location = try ThemeParksWiki.parseLocation(Fixture.data("themeparks_entity_park"))
+        #expect(location.id == magicKingdom)
+        #expect(location.name == "Magic Kingdom Park")
+        #expect(abs(location.latitude - 28.4160036778) < 0.000001)
+        #expect(abs(location.longitude + 81.5811902834) < 0.000001)
+        #expect(location.timeZoneID == "America/New_York")
+        #expect(location.place.id == "park-\(magicKingdom)")
+        #expect(location.place.timeZoneID == "America/New_York")
+        #expect(throws: FeedError.self) { try ThemeParksWiki.parseLocation(Data(#"{"id":"x","name":"Nowhere"}"#.utf8)) }
+    }
+
+    @Test func theClientAsksForTheParkEntity() async throws {
+        let body = try Fixture.data("themeparks_entity_park")
+        let http = StubHTTPClient { _ in HTTPResponse(statusCode: 200, data: body) }
+        let location = try await ThemeParksWikiClient(http: http).location(ofPark: magicKingdom)
+        #expect(location.name == "Magic Kingdom Park")
+        #expect(http.urls.map(\.absoluteString) == ["https://api.themeparks.wiki/v1/entity/\(magicKingdom)"])
+    }
+}
+
+@Suite struct RainOutlookTests {
+    private func hours(_ chances: [Int?], from hour: Double) -> [HourlyWeather] {
+        chances.enumerated().map { offset, chance in
+            HourlyWeather(time: instant(nov26Orlando + (hour + Double(offset)) * 3600), temperatureC: 20, precipitationChance: chance, condition: .rain, isDay: true)
+        }
+    }
+
+    @Test func wetHoursJoinIntoWindows() {
+        let hourly = hours([10, 20, 60, 70, 40, 55, 80, nil, 10], from: 12)
+        let windows = RainOutlook.windows(in: hourly, from: instant(nov26Orlando + 8 * 3600), to: instant(nov26Orlando + 23 * 3600))
+        #expect(windows == [
+            RainWindow(start: instant(nov26Orlando + 14 * 3600), end: instant(nov26Orlando + 16 * 3600), peakChance: 70),
+            RainWindow(start: instant(nov26Orlando + 17 * 3600), end: instant(nov26Orlando + 19 * 3600), peakChance: 80),
+        ])
+        // Only the part of the day that matters: a park closing at 3 PM never sees the later rain.
+        let early = RainOutlook.windows(in: hourly, from: instant(nov26Orlando + 8 * 3600), to: instant(nov26Orlando + 15 * 3600))
+        #expect(early == [RainWindow(start: instant(nov26Orlando + 14 * 3600), end: instant(nov26Orlando + 15 * 3600), peakChance: 60)])
+        #expect(RainOutlook.windows(in: hourly, from: instant(0), to: instant(nov26Orlando + 23 * 3600), threshold: 90).isEmpty)
+    }
+
+    @Test func aRainyForecastDayFromTheFixture() throws {
+        let report = try OpenMeteo.parseForecast(Fixture.data("openmeteo_forecast_documented"), place: .orlando, fetchedAt: instant(0))
+        let friday = nov26Orlando + 86_400
+        let windows = RainOutlook.windows(in: report.hourly, from: instant(friday + 9 * 3600), to: instant(friday + 21 * 3600))
+        #expect(windows == [RainWindow(start: instant(friday + 9 * 3600), end: instant(friday + 21 * 3600), peakChance: 70)])
+    }
+}
+
+@Suite struct WaitHistoryTests {
+    private func disney() throws -> [LiveAttraction] {
+        try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_wdw"), fetchedAt: instant(0)).attractions
+    }
+
+    @Test func waitsAreRecordedOncePerQuarterHour() throws {
+        var history = WaitHistory()
+        let attractions = try disney()
+        let threeThirty = instant(nov26Orlando + 15.5 * 3600)
+        let first = history.record(attractions, at: threeThirty, timeZone: newYork)
+        let tenMinutesLater = history.record(attractions, at: threeThirty.addingTimeInterval(600), timeZone: newYork)
+        let nextQuarter = history.record(attractions, at: threeThirty.addingTimeInterval(900), timeZone: newYork)
+        #expect(first)
+        #expect(!tenMinutesLater)
+        #expect(nextQuarter)
+        #expect(history.dayCount == 1)
+
+        let tron = try #require(attractions.first { $0.name == "TRON Lightcycle / Run" })
+        let cell = try #require(history.rides[tron.id]?.weekday[15])
+        #expect(cell == WaitHistory.Cell(count: 2, total: 210))
+        #expect(history.rides[tron.id]?.weekend[15] == WaitHistory.Cell())
+        // Rides that are down or closed post no wait and are not recorded.
+        let toyStory = try #require(attractions.first { $0.name == "Toy Story Mania!" })
+        #expect(history.rides[toyStory.id] == nil)
+    }
+
+    @Test func typicalWaitsNeedEnoughSamples() throws {
+        var history = WaitHistory()
+        let attractions = try disney()
+        let tron = try #require(attractions.first { $0.name == "TRON Lightcycle / Run" })
+        for quarter in 0..<3 {
+            history.record(attractions, at: instant(nov26Orlando + 15 * 3600 + Double(quarter) * 900), timeZone: newYork)
+        }
+        let typical = history.typicalWaits(rideID: tron.id, on: thanksgiving, timeZone: newYork)
+        #expect(typical == [WaitForecastPoint(time: instant(nov26Orlando + 15 * 3600), waitMinutes: 105)])
+        #expect(history.typicalWaits(rideID: tron.id, on: thanksgiving, timeZone: newYork, minimumSamples: 4).isEmpty)
+        // Saturday is a weekend day, and nothing has been seen on a weekend yet.
+        #expect(history.typicalWaits(rideID: tron.id, on: thanksgiving.adding(days: 2), timeZone: newYork).isEmpty)
+        #expect(history.typicalWaits(rideID: "unknown", on: thanksgiving, timeZone: newYork).isEmpty)
+    }
+
+    @Test func weekendsAreKeptApart() throws {
+        var history = WaitHistory()
+        let attractions = try disney()
+        let saturdayNoon = instant(nov26Orlando + 2 * 86_400 + 12 * 3600)
+        history.record(attractions, at: saturdayNoon, timeZone: newYork)
+        let tron = try #require(attractions.first { $0.name == "TRON Lightcycle / Run" })
+        #expect(history.rides[tron.id]?.weekend[12].count == 1)
+        #expect(history.rides[tron.id]?.weekday[12].count == 0)
+        #expect(WaitHistory.isWeekend(thanksgiving.adding(days: 2)))
+        #expect(WaitHistory.isWeekend(thanksgiving.adding(days: 3)))
+        #expect(!WaitHistory.isWeekend(thanksgiving))
+    }
+
+    @Test func historyGivesBestTimesWhereTheFeedHasNone() {
+        var history = WaitHistory()
+        func ride(_ wait: Int) -> LiveAttraction {
+            LiveAttraction(id: "stardust", name: "Stardust Racers", kind: .ride, parkID: "epic", status: .operating, hasStandbyQueue: true, standbyWait: wait)
+        }
+        // The Wednesday to Friday of the week before: afternoons at 60 minutes, evenings at 20.
+        for day in -8 ... -6 {
+            for (hour, wait) in [(15.0, 60), (20.0, 20)] {
+                for quarter in 0..<4 {
+                    let time = nov26Orlando + Double(day) * 86_400 + hour * 3600 + Double(quarter) * 900
+                    history.record([ride(wait)], at: instant(time), timeZone: newYork)
+                }
+            }
+        }
+        #expect(history.dayCount == 3)
+        var today = ride(60)
+        today.forecast = history.typicalWaits(rideID: "stardust", on: thanksgiving, timeZone: newYork)
+        #expect(today.forecast.map(\.waitMinutes) == [60, 20])
+        let best = RideForecast.suggestion(for: today, now: instant(nov26Orlando + 15.5 * 3600), closing: instant(nov26Orlando + 22 * 3600))
+        #expect(best == WaitForecastPoint(time: instant(nov26Orlando + 20 * 3600), waitMinutes: 20))
+    }
+
+    @Test func historySurvivesASaveAndForgetsRetiredRides() throws {
+        var history = WaitHistory()
+        history.record(try disney(), at: instant(nov26Orlando + 12 * 3600), timeZone: newYork)
+        let file = JSONFile<WaitHistory>(url: FileManager.default.temporaryDirectory
+            .appendingPathComponent("aurora-tests-\(UUID().uuidString)")
+            .appendingPathComponent("wait-history.json"))
+        try file.save(history)
+        #expect(file.load() == history)
+        let kept = Set(history.rides.keys.prefix(2))
+        history.keepOnly(rideIDs: kept)
+        #expect(Set(history.rides.keys) == kept)
+    }
+}
+
+@Suite struct BriefingTests {
+    private let sevenFifteen = instant(nov26Orlando + 7.25 * 3600)
+
+    private func hours(_ opens: Double, _ closes: Double, kind: ParkHours.Kind = .operating) -> ParkHours {
+        ParkHours(day: thanksgiving, kind: kind, opens: instant(nov26Orlando + opens * 3600), closes: instant(nov26Orlando + closes * 3600))
+    }
+
+    @Test func aFullMorning() {
+        let briefing = Briefing(
+            now: sevenFifteen,
+            timeZone: newYork,
+            units: .us,
+            weather: Briefing.Weather(placeName: "Orlando", currentC: 20, condition: .partlyCloudy, highC: 26, tip: "Bring an umbrella."),
+            alert: WeatherAlert(id: "a", event: "Heat Advisory", severity: .moderate,
+                                onset: sevenFifteen.addingTimeInterval(-3600), ends: sevenFifteen.addingTimeInterval(10 * 3600)),
+            events: [
+                event("Breakfast", hour: 6.5, hours: 0.5),
+                event("Pajama day at school"),
+                event("School drop-off", hour: 8.25, hours: 0.5),
+                event("Soccer practice", hour: 15.5, hours: 1),
+            ],
+            park: Briefing.ParkPlan(
+                parkName: "Magic Kingdom Park",
+                hours: hours(8, 23),
+                earlyEntry: hours(7.5, 8, kind: .ticketedEvent),
+                rain: [RainWindow(start: instant(nov26Orlando + 15 * 3600), end: instant(nov26Orlando + 17 * 3600), peakChance: 60)],
+                headliners: [Performance(name: "Happily Ever After", time: instant(nov26Orlando + 20 * 3600))],
+                timeZone: newYork
+            ),
+            dinner: event("🌮 Taco night"),
+            countdown: Countdown(id: "c", title: "Sam turns 9", emoji: "🎂", firstDay: thanksgiving.adding(days: 11)),
+            countdownUnit: .sleeps
+        )
+        #expect(SpokenAnswers.briefing(briefing) == [
+            "Good morning! It's Thursday, November 26.",
+            "In Orlando it's 68 degrees and partly cloudy, with a high of 79. Bring an umbrella.",
+            "There's a Heat Advisory until 5:15 PM.",
+            "It's Magic Kingdom day! It's open from 8 AM to 11 PM, with early entry at 7:30 AM. Rain is likely from 3 PM to 5 PM. Happily Ever After is at 8 PM.",
+            "On the calendar: Pajama day at school, School drop-off at 8:15 AM and Soccer practice at 3:30 PM.",
+            "Dinner tonight is Taco night.",
+            "11 sleeps until Sam turns 9!",
+        ].joined(separator: " "))
+    }
+
+    @Test func aQuietDay() {
+        let briefing = Briefing(now: sevenFifteen, timeZone: newYork)
+        #expect(SpokenAnswers.briefing(briefing) == "Good morning! It's Thursday, November 26. There's nothing else on the calendar today.")
+    }
+
+    @Test func aBusyDayIsShortened() {
+        let busy = (0..<7).map { event("Event \($0)", hour: 9 + Double($0), hours: 0.5) }
+        let text = SpokenAnswers.briefing(Briefing(now: sevenFifteen, timeZone: newYork, events: busy))
+        #expect(text.hasSuffix("On the calendar: Event 0 at 9 AM, Event 1 at 10 AM, Event 2 at 11 AM, Event 3 at noon, Event 4 at 1 PM, and 2 more."))
+        let single = SpokenAnswers.briefing(Briefing(now: sevenFifteen, timeZone: newYork, events: [event("Dentist", hour: 9, hours: 1)]))
+        #expect(single.hasSuffix("On the calendar: Dentist at 9 AM."))
+    }
+
+    @Test func tomorrowsParkPreview() {
+        let plan = Briefing.ParkPlan(parkName: "Universal Epic Universe", isTomorrow: true, timeZone: newYork)
+        #expect(SpokenAnswers.parkPlan(plan) == "Tomorrow is Epic Universe day! There are no hours posted yet.")
+    }
+
+    @Test func spokenDates() {
+        #expect(SpokenTime.date(thanksgiving) == "Thursday, November 26")
+        #expect(SpokenTime.date(LocalDay(year: 2027, month: 1, day: 1)) == "Friday, January 1")
+    }
+
+    @Test func theBriefingPlaysOnceInItsHour() {
+        let settings = BriefingSettings(speaksAloud: true, minuteOfDay: 7 * 60 + 15)
+        func due(_ hour: Double, day offset: Int = 0, last: LocalDay? = nil, settings: BriefingSettings = settings) -> Bool {
+            BriefingSchedule.isDue(now: instant(nov26Orlando + Double(offset) * 86_400 + hour * 3600), timeZone: newYork, settings: settings, lastPlayed: last)
+        }
+        #expect(due(7.25))
+        #expect(due(7.5))
+        #expect(!due(7.1))
+        #expect(!due(8.3))
+        #expect(!due(7.5, last: thanksgiving))
+        #expect(due(7.5, day: 1, last: thanksgiving))
+        var weekdays = settings
+        weekdays.weekdaysOnly = true
+        #expect(due(7.5, settings: weekdays))
+        #expect(!due(7.5, day: 2, settings: weekdays))
+        var off = settings
+        off.speaksAloud = false
+        #expect(!due(7.5, settings: off))
+    }
+
+    @Test func newSettingsDefaultsAndOldFiles() throws {
+        let settings = HubSettings()
+        #expect(!settings.briefing.speaksAloud)
+        #expect(settings.briefing.minuteOfDay == 435)
+        #expect(settings.parks.recordsHistory)
+        let old = try JSONDecoder().decode(HubSettings.self, from: Data(#"{"parks":{"sort":"name"},"briefing":{"minuteOfDay":5000}}"#.utf8))
+        #expect(old.parks.recordsHistory)
+        #expect(old.parks.sort == .name)
+        #expect(old.briefing.minuteOfDay == 1439)
+    }
+}

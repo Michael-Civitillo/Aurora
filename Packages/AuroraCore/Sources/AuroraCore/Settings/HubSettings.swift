@@ -21,6 +21,7 @@ public struct HubSettings: Hashable, Codable, Sendable {
     public var countdowns: CountdownSettings
     public var meals: MealSettings
     public var photoFrame: PhotoFrameSettings
+    public var briefing: BriefingSettings
 
     public init(
         schemaVersion: Int = HubSettings.currentSchemaVersion,
@@ -35,7 +36,8 @@ public struct HubSettings: Hashable, Codable, Sendable {
         hubMode: HubModeSettings = HubModeSettings(),
         countdowns: CountdownSettings = CountdownSettings(),
         meals: MealSettings = MealSettings(),
-        photoFrame: PhotoFrameSettings = PhotoFrameSettings()
+        photoFrame: PhotoFrameSettings = PhotoFrameSettings(),
+        briefing: BriefingSettings = BriefingSettings()
     ) {
         self.schemaVersion = schemaVersion
         self.family = family
@@ -50,11 +52,12 @@ public struct HubSettings: Hashable, Codable, Sendable {
         self.countdowns = countdowns
         self.meals = meals
         self.photoFrame = photoFrame
+        self.briefing = briefing
     }
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion, family, modules, themeID, units, timeStyle, calendar, weather, parks, hubMode
-        case countdowns, meals, photoFrame
+        case countdowns, meals, photoFrame, briefing
     }
 
     public init(from decoder: any Decoder) throws {
@@ -72,6 +75,7 @@ public struct HubSettings: Hashable, Codable, Sendable {
         countdowns = container.value(.countdowns, default: CountdownSettings())
         meals = container.value(.meals, default: MealSettings())
         photoFrame = container.value(.photoFrame, default: PhotoFrameSettings())
+        briefing = container.value(.briefing, default: BriefingSettings())
     }
 
     /// Lines the saved tile list up with the modules this build of the app contains:
@@ -172,23 +176,27 @@ public struct ParksSettings: Hashable, Codable, Sendable {
     public var thresholds: WaitBandThresholds
     public var includeShowsWithWaits: Bool
     public var sort: RideSort
+    /// Learn typical waits by recording the posted waits every fifteen minutes.
+    public var recordsHistory: Bool
 
     public init(
         parks: [FollowedPark] = ParksSettings.orlandoParks,
         favoriteAttractionIDs: Set<String> = [],
         thresholds: WaitBandThresholds = WaitBandThresholds(),
         includeShowsWithWaits: Bool = true,
-        sort: RideSort = .longestWait
+        sort: RideSort = .longestWait,
+        recordsHistory: Bool = true
     ) {
         self.parks = parks
         self.favoriteAttractionIDs = favoriteAttractionIDs
         self.thresholds = thresholds
         self.includeShowsWithWaits = includeShowsWithWaits
         self.sort = sort
+        self.recordsHistory = recordsHistory
     }
 
     enum CodingKeys: String, CodingKey {
-        case parks, favoriteAttractionIDs, thresholds, includeShowsWithWaits, sort
+        case parks, favoriteAttractionIDs, thresholds, includeShowsWithWaits, sort, recordsHistory
     }
 
     public init(from decoder: any Decoder) throws {
@@ -198,6 +206,7 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         thresholds = container.value(.thresholds, default: WaitBandThresholds())
         includeShowsWithWaits = container.value(.includeShowsWithWaits, default: true)
         sort = container.value(.sort, default: .longestWait)
+        recordsHistory = container.value(.recordsHistory, default: true)
     }
 
     /// Destinations that need fetching, each listed once, in the order parks were added.
@@ -291,6 +300,31 @@ public struct MealSettings: Hashable, Codable, Sendable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         calendarID = container.value(.calendarID, default: nil)
+    }
+}
+
+/// When the hub reads the morning briefing aloud.
+public struct BriefingSettings: Hashable, Codable, Sendable {
+    public var speaksAloud: Bool
+    /// Minutes after midnight. 7:15 AM is 435.
+    public var minuteOfDay: Int
+    public var weekdaysOnly: Bool
+
+    public init(speaksAloud: Bool = false, minuteOfDay: Int = 7 * 60 + 15, weekdaysOnly: Bool = false) {
+        self.speaksAloud = speaksAloud
+        self.minuteOfDay = minuteOfDay
+        self.weekdaysOnly = weekdaysOnly
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case speaksAloud, minuteOfDay, weekdaysOnly
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        speaksAloud = container.value(.speaksAloud, default: false)
+        minuteOfDay = min(max(container.value(.minuteOfDay, default: 7 * 60 + 15), 0), 1439)
+        weekdaysOnly = container.value(.weekdaysOnly, default: false)
     }
 }
 
