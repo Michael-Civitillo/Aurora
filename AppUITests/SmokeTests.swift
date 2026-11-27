@@ -76,6 +76,8 @@ final class SmokeTests: XCTestCase {
         }
         app.swipeUp()
         sleep(8)
+        let tiles = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Tiles asked'")).firstMatch
+        print("=== RADAR TILES \(tiles.exists ? tiles.label : "no counter on screen")")
         record("04d-radar-rain", note: frameTime.exists ? "radar frames loaded" : "no radar frames shown")
         tap("Home")
 
