@@ -96,6 +96,7 @@ Check the live feeds from a terminal:
 ```sh
 swift run --package-path Packages/AuroraCore aurora waits "Magic Kingdom"
 swift run --package-path Packages/AuroraCore aurora hours
+swift run --package-path Packages/AuroraCore aurora shows "Magic Kingdom"
 swift run --package-path Packages/AuroraCore aurora weather Orlando
 swift run --package-path Packages/AuroraCore aurora alerts Orlando
 ```
