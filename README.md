@@ -12,6 +12,10 @@ On a day the calendar has a park visit, the plan for that park sits across the t
 
 <img src="docs/park-day.jpg" alt="The home board on a Magic Kingdom day: a banner with the park's hours, early entry, no rain expected and the afternoon parade, and the parks tile showing the family's Magic Kingdom rides" width="49%"> <img src="docs/briefing.jpg" alt="The morning briefing over the home board, with the words being read aloud and a Stop button" width="49%">
 
+The calendar's family view gives each person a column for the day:
+
+<img src="docs/family-view.jpg" alt="The calendar's family view: columns for Mia, Sam, Mom and Dad, with Mia's pajama day across the top, Sam's soccer practice at 3:30 and a line at the current time" width="720">
+
 The screenshots show demo mode: a made-up family, with live weather and waits.
 
 ## What it does
