@@ -53,6 +53,8 @@ final class ParksStore {
     private(set) var featuredParkDay: FeaturedParkDay?
     /// Forecasts for the parks of featured park days, by park identifier.
     private(set) var parkWeather: [String: WeatherReport] = [:]
+    /// Parks whose forecast could not be fetched last time it was tried.
+    private(set) var parkWeatherFailed: Set<String> = []
     /// Typical waits, learned by watching the feed.
     private(set) var history: WaitHistory
 
@@ -218,9 +220,13 @@ final class ParksStore {
             }
             parkWeather[park.id] = try await weatherClient.report(for: location.place)
             parkWeatherLoadedAt[park.id] = Date()
+            parkWeatherFailed.remove(park.id)
         } catch {
             // The plan works without it. Try again in ten minutes rather than at every refresh.
             parkWeatherLoadedAt[park.id] = Date().addingTimeInterval(-1200)
+            if parkWeather[park.id] == nil {
+                parkWeatherFailed.insert(park.id)
+            }
         }
     }
 
@@ -288,17 +294,21 @@ final class ParksStore {
         }
         await refreshSchedulesIfNeeded(for: destinationIDs)
         updateFeaturedParkDay()
-        await refreshParkWeatherIfNeeded()
 
+        let outcome: RefreshOutcome
         if let failure {
             problem = failure.friendlyMessage
-            return (failure as? FeedError) == .rateLimited ? .rateLimited : .failed
+            outcome = (failure as? FeedError) == .rateLimited ? .rateLimited : .failed
+        } else {
+            problem = nil
+            updatedAt = Date()
+            saveRideDirectory()
+            recordHistory()
+            outcome = .ok
         }
-        problem = nil
-        updatedAt = Date()
-        saveRideDirectory()
-        recordHistory()
-        return .ok
+        // The park's forecast comes last, so a slow weather service never holds up the waits.
+        await refreshParkWeatherIfNeeded()
+        return outcome
     }
 
     /// Keeps the names of the rides in followed parks on disk, for Siri to match
