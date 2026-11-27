@@ -74,6 +74,7 @@ final class SmokeTests: XCTestCase {
         for _ in 0..<4 where !(radar.exists && radar.isHittable) {
             app.swipeUp()
         }
+        app.swipeUp()
         sleep(8)
         record("04d-radar-rain", note: frameTime.exists ? "radar frames loaded" : "no radar frames shown")
         tap("Home")
