@@ -18,6 +18,12 @@ enum DemoMode {
         isOn && UserDefaults.standard.bool(forKey: "AuroraDemoAlert")
     }
 
+    /// Moves the demo family's Magic Kingdom day to today, so park day mode can be seen
+    /// and tested. Launch with `-AuroraDemoParkDay YES` as well as `-AuroraDemo YES`.
+    static var showsParkDay: Bool {
+        isOn && UserDefaults.standard.bool(forKey: "AuroraDemoParkDay")
+    }
+
     /// A made-up storm warning for Orlando, clearly marked as a sample.
     static func sampleAlert(now: Date = Date()) -> WeatherAlert {
         WeatherAlert(
@@ -124,7 +130,7 @@ enum DemoMode {
         add("Piano lesson", calendar: "demo-sam", day: 1, at: 17, hours: 0.75)
         add("Date night", calendar: "demo-dad", day: 1, at: 19, hours: 2.5)
         add("Grandma visits", calendar: "demo-family", day: 2, days: 3)
-        add("Magic Kingdom day", calendar: "demo-family", day: 2, at: 9, hours: 10, place: "Rope drop!")
+        add("Magic Kingdom day", calendar: "demo-family", day: showsParkDay ? 0 : 2, at: 9, hours: 10, place: "Rope drop!")
         add("Library books due", calendar: "demo-mia", day: 4)
         add("Swim lessons", calendar: "demo-sam", day: 4, at: 16)
         add("Book club", calendar: "demo-mom", day: 5, at: 19, hours: 1.5)

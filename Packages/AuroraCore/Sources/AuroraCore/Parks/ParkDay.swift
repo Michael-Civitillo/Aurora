@@ -86,6 +86,48 @@ public enum ParkDayFinder {
     }
 }
 
+/// The park day the hub features right now.
+public struct FeaturedParkDay: Hashable, Sendable {
+    public var parkDay: ParkDay
+    /// True for the evening-before preview.
+    public var isTomorrow: Bool
+
+    public init(parkDay: ParkDay, isTomorrow: Bool) {
+        self.parkDay = parkDay
+        self.isTomorrow = isTomorrow
+    }
+}
+
+extension ParkDayFinder {
+    /// The evening preview of tomorrow's park day starts at 5 PM.
+    public static let previewStartMinute = 17 * 60
+
+    /// The park day to feature at `now`. Today's visit is featured all day, unless the
+    /// park has closed for the night and tomorrow is a park day too. From 5 PM, the
+    /// evening before a visit gets a preview of it.
+    ///
+    /// `closing` gives the closing time of a day's park, when its hours are known.
+    public static func featured(
+        at now: Date,
+        events: [AgendaEvent],
+        parks: [FollowedPark],
+        timeZone: TimeZone,
+        closing: (ParkDay) -> Date? = { _ in nil }
+    ) -> FeaturedParkDay? {
+        let today = LocalDay(now, in: timeZone)
+        let isEvening = NightSchedule.minuteOfDay(for: now, in: timeZone) >= previewStartMinute
+        let tomorrow = isEvening ? parkDay(on: today.adding(days: 1), events: events, parks: parks, timeZone: timeZone) : nil
+        if let current = parkDay(on: today, events: events, parks: parks, timeZone: timeZone) {
+            let hasClosed = closing(current).map { now >= $0 } ?? false
+            if hasClosed, let tomorrow {
+                return FeaturedParkDay(parkDay: tomorrow, isTomorrow: true)
+            }
+            return FeaturedParkDay(parkDay: current, isTomorrow: false)
+        }
+        return tomorrow.map { FeaturedParkDay(parkDay: $0, isTomorrow: true) }
+    }
+}
+
 /// A performance worth planning a day around.
 public struct Performance: Hashable, Sendable {
     public var name: String

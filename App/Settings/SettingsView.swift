@@ -30,6 +30,11 @@ struct SettingsView: View {
                         Label("Photo frame", systemImage: "photo.on.rectangle.angled")
                     }
                     NavigationLink {
+                        BriefingSettingsView()
+                    } label: {
+                        Label("Morning briefing", systemImage: "sunrise.fill")
+                    }
+                    NavigationLink {
                         SiriHelpView()
                     } label: {
                         Label("Ask Siri", systemImage: "waveform")
@@ -380,8 +385,8 @@ struct HubModeSettingsView: View {
             Section {
                 Toggle("Dim at night", isOn: hub.binding(\.hubMode.dimAtNight))
                 if hub.settings.hubMode.dimAtNight {
-                    DatePicker("From", selection: time(\.hubMode.nightStartMinute), displayedComponents: .hourAndMinute)
-                    DatePicker("Until", selection: time(\.hubMode.nightEndMinute), displayedComponents: .hourAndMinute)
+                    DatePicker("From", selection: hub.timeOfDay(\.hubMode.nightStartMinute), displayedComponents: .hourAndMinute)
+                    DatePicker("Until", selection: hub.timeOfDay(\.hubMode.nightEndMinute), displayedComponents: .hourAndMinute)
                     VStack(alignment: .leading) {
                         Text("How dark")
                         Slider(value: hub.binding(\.hubMode.nightDimming), in: 0.2...0.9)
@@ -409,21 +414,6 @@ struct HubModeSettingsView: View {
             }
         }
         .navigationTitle("Hub mode")
-    }
-
-    /// Presents a minutes-after-midnight setting as a time of day for a date picker.
-    private func time(_ keyPath: WritableKeyPath<HubSettings, Int>) -> Binding<Date> {
-        let calendar = Calendar.current
-        return Binding(
-            get: {
-                let minutes = hub.settings[keyPath: keyPath]
-                return calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date()
-            },
-            set: { date in
-                let parts = calendar.dateComponents([.hour, .minute], from: date)
-                hub.update { $0[keyPath: keyPath] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0) }
-            }
-        )
     }
 }
 

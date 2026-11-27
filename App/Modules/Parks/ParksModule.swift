@@ -3,7 +3,7 @@ import AuroraCore
 import Observation
 import SwiftUI
 
-/// Live ride waits and park hours.
+/// Live ride waits and park hours, and the plan for a day at a park.
 @MainActor
 final class ParksModule: HubModule {
     let id = "parks"
@@ -11,9 +11,11 @@ final class ParksModule: HubModule {
     let symbol = "ticket.fill"
     let tint = PaletteColor.grape
 
-    private let store: ParksStore
+    let store: ParksStore
+    private unowned let hub: HubModel
 
     init(hub: HubModel) {
+        self.hub = hub
         store = ParksStore(hub: hub)
     }
 
@@ -22,6 +24,15 @@ final class ParksModule: HubModule {
     func settingsPane() -> AnyView? { AnyView(ParksSettingsView(store: store)) }
     func start() { store.start() }
     func stop() { store.stop() }
+
+    /// On a park day, and the evening before one, the plan sits across the top of the board.
+    func banner() -> AnyView? {
+        guard let featured = store.featuredParkDay else { return nil }
+        return AnyView(ParkDayBanner(store: store, featured: featured) { [weak self] in
+            guard let self else { return }
+            self.hub.open(self)
+        })
+    }
 }
 
 /// Holds the latest park data and keeps it fresh.
@@ -38,10 +49,23 @@ final class ParksStore {
     private(set) var destinations: [ParkDestination] = []
     private(set) var destinationsProblem: String?
 
+    /// The park visit the board features: today's, or tomorrow's the evening before.
+    private(set) var featuredParkDay: FeaturedParkDay?
+    /// Forecasts for the parks of featured park days, by park identifier.
+    private(set) var parkWeather: [String: WeatherReport] = [:]
+    /// Typical waits, learned by watching the feed.
+    private(set) var history: WaitHistory
+
     private unowned let hub: HubModel
     private let provider: any ParksProvider
+    private let weatherClient = OpenMeteoClient()
     private let loop = RefreshLoop()
+    private let clockLoop = RefreshLoop()
     @ObservationIgnored private var schedulesLoadedAt: Date?
+    /// Today's and tomorrow's events from the family's calendars, where park visits are found.
+    @ObservationIgnored private var nearEvents: [AgendaEvent] = []
+    @ObservationIgnored private var parkLocations: [String: ParkLocation] = [:]
+    @ObservationIgnored private var parkWeatherLoadedAt: [String: Date] = [:]
 
     /// The feed caches for a minute and waits change every few minutes, so two minutes is plenty.
     static let refreshInterval: TimeInterval = 120
@@ -49,6 +73,9 @@ final class ParksStore {
     init(hub: HubModel, provider: any ParksProvider = ThemeParksWikiClient()) {
         self.hub = hub
         self.provider = provider
+        // Demo mode starts empty and makes up a history once it has rides to make one for.
+        history = hub.isDemo ? WaitHistory() : (SiriData.waitHistoryFile.load() ?? WaitHistory())
+        hub.calendarService.onChange { [weak self] in self?.reloadEvents() }
     }
 
     var followedParks: [FollowedPark] {
@@ -99,9 +126,115 @@ final class ParksStore {
         return schedule.operatingHours(on: schedule.parkDay(at: now))?.closes
     }
 
-    /// A better time to ride later today, when waiting would save real time.
+    /// A better time to ride later today, when waiting would save real time. Uses the
+    /// park's own predictions, or the waits Aurora has learned where there are none.
     func suggestion(for attraction: LiveAttraction, at now: Date = Date()) -> WaitForecastPoint? {
-        RideForecast.suggestion(for: attraction, now: now, closing: closing(for: attraction, at: now))
+        var planned = attraction
+        planned.forecast = forecast(for: attraction, at: now).points
+        return RideForecast.suggestion(for: planned, now: now, closing: closing(for: attraction, at: now))
+    }
+
+    /// Hourly waits to plan with: the feed's predictions when the park publishes them,
+    /// otherwise the typical waits learned for this kind of day.
+    func forecast(for attraction: LiveAttraction, at now: Date = Date()) -> (points: [WaitForecastPoint], isLearned: Bool) {
+        if !attraction.forecast.isEmpty {
+            return (attraction.forecast, false)
+        }
+        return (typicalWaits(for: attraction, at: now), true)
+    }
+
+    /// The usual wait for each hour on days like today (weekday or weekend).
+    func typicalWaits(for attraction: LiveAttraction, at now: Date = Date()) -> [WaitForecastPoint] {
+        let zone = timeZone(for: attraction)
+        return history.typicalWaits(rideID: attraction.id, on: LocalDay(now, in: zone), timeZone: zone)
+    }
+
+    func forgetHistory() {
+        history = WaitHistory()
+        try? SiriData.waitHistoryFile.save(history)
+    }
+
+    // MARK: Park days
+
+    /// The plan for a featured park day: hours, rain at the park, and the shows still to come.
+    func plan(for featured: FeaturedParkDay, at now: Date = Date()) -> Briefing.ParkPlan {
+        let park = featured.parkDay.park
+        return Briefing.ParkPlan(
+            featured: featured,
+            schedule: schedules[park.id],
+            forecast: parkWeather[park.id]?.hourly ?? [],
+            attractions: attractions,
+            now: now,
+            fallbackTimeZone: .current
+        )
+    }
+
+    /// Every parade and evening show in a park today, including those already over.
+    func headliners(in parkID: String, on day: LocalDay) -> [Performance] {
+        ShowSchedule.headliners(in: attractions, parkID: parkID, on: day, timeZone: schedules[parkID]?.timeZone ?? .current)
+    }
+
+    /// The rides to show on a park day: the family's favorites in that park, or the park's
+    /// rides when none of its rides are starred.
+    func parkDayRides(in parkID: String) -> [LiveAttraction] {
+        let starred = favorites.filter { $0.parkID == parkID }
+        return starred.isEmpty ? rows(for: parkID).filter { $0.kind == .ride } : starred
+    }
+
+    /// Reads today's and tomorrow's events, where park visits are found. The meals
+    /// calendar is left out, so a dinner booked at a park does not count as a visit.
+    private func reloadEvents() {
+        let service = hub.calendarService
+        var calendarIDs = Set(service.calendars.map(\.id)).subtracting(hub.settings.calendar.hiddenCalendarIDs)
+        if let meals = hub.settings.meals.calendarID {
+            calendarIDs.remove(meals)
+        }
+        let today = LocalDay.today
+        nearEvents = service.events(from: today, to: today.adding(days: 2), calendarIDs: calendarIDs, family: hub.settings.family).events
+        updateFeaturedParkDay()
+    }
+
+    private func updateFeaturedParkDay(at now: Date = Date()) {
+        let featured = ParkDayFinder.featured(at: now, events: nearEvents, parks: followedParks, timeZone: .current) { day in
+            schedules[day.park.id]?.operatingHours(on: day.day)?.closes
+        }
+        if featured != featuredParkDay {
+            featuredParkDay = featured
+        }
+    }
+
+    /// The park's own forecast, so rain timing is right for the park rather than for home.
+    /// Fetched every half hour on park days only.
+    private func refreshParkWeatherIfNeeded() async {
+        guard let park = featuredParkDay?.parkDay.park else { return }
+        if let loaded = parkWeatherLoadedAt[park.id], Date().timeIntervalSince(loaded) < 1800 { return }
+        do {
+            let location: ParkLocation
+            if let known = parkLocations[park.id] {
+                location = known
+            } else {
+                location = try await provider.location(ofPark: park.id)
+                parkLocations[park.id] = location
+            }
+            parkWeather[park.id] = try await weatherClient.report(for: location.place)
+            parkWeatherLoadedAt[park.id] = Date()
+        } catch {
+            // The plan works without it. Try again in ten minutes rather than at every refresh.
+            parkWeatherLoadedAt[park.id] = Date().addingTimeInterval(-1200)
+        }
+    }
+
+    /// Notes every ride's wait, at most once every fifteen minutes.
+    private func recordHistory() {
+        let destinations = hub.settings.parks.destinationIDs.compactMap { live[$0] }
+        if hub.isDemo {
+            if history.rides.isEmpty {
+                history = WaitHistory.sample(for: destinations.flatMap(\.attractions), today: .today)
+            }
+            return
+        }
+        guard hub.settings.parks.recordsHistory, history.record(destinations, at: Date()) else { return }
+        try? SiriData.waitHistoryFile.save(history)
     }
 
     func isFavorite(_ attraction: LiveAttraction) -> Bool {
@@ -117,13 +250,20 @@ final class ParksStore {
     // MARK: Refreshing
 
     func start() {
+        reloadEvents()
         loop.start(every: Self.refreshInterval) { [weak self] in
             await self?.refresh() ?? .failed
+        }
+        // The featured park day changes with the clock: the evening preview starts at 5 PM.
+        clockLoop.start(every: 60) { [weak self] in
+            self?.updateFeaturedParkDay()
+            return .ok
         }
     }
 
     func stop() {
         loop.stop()
+        clockLoop.stop()
     }
 
     @discardableResult
@@ -147,6 +287,8 @@ final class ParksStore {
             live[id] = nil
         }
         await refreshSchedulesIfNeeded(for: destinationIDs)
+        updateFeaturedParkDay()
+        await refreshParkWeatherIfNeeded()
 
         if let failure {
             problem = failure.friendlyMessage
@@ -155,6 +297,7 @@ final class ParksStore {
         problem = nil
         updatedAt = Date()
         saveRideDirectory()
+        recordHistory()
         return .ok
     }
 

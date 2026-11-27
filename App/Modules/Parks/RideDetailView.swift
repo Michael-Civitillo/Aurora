@@ -2,8 +2,9 @@ import AuroraCore
 import Charts
 import SwiftUI
 
-/// One ride up close: its wait now, today's predicted waits by the hour, and the best
-/// time to go. Predictions come from the feed for some parks (Disney's, so far).
+/// One ride up close: its wait now, today's predicted waits by the hour, its typical
+/// waits, and the best time to go. Predictions come from the feed for some parks
+/// (Disney's, so far); typical waits are learned on this iPad, for every park.
 struct RideDetailView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.dismiss) private var dismiss
@@ -48,7 +49,9 @@ struct RideDetailView: View {
         let zone = store.timeZone(for: ride)
         let closing = store.closing(for: ride, at: now)
         let suggestion = store.suggestion(for: ride, at: now)
+        let isLearned = store.forecast(for: ride, at: now).isLearned
         let today = todaysForecast(ride, now: now, zone: zone, closing: closing)
+        let typical = store.typicalWaits(for: ride, at: now)
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 18) {
@@ -68,7 +71,7 @@ struct RideDetailView: View {
 
                 if let suggestion {
                     Label {
-                        Text(suggestionText(suggestion, zone: zone))
+                        Text(suggestionText(suggestion, zone: zone, isLearned: isLearned))
                             .font(.title3.weight(.semibold))
                     } icon: {
                         Image(systemName: "clock.arrow.circlepath")
@@ -76,17 +79,35 @@ struct RideDetailView: View {
                     }
                 }
 
+                if !ride.forecast.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Predicted waits today")
+                            .font(.title3.weight(.bold))
+                        if today.isEmpty {
+                            Text("No more predictions for today.")
+                                .foregroundStyle(.subdued)
+                        } else {
+                            ForecastChart(points: today, now: now, zone: zone, best: suggestion, thresholds: hub.settings.parks.thresholds)
+                                .frame(height: 260)
+                        }
+                    }
+                    .padding(22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .hubCard()
+                }
+
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Predicted waits today")
+                    Text(WaitHistory.isWeekend(LocalDay(now, in: zone)) ? "Typical waits at weekends" : "Typical waits on weekdays")
                         .font(.title3.weight(.bold))
-                    if today.isEmpty {
-                        Text(ride.forecast.isEmpty
-                            ? "This park doesn't publish predicted waits."
-                            : "No more predictions for today.")
+                    if typical.isEmpty {
+                        Text(learningNote(ride))
                             .foregroundStyle(.subdued)
                     } else {
-                        ForecastChart(points: today, now: now, zone: zone, best: suggestion, thresholds: hub.settings.parks.thresholds)
-                            .frame(height: 260)
+                        ForecastChart(points: typical, now: now, zone: zone, best: isLearned ? suggestion : nil, thresholds: hub.settings.parks.thresholds)
+                            .frame(height: 220)
+                        Text(historyCaption)
+                            .font(.footnote)
+                            .foregroundStyle(.subdued)
                     }
                 }
                 .padding(22)
@@ -105,7 +126,7 @@ struct RideDetailView: View {
                     .hubCard()
                 }
 
-                Text("Predictions are unofficial and come from ThemeParks.wiki.")
+                Text("Predictions are unofficial and come from ThemeParks.wiki. Typical waits are learned on this iPad.")
                     .font(.footnote)
                     .foregroundStyle(.subdued)
             }
@@ -131,11 +152,31 @@ struct RideDetailView: View {
         }
     }
 
-    private func suggestionText(_ point: WaitForecastPoint, zone: TimeZone) -> String {
+    private func suggestionText(_ point: WaitForecastPoint, zone: TimeZone, isLearned: Bool) -> String {
         let time = ClockText.time(point.time, style: hub.settings.timeStyle, in: zone)
+        if isLearned {
+            return "Usually shortest around \(time), about \(point.waitMinutes) minutes."
+        }
         return point.waitMinutes == 0
             ? "Best time today: around \(time), with no wait predicted."
             : "Best time today: around \(time), about \(point.waitMinutes) minutes."
+    }
+
+    /// Why there is no typical-waits chart yet.
+    private func learningNote(_ ride: LiveAttraction) -> String {
+        let prefix = ride.forecast.isEmpty ? "This park doesn't publish predicted waits, so Aurora learns them by watching. " : ""
+        guard hub.settings.parks.recordsHistory else {
+            return prefix + "Learning typical waits is off. Turn it on in Settings, under Parks."
+        }
+        return prefix + "Aurora notes this ride's wait every 15 minutes while it's on screen. Typical waits show up here after a few days."
+    }
+
+    private var historyCaption: String {
+        if hub.isDemo {
+            return "Sample waits for demo mode."
+        }
+        let days = store.history.dayCount
+        return "Learned on this iPad from \(days) \(days == 1 ? "day" : "days") of waits."
     }
 
     /// Single rider, return times, paid line-skipping, and show times.
@@ -189,13 +230,18 @@ private struct ForecastChart: View {
                     }
                 }
             }
-            RuleMark(x: .value("Now", now))
-                .foregroundStyle(.white.opacity(0.8))
-                .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 4]))
-                .annotation(position: .top, alignment: .leading) {
-                    Text("Now")
-                        .font(.caption.weight(.bold))
-                }
+            // The line at now only when now is on the chart, so a late-night look at
+            // typical waits does not stretch the hours out to the small hours.
+            if let first = points.first?.time, let last = points.last?.time,
+               now >= first.addingTimeInterval(-3600), now <= last.addingTimeInterval(3600) {
+                RuleMark(x: .value("Now", now))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 4]))
+                    .annotation(position: .top, alignment: .leading) {
+                        Text("Now")
+                            .font(.caption.weight(.bold))
+                    }
+            }
         }
         .chartXAxis {
             AxisMarks(values: .stride(by: .hour, count: 2)) { value in

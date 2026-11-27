@@ -1,0 +1,71 @@
+import AVFoundation
+import Observation
+
+/// Reads the briefing aloud with the iPad's own voice, and keeps the words on screen
+/// while it does.
+@MainActor
+@Observable
+final class BriefingSpeaker {
+    /// The words being read, or nil when nothing is.
+    private(set) var text: String?
+
+    @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
+    @ObservationIgnored private let listener = SpeechListener()
+    @ObservationIgnored private var closing: Task<Void, Never>?
+
+    init() {
+        synthesizer.delegate = listener
+        listener.onFinish = { [weak self] in self?.spokenToTheEnd() }
+    }
+
+    func speak(_ text: String) {
+        stop()
+        self.text = text
+        // Spoken audio plays even with the iPad's sound muted for alerts, and lowers any music.
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? session.setActive(true)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        utterance.postUtteranceDelay = 0.2
+        synthesizer.speak(utterance)
+        // If the voice never reports finishing, the words still leave the screen.
+        let seconds = Double(text.count) / 10 + 15
+        closing = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.stop()
+        }
+    }
+
+    func stop() {
+        closing?.cancel()
+        closing = nil
+        if synthesizer.isSpeaking {
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+        guard text != nil else { return }
+        text = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Leaves the words up a moment after the voice stops.
+    private func spokenToTheEnd() {
+        closing?.cancel()
+        closing = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            self?.stop()
+        }
+    }
+}
+
+/// Hears from the speech synthesizer when it finishes.
+private final class SpeechListener: NSObject, AVSpeechSynthesizerDelegate {
+    var onFinish: (@MainActor () -> Void)?
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let onFinish = onFinish
+        Task { @MainActor in onFinish?() }
+    }
+}

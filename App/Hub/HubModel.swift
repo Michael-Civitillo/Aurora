@@ -25,6 +25,8 @@ final class HubModel {
     let calendarService: CalendarService
     /// The photo albums the photo frame can show.
     let photoLibrary: PhotoLibrary
+    /// Reads the morning briefing aloud.
+    let speaker = BriefingSpeaker()
 
     @ObservationIgnored private(set) var modules: [any HubModule] = []
     private let store: SettingsStore
@@ -83,6 +85,21 @@ final class HubModel {
         )
     }
 
+    /// A minutes-after-midnight setting as a time of day, for a date picker.
+    func timeOfDay(_ keyPath: WritableKeyPath<HubSettings, Int>) -> Binding<Date> {
+        let calendar = Calendar.current
+        return Binding(
+            get: {
+                let minutes = self.settings[keyPath: keyPath]
+                return calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date()
+            },
+            set: { date in
+                let parts = calendar.dateComponents([.hour, .minute], from: date)
+                self.update { $0[keyPath: keyPath] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0) }
+            }
+        )
+    }
+
     var theme: AuroraTheme {
         AuroraTheme.named(settings.themeID)
     }
@@ -91,6 +108,11 @@ final class HubModel {
 
     func module(_ id: String) -> (any HubModule)? {
         modules.first { $0.id == id }
+    }
+
+    /// The module of a given kind, for features that draw on several tiles.
+    func module<Module: HubModule>(of type: Module.Type) -> Module? {
+        modules.lazy.compactMap { $0 as? Module }.first
     }
 
     /// Modules switched on in Settings, in the family's order.
@@ -113,6 +135,43 @@ final class HubModel {
             // Let the screen finish closing before the settings sheet appears.
             try? await Task.sleep(for: .milliseconds(650))
             self.isShowingSettings = true
+        }
+    }
+
+    // MARK: Morning briefing
+
+    /// Reads today's briefing aloud over the home board, closing any screen on top of it.
+    func playBriefing() {
+        let wasCovered = openModule != nil || isShowingSettings
+        openModule = nil
+        isShowingSettings = false
+        // Someone is about to listen, so wake the screen.
+        noteTouch()
+        guard wasCovered else {
+            speaker.speak(BriefingComposer.text(for: self))
+            return
+        }
+        Task { @MainActor in
+            // Let the screen finish closing before the words appear.
+            try? await Task.sleep(for: .milliseconds(650))
+            self.speaker.speak(BriefingComposer.text(for: self))
+        }
+    }
+
+    func stopBriefing() {
+        speaker.stop()
+    }
+
+    /// The day the briefing last played by itself, so it plays once a day even if the app restarts.
+    private var briefingLastPlayed: LocalDay? {
+        get {
+            let value = UserDefaults.standard.integer(forKey: "AuroraBriefingLastPlayed")
+            guard value > 0 else { return nil }
+            return LocalDay(year: value / 10000, month: value / 100 % 100, day: value % 100)
+        }
+        set {
+            let value = newValue.map { $0.year * 10000 + $0.month * 100 + $0.day } ?? 0
+            UserDefaults.standard.set(value, forKey: "AuroraBriefingLastPlayed")
         }
     }
 
@@ -154,6 +213,11 @@ final class HubModel {
     /// Called a few times a minute to apply night dimming, the photo frame, and the
     /// return to the home board.
     func tick(now: Date = Date()) {
+        if !isDemo, BriefingSchedule.isDue(now: now, timeZone: .current, settings: settings.briefing, lastPlayed: briefingLastPlayed) {
+            briefingLastPlayed = LocalDay(now, in: .current)
+            playBriefing()
+        }
+
         let idle = now.timeIntervalSince(lastTouch)
         let isNight = NightSchedule.isNight(at: now, in: .current, settings: settings.hubMode)
         let shouldDim = idle > 45 && isNight

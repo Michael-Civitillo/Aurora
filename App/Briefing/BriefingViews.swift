@@ -1,0 +1,85 @@
+import AuroraCore
+import SwiftUI
+
+/// The briefing's words over the board while they are read aloud, so little ones can
+/// read along. Stop ends it early.
+struct BriefingOverlay: View {
+    @Environment(HubModel.self) private var hub
+    let text: String
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.3)
+                .ignoresSafeArea()
+                .onTapGesture { hub.stopBriefing() }
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 14) {
+                    Image(systemName: "waveform")
+                        .font(.title.weight(.bold))
+                        .foregroundStyle(Color(PaletteColor.grape))
+                        .symbolEffect(.variableColor.iterative)
+                    Text("Today in Aurora")
+                        .font(.title2.weight(.heavy))
+                    Spacer(minLength: 12)
+                    Button {
+                        hub.stopBriefing()
+                    } label: {
+                        Label("Stop", systemImage: "stop.fill")
+                            .font(.headline)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                }
+                Text(text)
+                    .font(.title2.weight(.semibold))
+                    .lineSpacing(6)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(30)
+            .frame(maxWidth: 760)
+            .hubCard()
+            .padding(40)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("briefing")
+        }
+    }
+}
+
+/// When the hub reads the briefing, and a preview of what it would say.
+struct BriefingSettingsView: View {
+    @Environment(HubModel.self) private var hub
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Read it aloud each morning", isOn: hub.binding(\.briefing.speaksAloud))
+                if hub.settings.briefing.speaksAloud {
+                    DatePicker("At", selection: hub.timeOfDay(\.briefing.minuteOfDay), displayedComponents: .hourAndMinute)
+                    Toggle("Weekdays only", isOn: hub.binding(\.briefing.weekdaysOnly))
+                }
+            } footer: {
+                Text("While Aurora is on screen, it says good morning and reads the day: the weather, what's on the calendar, a park day, dinner, and the next countdown. Keep the iPad's volume up.")
+            }
+
+            Section {
+                Button {
+                    hub.playBriefing()
+                } label: {
+                    Label("Play it now", systemImage: "play.circle.fill")
+                }
+            } footer: {
+                Text("Siri reads it too: \"What's happening today in Aurora?\"")
+            }
+
+            Section("What Aurora would say now") {
+                TimelineView(.everyMinute) { timeline in
+                    Text(BriefingComposer.text(for: hub, at: timeline.date))
+                        .font(.callout)
+                        .padding(.vertical, 4)
+                }
+            }
+        }
+        .navigationTitle("Morning briefing")
+    }
+}

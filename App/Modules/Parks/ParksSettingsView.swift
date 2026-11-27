@@ -1,10 +1,12 @@
 import AuroraCore
 import SwiftUI
 
-/// Choose parks, tune the wait colors, and decide what counts as a ride.
+/// Choose parks, tune the wait colors, decide what counts as a ride, and manage the
+/// typical waits Aurora learns.
 struct ParksSettingsView: View {
     @Environment(HubModel.self) private var hub
     let store: ParksStore
+    @State private var isConfirmingForget = false
 
     var body: some View {
         Form {
@@ -36,6 +38,27 @@ struct ParksSettingsView: View {
             }
 
             Section {
+                Toggle("Learn typical waits", isOn: hub.binding(\.parks.recordsHistory))
+                LabeledContent("Days learned so far", value: "\(store.history.dayCount)")
+                Button("Forget typical waits", role: .destructive) {
+                    isConfirmingForget = true
+                }
+                .disabled(store.history.rides.isEmpty || hub.isDemo)
+            } header: {
+                Text("Typical waits")
+            } footer: {
+                Text("While Aurora is on screen, it notes every ride's wait each quarter hour and learns the usual wait for each hour, keeping weekdays and weekends apart. Parks that don't publish predicted waits, such as Universal's, get their best times to ride from this. It stays on this iPad.")
+            }
+
+            Section {
+                Text("On days your calendar has a park visit, such as \"Magic Kingdom day\" or \"🎢 Epic Universe\", the home board shows the plan for that park: hours, rain, parades and fireworks, and your rides. The evening before, it shows a preview.")
+                    .font(.callout)
+                    .foregroundStyle(.subdued)
+            } header: {
+                Text("Park days")
+            }
+
+            Section {
                 HStack(spacing: 6) {
                     ForEach(WaitBand.allCases, id: \.self) { band in
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -62,6 +85,11 @@ struct ParksSettingsView: View {
         }
         .navigationTitle("Parks")
         .toolbar { EditButton() }
+        .confirmationDialog("Forget the typical waits Aurora has learned?", isPresented: $isConfirmingForget, titleVisibility: .visible) {
+            Button("Forget typical waits", role: .destructive) {
+                store.forgetHistory()
+            }
+        }
     }
 
     private var thresholds: WaitBandThresholds {
