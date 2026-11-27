@@ -28,6 +28,8 @@ public struct Briefing: Sendable {
         public var rain: [RainWindow]
         public var headliners: [Performance]
         public var timeZone: TimeZone
+        /// The drive there right now, with traffic, in seconds. Only for today's visit.
+        public var drive: TimeInterval?
 
         public init(
             parkName: String,
@@ -36,7 +38,8 @@ public struct Briefing: Sendable {
             earlyEntry: ParkHours? = nil,
             rain: [RainWindow] = [],
             headliners: [Performance] = [],
-            timeZone: TimeZone
+            timeZone: TimeZone,
+            drive: TimeInterval? = nil
         ) {
             self.parkName = parkName
             self.isTomorrow = isTomorrow
@@ -45,6 +48,7 @@ public struct Briefing: Sendable {
             self.rain = rain
             self.headliners = headliners
             self.timeZone = timeZone
+            self.drive = drive
         }
     }
 
@@ -186,6 +190,9 @@ extension SpokenAnswers {
             parts.append(line + ".")
         } else {
             parts.append("There are no hours posted yet.")
+        }
+        if let drive = plan.drive, !plan.isTomorrow {
+            parts.append("It's about a \(DriveText.spokenLength(drive)) drive right now.")
         }
         if let rain = plan.rain.first {
             parts.append("Rain is likely from \(SpokenTime.text(rain.start, in: zone)) to \(SpokenTime.text(rain.end, in: zone)).")

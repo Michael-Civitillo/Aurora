@@ -1,0 +1,308 @@
+import AuroraCore
+import CoreLocation
+import MapKit
+import Observation
+import SwiftUI
+
+/// Live drive times from home to the parks the family follows, with traffic, from
+/// Apple Maps.
+@MainActor
+final class TrafficModule: HubModule {
+    let id = "traffic"
+    let title = "Traffic"
+    let symbol = "car.fill"
+    let tint = PaletteColor.sky
+
+    let store: TrafficStore
+
+    init(hub: HubModel) {
+        store = TrafficStore(hub: hub)
+    }
+
+    func tile() -> AnyView { AnyView(TrafficTile(store: store)) }
+    func detail() -> AnyView { AnyView(TrafficDetailView(store: store)) }
+    func settingsPane() -> AnyView? { AnyView(TrafficSettingsView(store: store)) }
+    func start() { store.start() }
+    func stop() { store.stop() }
+}
+
+/// Keeps the drive to each followed park up to date.
+@MainActor
+@Observable
+final class TrafficStore {
+    /// The latest drive to each park, by park identifier.
+    private(set) var estimates: [String: DriveEstimate] = [:]
+    /// The quickest drive seen to each park, as the usual time.
+    private(set) var baseline: DriveBaseline
+    private(set) var updatedAt: Date?
+    private(set) var problem: String?
+    /// Whether Aurora may use this iPad's location.
+    private(set) var locationStatus: CLAuthorizationStatus
+
+    private unowned let hub: HubModel
+    @ObservationIgnored private let finder = LocationFinder()
+    @ObservationIgnored private let parksClient = ThemeParksWikiClient()
+    @ObservationIgnored private let loop = RefreshLoop()
+    @ObservationIgnored private var destinations: [String: MKMapItem] = [:]
+    @ObservationIgnored private var homeFoundAt: Date?
+
+    /// Traffic changes by the minute, but a family glancing at the board does not need
+    /// more than every five, and Apple Maps asks apps not to ask too often.
+    static let refreshInterval: TimeInterval = 300
+
+    init(hub: HubModel) {
+        self.hub = hub
+        baseline = hub.isDemo ? DriveBaseline() : (SiriData.driveBaselineFile.load() ?? DriveBaseline())
+        locationStatus = .notDetermined
+        locationStatus = finder.status
+        finder.onChange = { [weak self] in
+            guard let self else { return }
+            self.locationStatus = self.finder.status
+        }
+    }
+
+    var parks: [FollowedPark] {
+        hub.settings.parks.parks
+    }
+
+    var home: Place? {
+        hub.settings.traffic.home
+    }
+
+    var usesDeviceLocation: Bool {
+        hub.settings.traffic.usesDeviceLocation
+    }
+
+    private var homeKey: String? {
+        home.map { DriveBaseline.key(latitude: $0.latitude, longitude: $0.longitude) }
+    }
+
+    /// The usual drive to a park from home, once one has been seen.
+    func usual(for parkID: String) -> TimeInterval? {
+        homeKey.flatMap { baseline.usual(for: parkID, homeKey: $0) }
+    }
+
+    func level(for estimate: DriveEstimate) -> TrafficLevel {
+        TrafficLevel.of(seconds: estimate.seconds, usual: usual(for: estimate.parkID))
+    }
+
+    // MARK: Refreshing
+
+    func start() {
+        loop.start(every: Self.refreshInterval) { [weak self] in
+            await self?.refresh() ?? .failed
+        }
+    }
+
+    func stop() {
+        loop.stop()
+    }
+
+    /// Asks for this iPad's location, then works out the drives.
+    func allowLocation() async {
+        await finder.requestPermission()
+        locationStatus = finder.status
+        homeFoundAt = nil
+        await refresh()
+    }
+
+    /// Starts drives from an address instead of this iPad.
+    func useAddress(_ place: Place) {
+        hub.update { settings in
+            settings.traffic.usesDeviceLocation = false
+            settings.traffic.home = place
+        }
+        Task { await refresh() }
+    }
+
+    /// Starts drives from this iPad again.
+    func useDeviceLocation() {
+        hub.update { $0.traffic.usesDeviceLocation = true }
+        homeFoundAt = nil
+        Task { await refresh() }
+    }
+
+    @discardableResult
+    func refresh() async -> RefreshOutcome {
+        await findHomeIfNeeded()
+        guard let home, let homeKey, !parks.isEmpty else {
+            estimates = [:]
+            problem = nil
+            return .ok
+        }
+        let source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)))
+        var failure: (any Error)?
+        for park in parks {
+            do {
+                let request = MKDirections.Request()
+                request.source = source
+                request.destination = try await destination(for: park)
+                request.transportType = .automobile
+                request.departureDate = Date()
+                let eta = try await MKDirections(request: request).calculateETA()
+                let estimate = DriveEstimate(parkID: park.id, seconds: eta.expectedTravelTime, meters: eta.distance, fetchedAt: Date())
+                estimates[park.id] = estimate
+                baseline.record(estimate, homeKey: homeKey)
+            } catch {
+                failure = failure ?? error
+                // Apple Maps is asking for a pause; the rest can wait for the next round.
+                if (error as? MKError)?.code == .loadingThrottled { break }
+            }
+        }
+        let followed = Set(parks.map(\.id))
+        estimates = estimates.filter { followed.contains($0.key) }
+        if !hub.isDemo {
+            try? SiriData.driveBaselineFile.save(baseline)
+        }
+        if failure != nil, estimates.isEmpty {
+            problem = "Apple Maps couldn't work out the drives right now."
+            return .failed
+        }
+        problem = nil
+        updatedAt = Date()
+        return .ok
+    }
+
+    /// The route to a park, for the map.
+    func route(to park: FollowedPark) async -> MKRoute? {
+        guard let home else { return nil }
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)))
+        guard let destination = try? await destination(for: park) else { return nil }
+        request.destination = destination
+        request.transportType = .automobile
+        request.departureDate = Date()
+        return try? await MKDirections(request: request).calculate().routes.first
+    }
+
+    /// Where a park is for driving: Apple Maps' own place for it, which routes to the
+    /// park's parking rather than its middle, or else the park's location from the feed.
+    private func destination(for park: FollowedPark) async throws -> MKMapItem {
+        if let known = destinations[park.id] {
+            return known
+        }
+        let location = try await parksClient.location(ofPark: park.id)
+        let coordinate = CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
+        let item = await pointOfInterest(named: park.name, near: coordinate)
+            ?? MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
+        item.name = park.name
+        destinations[park.id] = item
+        return item
+    }
+
+    private func pointOfInterest(named name: String, near coordinate: CLLocationCoordinate2D) async -> MKMapItem? {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = name
+        request.region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 6000, longitudinalMeters: 6000)
+        request.resultTypes = .pointOfInterest
+        guard let response = try? await MKLocalSearch(request: request).start() else { return nil }
+        let target = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        return response.mapItems.first { item in
+            let spot = item.placemark.coordinate
+            return CLLocation(latitude: spot.latitude, longitude: spot.longitude).distance(from: target) < 3000
+        }
+    }
+
+    /// Looks up where this iPad is, at most once a day: the hub does not move.
+    private func findHomeIfNeeded() async {
+        guard usesDeviceLocation, !hub.isDemo else { return }
+        locationStatus = finder.status
+        guard locationStatus == .authorizedWhenInUse || locationStatus == .authorizedAlways else { return }
+        if let foundAt = homeFoundAt, home != nil, Date().timeIntervalSince(foundAt) < 86_400 { return }
+        guard let location = try? await finder.location() else { return }
+        homeFoundAt = Date()
+        let moved = home.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: location) > 200 } ?? true
+        guard moved else { return }
+        let place = Place(
+            id: "this-ipad",
+            name: "Home",
+            latitude: location.coordinate.latitude,
+            longitude: location.coordinate.longitude,
+            timeZoneID: TimeZone.current.identifier
+        )
+        hub.update { $0.traffic.home = place }
+    }
+
+    /// Finds addresses and places for the start of every drive.
+    func searchAddresses(_ text: String) async -> [Place] {
+        let query = text.trimmingCharacters(in: .whitespaces)
+        guard query.count >= 3 else { return [] }
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        request.resultTypes = [.address, .pointOfInterest]
+        guard let response = try? await MKLocalSearch(request: request).start() else { return [] }
+        return response.mapItems.prefix(8).map { item in
+            let spot = item.placemark.coordinate
+            return Place(
+                name: item.name ?? query,
+                region: item.placemark.title,
+                latitude: spot.latitude,
+                longitude: spot.longitude,
+                timeZoneID: item.timeZone?.identifier
+            )
+        }
+    }
+}
+
+/// Asks for, and finds, this iPad's location.
+@MainActor
+final class LocationFinder: NSObject, CLLocationManagerDelegate {
+    var onChange: (() -> Void)?
+
+    private let manager = CLLocationManager()
+    private var located: CheckedContinuation<CLLocation, any Error>?
+    private var answered: CheckedContinuation<Void, Never>?
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    }
+
+    var status: CLAuthorizationStatus {
+        manager.authorizationStatus
+    }
+
+    /// Shows the system's question, once, and waits for the answer.
+    func requestPermission() async {
+        guard manager.authorizationStatus == .notDetermined else { return }
+        await withCheckedContinuation { continuation in
+            answered = continuation
+            manager.requestWhenInUseAuthorization()
+        }
+    }
+
+    func location() async throws -> CLLocation {
+        try await withCheckedThrowingContinuation { continuation in
+            located?.resume(throwing: CancellationError())
+            located = continuation
+            manager.requestLocation()
+        }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in
+            // The first call comes as soon as the manager is made, before anyone answers.
+            if self.manager.authorizationStatus != .notDetermined {
+                self.answered?.resume()
+                self.answered = nil
+            }
+            self.onChange?()
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        Task { @MainActor in
+            self.located?.resume(returning: location)
+            self.located = nil
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
+        Task { @MainActor in
+            self.located?.resume(throwing: error)
+            self.located = nil
+        }
+    }
+}

@@ -29,7 +29,7 @@ enum BriefingComposer {
 
         var parkDayTitle: String?
         if enabled.contains("parks"), let parks = hub.module(of: ParksModule.self)?.store, let featured = parks.featuredParkDay {
-            briefing.park = parks.plan(for: featured, at: now)
+            briefing.park = hub.planWithDrive(parks.plan(for: featured, at: now), to: featured.parkDay.park.id)
             if !featured.isTomorrow {
                 parkDayTitle = featured.parkDay.eventTitle
             }

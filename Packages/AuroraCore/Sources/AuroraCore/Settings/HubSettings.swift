@@ -22,6 +22,7 @@ public struct HubSettings: Hashable, Codable, Sendable {
     public var meals: MealSettings
     public var photoFrame: PhotoFrameSettings
     public var briefing: BriefingSettings
+    public var traffic: TrafficSettings
 
     public init(
         schemaVersion: Int = HubSettings.currentSchemaVersion,
@@ -37,7 +38,8 @@ public struct HubSettings: Hashable, Codable, Sendable {
         countdowns: CountdownSettings = CountdownSettings(),
         meals: MealSettings = MealSettings(),
         photoFrame: PhotoFrameSettings = PhotoFrameSettings(),
-        briefing: BriefingSettings = BriefingSettings()
+        briefing: BriefingSettings = BriefingSettings(),
+        traffic: TrafficSettings = TrafficSettings()
     ) {
         self.schemaVersion = schemaVersion
         self.family = family
@@ -53,11 +55,12 @@ public struct HubSettings: Hashable, Codable, Sendable {
         self.meals = meals
         self.photoFrame = photoFrame
         self.briefing = briefing
+        self.traffic = traffic
     }
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion, family, modules, themeID, units, timeStyle, calendar, weather, parks, hubMode
-        case countdowns, meals, photoFrame, briefing
+        case countdowns, meals, photoFrame, briefing, traffic
     }
 
     public init(from decoder: any Decoder) throws {
@@ -76,6 +79,7 @@ public struct HubSettings: Hashable, Codable, Sendable {
         meals = container.value(.meals, default: MealSettings())
         photoFrame = container.value(.photoFrame, default: PhotoFrameSettings())
         briefing = container.value(.briefing, default: BriefingSettings())
+        traffic = container.value(.traffic, default: TrafficSettings())
     }
 
     /// Lines the saved tile list up with the modules this build of the app contains:
@@ -145,6 +149,31 @@ public struct CalendarSettings: Hashable, Codable, Sendable {
         hiddenCalendarIDs = container.value(.hiddenCalendarIDs, default: [])
         daysOnBoard = min(max(container.value(.daysOnBoard, default: 3), 1), 14)
         view = container.value(.view, default: .week)
+    }
+}
+
+/// Where drives to the parks start.
+public struct TrafficSettings: Hashable, Codable, Sendable {
+    /// Start from wherever this iPad is. The hub stays put, so it is looked up now and
+    /// then and kept in `home`.
+    public var usesDeviceLocation: Bool
+    /// The start of every drive: the iPad's last known place, or an address the family
+    /// typed. Nil until one is known.
+    public var home: Place?
+
+    public init(usesDeviceLocation: Bool = true, home: Place? = nil) {
+        self.usesDeviceLocation = usesDeviceLocation
+        self.home = home
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case usesDeviceLocation, home
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        usesDeviceLocation = container.value(.usesDeviceLocation, default: true)
+        home = container.value(.home, default: nil)
     }
 }
 
