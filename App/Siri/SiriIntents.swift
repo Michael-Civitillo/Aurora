@@ -175,6 +175,15 @@ struct CountdownIntent: AppIntent {
     }
 }
 
+struct DailyBriefingIntent: AppIntent {
+    static let title: LocalizedStringResource = "Today's Briefing"
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let answer = await SiriData.briefingAnswer()
+        return .result(dialog: "\(answer)")
+    }
+}
+
 struct NextCountdownIntent: AppIntent {
     static let title: LocalizedStringResource = "Next Countdown"
 
@@ -189,6 +198,16 @@ struct NextCountdownIntent: AppIntent {
 /// The questions Siri understands. Every phrase names the app, as Siri requires.
 struct AuroraShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: DailyBriefingIntent(),
+            phrases: [
+                "What's happening today in \(.applicationName)",
+                "What's the plan for today in \(.applicationName)",
+                "Good morning \(.applicationName)",
+            ],
+            shortTitle: "Today's Briefing",
+            systemImageName: "sunrise"
+        )
         AppShortcut(
             intent: RideWaitIntent(),
             phrases: [

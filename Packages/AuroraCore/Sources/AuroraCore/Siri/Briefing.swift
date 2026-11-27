@@ -88,6 +88,42 @@ public struct Briefing: Sendable {
     }
 }
 
+extension Briefing.ParkPlan {
+    /// The plan for a featured park day: its hours, the rain expected while it is open,
+    /// and the parades and evening shows still to come.
+    ///
+    /// - Parameters:
+    ///   - forecast: Hourly weather at the park. Hours already past are ignored.
+    ///   - attractions: Today's live data. Show times are only known on the day itself.
+    public init(
+        featured: FeaturedParkDay,
+        schedule: ParkSchedule?,
+        forecast: [HourlyWeather],
+        attractions: [LiveAttraction],
+        now: Date,
+        fallbackTimeZone: TimeZone
+    ) {
+        let day = featured.parkDay.day
+        let zone = schedule?.timeZone ?? fallbackTimeZone
+        let hours = schedule?.operatingHours(on: day)
+        // Without posted hours, cover a typical park day of 9 AM to 10 PM.
+        let opens = hours?.opens ?? day.start(in: zone).addingTimeInterval(9 * 3600)
+        let closes = hours?.closes ?? day.start(in: zone).addingTimeInterval(22 * 3600)
+        let shows = featured.isTomorrow
+            ? []
+            : ShowSchedule.headliners(in: attractions, parkID: featured.parkDay.park.id, on: day, timeZone: zone).filter { $0.time >= now }
+        self.init(
+            parkName: featured.parkDay.park.name,
+            isTomorrow: featured.isTomorrow,
+            hours: hours,
+            earlyEntry: schedule?.earlyEntry(on: day),
+            rain: RainOutlook.windows(in: forecast, from: max(opens, now), to: closes),
+            headliners: shows,
+            timeZone: zone
+        )
+    }
+}
+
 extension SpokenTime {
     static let monthNames = [
         "January", "February", "March", "April", "May", "June",
@@ -134,7 +170,7 @@ extension SpokenAnswers {
     }
 
     /// "It's Magic Kingdom day! It's open from 8 AM to 11 PM, with early entry at 7:30 AM.
-    /// Rain is likely from 3 to 5 PM. Happily Ever After is at 8 PM."
+    /// Rain is likely from 3 PM to 5 PM. Happily Ever After is at 8 PM."
     public static func parkPlan(_ plan: Briefing.ParkPlan) -> String {
         let zone = plan.timeZone
         let name = spokenName(ParkDayFinder.shortName(plan.parkName))
@@ -151,10 +187,27 @@ extension SpokenAnswers {
         if let rain = plan.rain.first {
             parts.append("Rain is likely from \(SpokenTime.text(rain.start, in: zone)) to \(SpokenTime.text(rain.end, in: zone)).")
         }
-        if let show = plan.headliners.first {
-            parts.append("\(spokenName(show.name)) is at \(SpokenTime.text(show.time, in: zone)).")
+        if let shows = showsSentence(plan.headliners, timeZone: zone) {
+            parts.append(shows)
         }
         return parts.joined(separator: " ")
+    }
+
+    /// "Festival of Fantasy Parade is at noon and 3 PM, and Happily Ever After is at 8 PM."
+    /// The first two shows of the day, with every time each one plays.
+    static func showsSentence(_ performances: [Performance], timeZone: TimeZone) -> String? {
+        var names: [String] = []
+        var times: [String: [Date]] = [:]
+        for performance in performances.sorted(by: { $0.time < $1.time }) {
+            if times[performance.name] == nil { names.append(performance.name) }
+            times[performance.name, default: []].append(performance.time)
+        }
+        let clauses = names.prefix(2).map { name in
+            let spoken = (times[name] ?? []).map { SpokenTime.text($0, in: timeZone) }
+            return "\(spokenName(name)) is at \(spoken.joined(separator: " and "))"
+        }
+        guard !clauses.isEmpty else { return nil }
+        return clauses.joined(separator: ", and ") + "."
     }
 
     static func weatherSentence(_ weather: Briefing.Weather, units: UnitSystem) -> String {

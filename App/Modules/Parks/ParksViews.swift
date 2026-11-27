@@ -167,7 +167,8 @@ struct RideRow: View {
 
 // MARK: Tile
 
-/// Favorites when the family has starred rides; otherwise how busy each park is.
+/// On a park day, that park's rides; otherwise favorites when the family has starred
+/// rides, or how busy each park is.
 struct ParksTile: View {
     @Environment(HubModel.self) private var hub
     let store: ParksStore
@@ -178,6 +179,8 @@ struct ParksTile: View {
                 hint("Choose parks to follow in Settings.")
             } else if store.live.isEmpty {
                 Spacer(minLength: 0)
+            } else if let featured = store.featuredParkDay, !featured.isTomorrow {
+                parkDayRows(featured.parkDay.park)
             } else if store.favorites.isEmpty {
                 parkPulses
             } else {
@@ -193,6 +196,23 @@ struct ParksTile: View {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(store.favorites) { attraction in
                     RideRow(attraction: attraction, store: store, showsPark: true, isCompact: true)
+                }
+            }
+            .padding(.bottom, 20)
+        }
+        .scrollIndicators(.hidden)
+        .fadesBottomEdge()
+    }
+
+    /// The day's park first: its starred rides, or all its rides when none are starred.
+    private func parkDayRows(_ park: FollowedPark) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("\(ParkDayFinder.shortName(park.name)) today", systemImage: "sparkles")
+                    .font(.headline)
+                    .foregroundStyle(Color(PaletteColor.grape))
+                ForEach(store.parkDayRides(in: park.id)) { attraction in
+                    RideRow(attraction: attraction, store: store, isCompact: true)
                 }
             }
             .padding(.bottom, 20)
@@ -272,7 +292,7 @@ struct ParkPulseRow: View {
 
 // MARK: Full screen
 
-/// Every ride in a park, or the family's favorites across parks.
+/// Every ride in a park, the family's favorites across parks, and on a park day, the plan.
 struct ParksDetailView: View {
     @Environment(HubModel.self) private var hub
     let store: ParksStore
@@ -280,13 +300,16 @@ struct ParksDetailView: View {
     @State private var openRide: LiveAttraction?
 
     private static let favoritesID = "favorites"
+    private static let parkDayID = "park-day"
 
     var body: some View {
         VStack(spacing: 16) {
             parkPicker
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
-                    if selection == Self.favoritesID {
+                    if selection == Self.parkDayID, let featured = store.featuredParkDay {
+                        ParkDayPlanView(store: store, featured: featured) { openRide = $0 }
+                    } else if selection == Self.favoritesID || selection == Self.parkDayID {
                         favoritesSection
                     } else {
                         parkSection(parkID: selection)
@@ -318,7 +341,9 @@ struct ParksDetailView: View {
             }
         }
         .onAppear {
-            if store.favorites.isEmpty, let first = store.followedParks.first {
+            if store.featuredParkDay != nil {
+                selection = Self.parkDayID
+            } else if store.favorites.isEmpty, let first = store.followedParks.first {
                 selection = first.id
             }
         }
@@ -333,6 +358,13 @@ struct ParksDetailView: View {
     private var parkPicker: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
+                if let featured = store.featuredParkDay {
+                    chip(
+                        id: Self.parkDayID,
+                        title: featured.isTomorrow ? "Tomorrow" : "\(ParkDayFinder.shortName(featured.parkDay.park.name)) day",
+                        symbol: "sparkles"
+                    )
+                }
                 chip(id: Self.favoritesID, title: "Favorites", symbol: "star.fill")
                 ForEach(store.followedParks) { park in
                     chip(id: park.id, title: park.name, symbol: nil)

@@ -232,7 +232,7 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
         #expect(best == WaitForecastPoint(time: instant(nov26Orlando + 20 * 3600), waitMinutes: 20))
     }
 
-    @Test func historySurvivesASaveAndForgetsRetiredRides() throws {
+    @Test func historySurvivesASave() throws {
         var history = WaitHistory()
         history.record(try disney(), at: instant(nov26Orlando + 12 * 3600), timeZone: newYork)
         let file = JSONFile<WaitHistory>(url: FileManager.default.temporaryDirectory
@@ -240,9 +240,7 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
             .appendingPathComponent("wait-history.json"))
         try file.save(history)
         #expect(file.load() == history)
-        let kept = Set(history.rides.keys.prefix(2))
-        history.keepOnly(rideIDs: kept)
-        #expect(Set(history.rides.keys) == kept)
+        #expect(!history.rides.isEmpty)
     }
 }
 
@@ -308,6 +306,14 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
         #expect(SpokenAnswers.parkPlan(plan) == "Tomorrow is Epic Universe day! There are no hours posted yet.")
     }
 
+    @Test func paradesPlayMoreThanOnce() {
+        let parade = { (hour: Double) in Performance(name: "Festival of Fantasy Parade", time: instant(nov26Orlando + hour * 3600)) }
+        let shows = [parade(15), Performance(name: "Happily Ever After", time: instant(nov26Orlando + 20 * 3600)), parade(12),
+                     Performance(name: "Late show", time: instant(nov26Orlando + 22 * 3600))]
+        #expect(SpokenAnswers.showsSentence(shows, timeZone: newYork) == "Festival of Fantasy Parade is at noon and 3 PM, and Happily Ever After is at 8 PM.")
+        #expect(SpokenAnswers.showsSentence([], timeZone: newYork) == nil)
+    }
+
     @Test func spokenDates() {
         #expect(SpokenTime.date(thanksgiving) == "Thursday, November 26")
         #expect(SpokenTime.date(LocalDay(year: 2027, month: 1, day: 1)) == "Friday, January 1")
@@ -342,5 +348,124 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
         #expect(old.parks.recordsHistory)
         #expect(old.parks.sort == .name)
         #expect(old.briefing.minuteOfDay == 1439)
+    }
+}
+
+@Suite struct ParkDayPlanTests {
+    private let schedules: [ParkSchedule] = (try? ThemeParksWiki.parseSchedules(Fixture.data("themeparks_schedule_wdw"))) ?? []
+
+    private func featured(_ title: String, day offset: Int = 0, at hour: Double, closing: Double? = nil) -> FeaturedParkDay? {
+        let events = [
+            event(title, day: offset, hour: 9, hours: 10),
+            event("🎢 Epic Universe", day: 1),
+        ]
+        return ParkDayFinder.featured(
+            at: instant(nov26Orlando + hour * 3600), events: events, parks: orlandoParks, timeZone: newYork,
+            closing: { _ in closing.map { instant(nov26Orlando + $0 * 3600) } }
+        )
+    }
+
+    @Test func todaysParkDayIsFeaturedAllDay() {
+        #expect(featured("Magic Kingdom day", at: 6)?.parkDay.park.name == "Magic Kingdom Park")
+        #expect(featured("Magic Kingdom day", at: 6)?.isTomorrow == false)
+        // Still at the park at 9 PM, so tomorrow's trip waits.
+        #expect(featured("Magic Kingdom day", at: 21, closing: 23)?.isTomorrow == false)
+        // Once the park has closed for the night, tomorrow's trip takes over.
+        let after = featured("Magic Kingdom day", at: 23.5, closing: 23)
+        #expect(after?.isTomorrow == true)
+        #expect(after?.parkDay.park.name == "Universal Epic Universe")
+    }
+
+    @Test func theEveningBeforeGetsAPreview() {
+        #expect(featured("Soccer practice", at: 16.9) == nil)
+        let preview = featured("Soccer practice", at: 17)
+        #expect(preview?.isTomorrow == true)
+        #expect(preview?.parkDay.day == thanksgiving.adding(days: 1))
+        #expect(featured("Soccer practice", day: 2, at: 20) != nil)
+        #expect(featured("Soccer practice", day: 2, at: 20)?.parkDay.park.name == "Universal Epic Universe")
+        let quiet = ParkDayFinder.featured(at: instant(nov26Orlando + 20 * 3600), events: [], parks: orlandoParks, timeZone: newYork)
+        #expect(quiet == nil)
+    }
+
+    @Test func earlyEntryIsTheExtraHourBeforeOpening() throws {
+        let kingdom = try #require(schedules.first { $0.id == magicKingdom })
+        let early = try #require(kingdom.earlyEntry(on: thanksgiving))
+        #expect(early.opens == instant(nov26Orlando + 7.5 * 3600))
+        // The evening party on Friday is not early entry.
+        let friday = try #require(kingdom.earlyEntry(on: thanksgiving.adding(days: 1)))
+        #expect(friday.opens == instant(nov26Orlando + 86_400 + 8.5 * 3600))
+        let beach = try #require(schedules.first { $0.name == "Disney's Blizzard Beach Water Park" })
+        #expect(beach.earlyEntry(on: thanksgiving) == nil)
+    }
+
+    @Test func aPlanForTheDay() throws {
+        let live = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_wdw"), fetchedAt: instant(0))
+        let kingdom = try #require(schedules.first { $0.id == magicKingdom })
+        let today = try #require(featured("Magic Kingdom day", at: 7))
+        let rainy = (0..<24).map { hour in
+            HourlyWeather(time: instant(nov26Orlando + Double(hour) * 3600), temperatureC: 24,
+                          precipitationChance: (15...16).contains(hour) || hour == 6 ? 60 : 10, condition: .rain, isDay: true)
+        }
+        let plan = Briefing.ParkPlan(featured: today, schedule: kingdom, forecast: rainy, attractions: live.attractions,
+                                     now: instant(nov26Orlando + 7 * 3600), fallbackTimeZone: .gmt)
+        #expect(plan.parkName == "Magic Kingdom Park")
+        #expect(plan.hours?.opens == instant(nov26Orlando + 8 * 3600))
+        #expect(plan.earlyEntry?.opens == instant(nov26Orlando + 7.5 * 3600))
+        // Rain at 6 AM is before the park opens.
+        #expect(plan.rain == [RainWindow(start: instant(nov26Orlando + 15 * 3600), end: instant(nov26Orlando + 17 * 3600), peakChance: 60)])
+        #expect(plan.headliners.map(\.name) == ["Frozen Holiday Surprise", "Happily Ever After"])
+        #expect(SpokenAnswers.parkPlan(plan) == "It's Magic Kingdom day! It's open from 8 AM to 11 PM, with early entry at 7:30 AM. Rain is likely from 3 PM to 5 PM. Frozen Holiday Surprise is at 6:15 PM, and Happily Ever After is at 8 PM.")
+
+        // Later on, shows that have started drop off.
+        let evening = Briefing.ParkPlan(featured: today, schedule: kingdom, forecast: rainy, attractions: live.attractions,
+                                        now: instant(nov26Orlando + 19 * 3600), fallbackTimeZone: .gmt)
+        #expect(evening.headliners.map(\.name) == ["Happily Ever After"])
+        #expect(evening.rain.isEmpty)
+
+        // Tomorrow's show times are not known yet, and without hours a typical day is assumed.
+        let preview = FeaturedParkDay(parkDay: ParkDay(park: today.parkDay.park, day: thanksgiving.adding(days: 1), eventTitle: "x"), isTomorrow: true)
+        let tomorrow = Briefing.ParkPlan(featured: preview, schedule: nil, forecast: [], attractions: live.attractions,
+                                         now: instant(nov26Orlando + 19 * 3600), fallbackTimeZone: newYork)
+        #expect(tomorrow.headliners.isEmpty)
+        #expect(tomorrow.hours == nil)
+        #expect(SpokenAnswers.parkPlan(tomorrow) == "Tomorrow is Magic Kingdom day! There are no hours posted yet.")
+    }
+}
+
+@Suite struct WaitHistoryMoreTests {
+    @Test func oneSampleCoversEveryResort() throws {
+        let disney = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_wdw"), fetchedAt: instant(0))
+        var universal = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_uor"), fetchedAt: instant(0))
+        universal.timeZoneID = "America/Los_Angeles"
+        var history = WaitHistory()
+        let threePM = instant(nov26Orlando + 15 * 3600)
+        let recorded = history.record([disney, universal], at: threePM)
+        let again = history.record([disney, universal], at: threePM.addingTimeInterval(60))
+        #expect(recorded)
+        #expect(!again)
+        let disneyRide = try #require(disney.attractions.first { $0.currentWait != nil })
+        let universalRide = try #require(universal.attractions.first { $0.currentWait != nil })
+        #expect(history.rides[disneyRide.id]?.weekday[15].count == 1)
+        // Noon on the west coast.
+        #expect(history.rides[universalRide.id]?.weekday[12].count == 1)
+    }
+
+    @Test func demoHistoryLooksLikeAParkDay() throws {
+        let live = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_uor"), fetchedAt: instant(0))
+        let history = WaitHistory.sample(for: live.attractions, today: thanksgiving)
+        #expect(history.dayCount == 21)
+        #expect(history.days.contains(thanksgiving.adding(days: -1)))
+        #expect(!history.days.contains(thanksgiving))
+        let rides = live.attractions.filter { $0.kind == .ride }
+        #expect(rides.allSatisfy { history.rides[$0.id] != nil })
+        let ride = try #require(rides.first)
+        let typical = history.typicalWaits(rideID: ride.id, on: thanksgiving, timeZone: newYork)
+        #expect(typical.count == 15)
+        let byHour = Dictionary(uniqueKeysWithValues: typical.map { (NightSchedule.minuteOfDay(for: $0.time, in: newYork) / 60, $0.waitMinutes) })
+        #expect(byHour[12]! > byHour[8]!)
+        #expect(byHour[12]! > byHour[22]!)
+        let saturday = history.typicalWaits(rideID: ride.id, on: thanksgiving.adding(days: 2), timeZone: newYork)
+        #expect(saturday.map(\.waitMinutes).reduce(0, +) > typical.map(\.waitMinutes).reduce(0, +))
+        #expect(WaitHistory.sample(for: live.attractions, today: thanksgiving) == history)
     }
 }

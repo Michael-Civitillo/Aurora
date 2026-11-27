@@ -12,7 +12,7 @@ final class CalendarModule: HubModule {
     let tint = PaletteColor.coral
     let boardWeight = 2.0
 
-    private let store: CalendarStore
+    let store: CalendarStore
 
     init(hub: HubModel) {
         store = CalendarStore(hub: hub)

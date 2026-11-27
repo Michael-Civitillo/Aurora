@@ -236,6 +236,16 @@ public struct ParkSchedule: Identifiable, Hashable, Codable, Sendable {
         entries.filter { $0.day == day && $0.kind != .operating }.sorted { $0.opens < $1.opens }
     }
 
+    /// Early entry on `day`: extra hours that begin before the park opens. Disney lists
+    /// it as a ticketed event called "Early Entry", other parks as extra hours.
+    public func earlyEntry(on day: LocalDay) -> ParkHours? {
+        guard let hours = operatingHours(on: day) else { return nil }
+        return extras(on: day).first { extra in
+            extra.opens < hours.opens
+                && (extra.kind == .extraHours || (extra.label ?? "").localizedCaseInsensitiveContains("early"))
+        }
+    }
+
     /// Whether `date` falls inside regular operating hours.
     public func isOpen(at date: Date) -> Bool {
         entries.contains { $0.kind == .operating && $0.opens <= date && date < $0.closes }

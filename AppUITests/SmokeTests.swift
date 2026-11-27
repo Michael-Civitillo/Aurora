@@ -85,6 +85,7 @@ final class SmokeTests: XCTestCase {
             ("Home board and look", "Home board and look"),
             ("Hub mode", "Hub mode"),
             ("Photo frame", "Photo frame"),
+            ("Morning briefing", "Morning briefing"),
             ("Ask Siri", "Ask Siri"),
             ("Calendar", "Calendar"),
             ("Weather", "Weather"),
@@ -137,6 +138,56 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(text("Severe Thunderstorm Warning").waitForExistence(timeout: 15), "The weather screen did not list the warning")
         record("41-weather-alert")
         tap("Home")
+    }
+
+    /// Park day mode, learned waits and the morning briefing. Demo mode moves the demo
+    /// family's Magic Kingdom day to today.
+    @MainActor
+    func testParkDayAndBriefing() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoParkDay", "YES"]
+        app.launch()
+
+        // The plan for the day across the top of the board
+        let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Park day'")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 40), "The park day banner did not appear")
+        let updated = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Updated'")).firstMatch
+        let hasLiveData = updated.waitForExistence(timeout: 45)
+        // The park's own forecast follows the waits.
+        sleep(4)
+        record("60-park-day-board", note: hasLiveData ? "live data arrived" : "no live data within 45 seconds")
+        banner.tap()
+        XCTAssertTrue(text("Weather at Magic Kingdom").waitForExistence(timeout: 15), "The park day plan did not open")
+        record("61-park-day-plan")
+        app.swipeUp()
+        record("62-park-day-plan-lower")
+
+        // Typical waits for a ride in a park without predictions
+        tap("Favorites")
+        tap("Jurassic World VelociCoaster")
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), "The ride's screen did not open")
+        let typical = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Typical waits'")).firstMatch
+        XCTAssertTrue(typical.waitForExistence(timeout: 10), "The ride's screen has no typical waits")
+        record("63-ride-typical-waits")
+        app.buttons["Done"].tap()
+        tap("Home")
+
+        // The morning briefing, played from its settings page
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the home board from parks")
+        app.buttons["Settings"].tap()
+        tap("Morning briefing")
+        XCTAssertTrue(app.navigationBars["Morning briefing"].waitForExistence(timeout: 10), "The briefing settings did not open")
+        record("64-settings-briefing")
+        tap("Play it now")
+        let stop = app.buttons["Stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 15), "The briefing did not appear")
+        sleep(2)
+        record("65-briefing")
+        stop.tap()
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: stop)
+        wait(for: [gone], timeout: 10)
+        XCTAssertTrue(banner.exists, "The home board did not come back after the briefing")
     }
 
     /// The real calendar path: grant access when iPadOS asks, then add an event with the system editor.

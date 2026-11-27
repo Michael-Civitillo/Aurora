@@ -33,6 +33,16 @@ struct RootView: View {
                 }
                 .animation(.easeInOut(duration: 1.2), value: hub.idleScreen)
             }
+            .overlay {
+                // The morning briefing's words, while they are read aloud.
+                ZStack {
+                    if let text = hub.speaker.text {
+                        BriefingOverlay(text: text)
+                            .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.4), value: hub.speaker.text)
+            }
             .fullScreenCover(item: $bindableHub.openModule) { reference in
                 ModuleScreen(moduleID: reference.id)
                     .environment(hub)

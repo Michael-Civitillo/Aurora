@@ -4,10 +4,14 @@ import SwiftUI
 /// What the family can ask Siri. Every question ends with "in Aurora".
 struct SiriHelpView: View {
     private let questions: [(title: String, examples: [String], note: String?)] = [
+        ("Today", [
+            "What's happening today in Aurora?",
+            "Good morning, Aurora.",
+        ], "Reads the morning briefing: the weather, what's on the calendar, a park day, dinner, and the next countdown."),
         ("Ride waits", [
             "What's the wait for Slinky Dog Dash in Aurora?",
             "How long is the line for TRON Lightcycle Run in Aurora?",
-        ], "Siri learns the names of your starred rides. For any other ride, say \"Check a ride wait in Aurora\" and Siri asks which one."),
+        ], "Siri learns the names of your starred rides. For any other ride, say \"Check a ride wait in Aurora\" and Siri asks which one. Where a park doesn't publish predictions, Siri uses the typical waits Aurora has learned."),
         ("Your favorites", [
             "What are the waits in Aurora?",
         ], "Reads the waits for your starred rides."),
