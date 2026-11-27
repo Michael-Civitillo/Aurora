@@ -12,7 +12,6 @@ on:
   push:
     branches:
       - main
-      - mcdev/modest-planck-qeuz74
     paths:
       - "App/**"
       - "AppUITests/**"
@@ -103,13 +102,3 @@ jobs:
           path: build/screens
           retention-days: 7
           if-no-files-found: ignore
-      - name: Print screenshots (temporary)
-        if: always()
-        run: |
-          for f in build/screens/03-*.jpg build/screens/03c-*.jpg build/screens/61-*.jpg build/screens/62-*.jpg; do
-            [ -f "$f" ] || continue
-            sips -s format jpeg -s formatOptions 60 --resampleWidth 1200 "$f" --out /tmp/small.jpg > /dev/null
-            echo "=== IMAGE $(basename "$f")"
-            base64 -i /tmp/small.jpg | fold -w 2000
-            echo "=== END IMAGE"
-          done

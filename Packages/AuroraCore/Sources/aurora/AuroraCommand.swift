@@ -10,6 +10,7 @@ struct AuroraCommand {
 
       aurora waits [park name]      Live waits for the Orlando parks, longest first
       aurora hours                  Today's hours for the Orlando parks
+      aurora shows [park name]      Today's parades and fireworks in the Orlando parks
       aurora destinations [text]    Resorts the wait-time feed covers
       aurora weather [place]        Forecast for Orlando, or for the first place matching the text
       aurora places <text>          Places matching the text
@@ -30,6 +31,7 @@ struct AuroraCommand {
             switch arguments.first {
             case "waits": try await waits(parkFilter: text, provider: parks)
             case "hours": try await hours(provider: parks)
+            case "shows": try await shows(parkFilter: text, provider: parks)
             case "destinations": try await destinations(matching: text, provider: parks)
             case "weather": try await forecast(placeQuery: text, client: weather)
             case "places": try await places(matching: text, client: weather)
@@ -100,6 +102,36 @@ struct AuroraCommand {
                     line += "\n\(pad("", 38))   \(extra.label ?? "Event"): \(clock(extra.opens, zone)) to \(clock(extra.closes, zone))"
                 }
                 print(line)
+            }
+        }
+    }
+
+    static func shows(parkFilter: String, provider: any ParksProvider) async throws {
+        let now = Date()
+        for destination in ParkCatalog.orlando {
+            let live = try await provider.live(destinationID: destination.id)
+            let schedules = (try? await provider.schedules(destinationID: destination.id)) ?? []
+            for park in destination.parks where parkFilter.isEmpty || park.name.localizedCaseInsensitiveContains(parkFilter) {
+                let schedule = schedules.first { $0.id == park.id }
+                let zone = schedule?.timeZone ?? live.timeZone
+                let day = LocalDay(now, in: zone)
+                let events = schedule?.ticketedEvents(on: day) ?? []
+                let lineup = ShowSchedule.lineup(in: live.attractions, parkID: park.id, on: day, timeZone: zone, ticketedEvents: events)
+                print("\n\(park.name)")
+                if !lineup.hasPostedTimes {
+                    print("  Show times for today aren't posted yet.")
+                } else if lineup.isEmpty {
+                    print("  No parades or fireworks listed today.")
+                }
+                let line = { (show: ShowTimes) in
+                    "  \(pad(show.times.map { clock($0, zone) }.joined(separator: ", "), 22)) \(show.name)"
+                }
+                lineup.regular.forEach { print(line($0)) }
+                if !lineup.ticketed.isEmpty {
+                    let event = events.first.map { "\($0.label ?? "Ticketed event"), \(clock($0.opens, zone)) to \(clock($0.closes, zone))" }
+                    print("  \(event ?? "Separately ticketed event"):")
+                    lineup.ticketed.forEach { print(line($0)) }
+                }
             }
         }
     }
