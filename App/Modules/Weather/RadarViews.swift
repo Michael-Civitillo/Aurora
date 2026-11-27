@@ -151,7 +151,8 @@ struct RadarMapView: UIViewRepresentable {
         // Close enough to see a storm cell, never so close that the radar turns to blocks.
         map.cameraZoomRange = MKMapView.CameraZoomRange(minCenterCoordinateDistance: 60_000, maxCenterCoordinateDistance: 5_000_000)
         let center = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
-        map.setRegion(MKCoordinateRegion(center: center, latitudinalMeters: 400_000, longitudinalMeters: 400_000), animated: false)
+        // About 250 km top to bottom: near enough to see a storm cell, far enough to see it coming.
+        map.setRegion(MKCoordinateRegion(center: center, latitudinalMeters: 250_000, longitudinalMeters: 250_000), animated: false)
         let pin = MKPointAnnotation()
         pin.coordinate = center
         pin.title = place.name
