@@ -1,6 +1,6 @@
 # Aurora
 
-A colorful family hub for the iPad. Aurora turns an iPad on a stand or a wall into an always-on board that shows the family's calendar, the weather, and live theme-park waits.
+A colorful family hub for the iPad. Aurora turns an iPad on a stand or a wall into an always-on board that shows the family's calendar, the weather, and live theme-park waits, and reads the day aloud each morning.
 
 Aurora is open source so that other families can run it and reshape it. Version 0.1 is a first build. Its logic is covered by unit tests, and every screen is opened in an iPad simulator on each change to the main branch, but it has not yet been tuned on a real iPad. Expect rough edges, and please report them.
 
@@ -14,12 +14,14 @@ The screenshots show demo mode: a made-up family, with live weather and waits.
 
 - **Home board.** A clock, the date, and one tile per feature, on a slowly shifting northern-lights sky.
 - **Calendar.** Week, month and agenda views of the calendars already on the iPad, so Google, iCloud and Outlook all work. Each family member has a color and an emoji, and their events take on that color. Tap to add or change an event.
-- **Parks.** Live ride waits and today's hours. It starts with the Walt Disney World and Universal Orlando parks, and can follow any park the feed covers. Star rides to pin them to the home board. For parks that publish predicted waits (Disney's, so far), a ride shows its waits for the rest of the day as a chart, and suggests a better time when waiting would save real time.
+- **Parks.** Live ride waits and today's hours. It starts with the Walt Disney World and Universal Orlando parks, and can follow any park the feed covers. Star rides to pin them to the home board. A ride's screen charts its predicted waits for the rest of the day where the park publishes them (Disney's, so far), and its typical waits by the hour, which Aurora learns by noting every wait each quarter hour. Both give a better time to ride when waiting would save real time, so Universal's rides get one too.
+- **Park days.** When the calendar has a park visit, such as "Magic Kingdom day", the board switches to that park: its hours and early entry, when rain is likely from the park's own forecast, the parades and fireworks, and your rides with the best time to ride each. The evening before, it shows a preview: "Tomorrow: Magic Kingdom. Opens 8:00 AM, rain likely 3:00 PM to 5:00 PM."
 - **Countdowns.** "12 sleeps until Epic Universe!" Every event in a calendar you choose becomes a countdown, so anyone can add one from their phone.
 - **Meals.** Tonight's dinner and the week's plan, from a meals calendar the whole family can edit.
 - **Weather.** Current conditions, the next hours and the week ahead for the places you save, with a tip for the day when one applies. Severe and extreme National Weather Service warnings, such as a tornado warning, show as a banner across the board (US places only).
 - **Photo frame.** When nobody has touched the iPad for a while, photos from an album you choose fill the screen, with the clock, the weather, tonight's dinner and the next countdown on top. At night, a dim clock drifts around the screen instead.
-- **Siri.** Ask "What's the wait for Slinky Dog Dash in Aurora?", "When does Magic Kingdom close in Aurora?", "What's for dinner in Aurora?" or "How many sleeps until Christmas in Aurora?". Settings → Ask Siri lists every question.
+- **Morning briefing.** At a time you choose, Aurora says good morning and reads the day aloud, with the words on screen: the weather and any warning, a park day, what's on the calendar, dinner, and the next countdown.
+- **Siri.** Ask "What's happening today in Aurora?", "What's the wait for Slinky Dog Dash in Aurora?", "When does Magic Kingdom close in Aurora?", "What's for dinner in Aurora?" or "How many sleeps until Christmas in Aurora?". Settings → Ask Siri lists every question.
 - **Hub mode.** Keeps the screen awake, dims it at night, and returns to the home board when nobody is using it.
 - **Yours to shape.** Switch tiles on and off, reorder them, pick a theme, choose units and a 12 or 24 hour clock.
 
@@ -39,7 +41,7 @@ Steps:
 2. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`. Fill in your Apple team ID and a bundle prefix of your own, such as `com.yourname`. Git ignores this file, so your details stay on your Mac.
 3. Connect the iPad, choose it as the run destination, and press Run. To try it without an iPad, choose an iPad simulator instead.
 
-To see a full board before setting anything up, launch with the demo family: in Xcode choose Product → Scheme → Edit Scheme, select Run, and add `-AuroraDemo YES` under Arguments Passed On Launch. Demo mode uses made-up events and its own throwaway settings. Weather and waits stay live.
+To see a full board before setting anything up, launch with the demo family: in Xcode choose Product → Scheme → Edit Scheme, select Run, and add `-AuroraDemo YES` under Arguments Passed On Launch. Demo mode uses made-up events, made-up typical waits and its own throwaway settings. Weather and waits stay live. Add `-AuroraDemoParkDay YES` as well to move the demo family's Magic Kingdom day to today.
 
 ## Set up the hub
 
@@ -49,16 +51,19 @@ To see a full board before setting anything up, launch with the demo family: in 
 3. **Parks.** Open the parks tile and star the rides your family cares about. To follow other parks, tap the gear, then **Parks**.
 4. **Weather.** Tap the gear, then **Weather**, and add your town. The first place in the list is the one on the home board.
 5. **Countdowns and meals.** In Google Calendar (or iCloud), make a calendar called Countdowns and one called Meals, and make sure the iPad shows them. Then tap the gear, choose **Countdowns** and **Meals**, and pick each calendar. Add one event per countdown or dinner, from any phone. Start a name with an emoji, such as 🎢 Epic Universe or 🌮 Taco night, to give it a picture. These calendars stay off the Calendar tile.
-6. **Photo frame.** Tap the gear, then **Photo frame**, and choose an album. A shared iCloud album lets anyone add photos from their iPhone.
-7. **On the wall.** Keep the iPad plugged in. To stop anyone leaving the app, turn on Guided Access in the iPad's Settings under Accessibility, then triple-click the top button while Aurora is open.
+6. **Park days.** Put the visit on the calendar, named for the park, as an all-day event or one that lasts three hours or more: "Magic Kingdom day", "EPCOT with Grandma", "🎢 Epic Universe". Shorter events, such as a dining reservation, do not count.
+7. **Morning briefing.** Tap the gear, then **Morning briefing**, switch on **Read it aloud each morning**, and pick a time. **Play it now** shows what it sounds like.
+8. **Photo frame.** Tap the gear, then **Photo frame**, and choose an album. A shared iCloud album lets anyone add photos from their iPhone.
+9. **On the wall.** Keep the iPad plugged in. To stop anyone leaving the app, turn on Guided Access in the iPad's Settings under Accessibility, then triple-click the top button while Aurora is open.
 
 ## Where the data comes from
 
 | Data | Source | Notes |
 |---|---|---|
 | Ride waits and park hours | [ThemeParks.wiki](https://themeparks.wiki) | A free community project. The numbers are unofficial, and can lag or be wrong. |
-| Weather | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, licensed CC BY 4.0. No key needed. |
+| Weather | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, licensed CC BY 4.0. No key needed. On a park day, also the forecast at the park. |
 | Weather warnings | [National Weather Service](https://www.weather.gov/documentation/services-web-api) | Free and public, for the United States and its territories. |
+| Typical waits | Learned on the iPad from the ride waits | About a kilobyte per ride, kept on the iPad. Settings → Parks can switch learning off or forget what was learned. |
 | Photos | The Photos library on the iPad | Read only, from the album you choose. Photos never leave the device. |
 | Calendar | The calendars on the iPad | Read through EventKit. Events never leave the device. |
 

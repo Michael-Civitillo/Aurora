@@ -60,7 +60,7 @@ For a module that loads data, read `App/Modules/Parks`. It shows the pattern the
 A module can also take part in the rest of the hub, through optional members of `HubModule`:
 
 - `boardWeight` says how much height the tile wants beside others in its column. Small tiles use the default of 1; the calendar and parks lists use 2.
-- `banner()` puts something urgent across the top of the home board, as the weather tile does for a tornado warning. Return nil when there is nothing to say.
+- `banner()` puts something across the top of the home board that cannot wait, as the weather tile does for a tornado warning and the parks tile does on a park day. Return nil when there is nothing to say.
 - `ambient()` adds a line to the photo frame, as the meals tile does with tonight's dinner.
 
 Modules that show calendar events get them from `hub.calendarService`, which the Calendar, Countdowns and Meals tiles share; see `App/Modules/Meals` for a small example.
@@ -70,6 +70,10 @@ A module's own options need a home in `HubSettings` (in AuroraCore). Give every 
 ## Adding a Siri question
 
 Siri questions live in `App/Siri`. Write the sentence Siri speaks as a function in `SpokenAnswers` (in AuroraCore), with a test, then add an `AppIntent` that calls it and a phrase in `AuroraShortcuts`. Every phrase must contain `\(.applicationName)`. Siri can ask while Aurora is closed, so read data fresh through `SiriData` rather than from the running app.
+
+## Adding to the morning briefing
+
+The briefing's words come from `SpokenAnswers.briefing` in AuroraCore, which reads a `Briefing`: one optional part per tile. `App/Briefing/BriefingComposer.swift` fills it from the tiles that are switched on, and `SiriData.briefingAnswer` fills it from fresh data when Siri asks. To have a tile take part, add a part to `Briefing` and its sentence to `SpokenAnswers.briefing`, with a test, then fill it in both places.
 
 ## Adding a theme
 
