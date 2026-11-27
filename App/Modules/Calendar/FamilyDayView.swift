@@ -84,8 +84,10 @@ struct FamilyDayView: View {
                     }
                     .scrollIndicators(.hidden)
                     .onAppear {
-                        if isToday {
-                            let hour = NightSchedule.minuteOfDay(for: now, in: .current) / 60
+                        guard isToday else { return }
+                        let hour = NightSchedule.minuteOfDay(for: now, in: .current) / 60
+                        // After the first layout, so the rows to scroll to have their places.
+                        DispatchQueue.main.async {
                             scroller.scrollTo(min(max(hour - 1, hours.lowerBound), hours.upperBound - 1), anchor: .top)
                         }
                     }
@@ -134,16 +136,19 @@ struct FamilyDayView: View {
         let height = CGFloat(hours.count) * hourHeight
         let y = { (hour: Double) in CGFloat(hour - Double(hours.lowerBound)) * hourHeight }
         return HStack(alignment: .top, spacing: spacing) {
-            ZStack(alignment: .topTrailing) {
+            // A row per hour, labelled just under its line. The rows are what the grid
+            // scrolls to, so they sit in their real places rather than being offset.
+            VStack(spacing: 0) {
                 ForEach(Array(hours), id: \.self) { hour in
                     Text(hourLabel(hour))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.subdued)
-                        .offset(y: y(Double(hour)) - 8)
+                        .padding(.top, 4)
+                        .frame(width: gutter, height: hourHeight, alignment: .topTrailing)
                         .id(hour)
                 }
             }
-            .frame(width: gutter, height: height, alignment: .topTrailing)
+            .frame(width: gutter, height: height, alignment: .top)
 
             ForEach(Array(columns.enumerated()), id: \.element.id) { index, _ in
                 ZStack(alignment: .topLeading) {

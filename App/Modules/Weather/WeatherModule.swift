@@ -381,7 +381,7 @@ struct WeatherDetailView: View {
                 }
                 if let report {
                     TimelineView(.everyMinute) { timeline in
-                        forecast(report, now: timeline.date)
+                        nearTerm(report, now: timeline.date)
                     }
                 } else if store.places.isEmpty {
                     ContentUnavailableView(
@@ -395,6 +395,15 @@ struct WeatherDetailView: View {
                         .padding(22)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .hubCard()
+                }
+                // The radar comes from another service, so it shows even when the forecast cannot.
+                if hub.settings.weather.showsRadar, let place = selectedPlace {
+                    RadarCard(place: place)
+                }
+                if let report {
+                    TimelineView(.everyMinute) { timeline in
+                        week(report, now: timeline.date)
+                    }
                 }
                 Text("Weather data by Open-Meteo.com")
                     .font(.footnote)
@@ -420,7 +429,8 @@ struct WeatherDetailView: View {
         selectedPlace.flatMap { store.reports[$0.id] }
     }
 
-    private func forecast(_ report: WeatherReport, now: Date) -> some View {
+    /// Now and the next hours.
+    private func nearTerm(_ report: WeatherReport, now: Date) -> some View {
         VStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 18) {
                 CurrentConditions(report: report, now: now, isLarge: true)
@@ -445,23 +455,22 @@ struct WeatherDetailView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
             .hubCard()
-
-            if hub.settings.weather.showsRadar {
-                RadarCard(place: report.place)
-            }
-
-            VStack(alignment: .leading, spacing: 14) {
-                Text("This week")
-                    .font(.title3.weight(.bold))
-                let days = report.upcomingDays(from: now, count: 7)
-                ForEach(days) { day in
-                    DayRow(day: day, isToday: day.day == days.first?.day, timeZone: report.timeZone)
-                }
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .hubCard()
         }
+    }
+
+    /// The week ahead.
+    private func week(_ report: WeatherReport, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("This week")
+                .font(.title3.weight(.bold))
+            let days = report.upcomingDays(from: now, count: 7)
+            ForEach(days) { day in
+                DayRow(day: day, isToday: day.day == days.first?.day, timeZone: report.timeZone)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .hubCard()
     }
 }
 
