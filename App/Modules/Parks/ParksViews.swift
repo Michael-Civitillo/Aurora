@@ -301,6 +301,7 @@ struct ParksDetailView: View {
 
     private static let favoritesID = "favorites"
     private static let parkDayID = "park-day"
+    private static let showsID = "shows"
 
     var body: some View {
         VStack(spacing: 16) {
@@ -309,6 +310,8 @@ struct ParksDetailView: View {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if selection == Self.parkDayID, let featured = store.featuredParkDay {
                         ParkDayPlanView(store: store, featured: featured) { openRide = $0 }
+                    } else if selection == Self.showsID {
+                        ParkShowsOverview(store: store)
                     } else if selection == Self.favoritesID || selection == Self.parkDayID {
                         favoritesSection
                     } else {
@@ -366,6 +369,7 @@ struct ParksDetailView: View {
                     )
                 }
                 chip(id: Self.favoritesID, title: "Favorites", symbol: "star.fill")
+                chip(id: Self.showsID, title: "Shows", symbol: "theatermasks.fill")
                 ForEach(store.followedParks) { park in
                     chip(id: park.id, title: park.name, symbol: nil)
                 }
@@ -413,6 +417,22 @@ struct ParksDetailView: View {
     private func parkSection(parkID: String) -> some View {
         let rows = store.rows(for: parkID)
         ParkHoursHeader(schedule: store.schedules[parkID], pulse: store.pulse(for: parkID))
+        let lineup = store.lineup(for: parkID)
+        if !lineup.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Parades and fireworks today", systemImage: "sparkles")
+                    .font(.headline)
+                    .foregroundStyle(Color(PaletteColor.grape))
+                ShowLineupView(
+                    lineup: lineup,
+                    timeZone: store.parkTimeZone(parkID),
+                    now: Date(),
+                    afterHoursTitle: store.afterHoursTitle(for: parkID)
+                )
+            }
+            .padding(18)
+            .background(Color(PaletteColor.grape).opacity(0.12), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
         if rows.isEmpty {
             ContentUnavailableView(
                 "Nothing to show yet",

@@ -154,6 +154,18 @@ struct ParkHoursIntent: AppIntent {
     }
 }
 
+struct ParkShowsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Parades and Fireworks"
+
+    @Parameter(title: "Park", requestValueDialog: IntentDialog("Which park?"))
+    var park: ParkEntity
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let answer = await SiriData.parkShowsAnswer(parkID: park.id, name: park.name, destinationID: park.destinationID)
+        return .result(dialog: "\(answer)")
+    }
+}
+
 struct DinnerTonightIntent: AppIntent {
     static let title: LocalizedStringResource = "Dinner Tonight"
 
@@ -236,6 +248,16 @@ struct AuroraShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Park Hours",
             systemImageName: "ticket"
+        )
+        AppShortcut(
+            intent: ParkShowsIntent(),
+            phrases: [
+                "When are the fireworks at \(\.$park) in \(.applicationName)",
+                "When is the parade at \(\.$park) in \(.applicationName)",
+                "Check parade times in \(.applicationName)",
+            ],
+            shortTitle: "Parades and Fireworks",
+            systemImageName: "sparkles"
         )
         AppShortcut(
             intent: DinnerTonightIntent(),
