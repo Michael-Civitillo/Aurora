@@ -49,6 +49,12 @@ struct RootView: View {
                     .hubAppearance(hub.theme)
                     .nightDimming()
             }
+            .fullScreenCover(isPresented: emergencyBinding) {
+                // Never dimmed: it may be read during a phone call at night.
+                EmergencyView()
+                    .environment(hub)
+                    .hubAppearance(hub.theme)
+            }
             .sheet(isPresented: $bindableHub.isShowingSettings) {
                 SettingsView()
                     .environment(hub)
@@ -71,6 +77,15 @@ struct RootView: View {
                 default: break
                 }
             }
+    }
+
+    private var emergencyBinding: Binding<Bool> {
+        Binding(
+            get: { hub.isShowingEmergency },
+            set: { isShowing in
+                if !isShowing { hub.closeEmergency() }
+            }
+        )
     }
 }
 

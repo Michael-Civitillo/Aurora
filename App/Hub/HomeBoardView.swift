@@ -115,6 +115,7 @@ private struct HeaderRow: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
+            EmergencyButton()
             Button {
                 hub.isShowingSettings = true
             } label: {

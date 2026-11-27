@@ -23,6 +23,8 @@ public struct HubSettings: Hashable, Codable, Sendable {
     public var photoFrame: PhotoFrameSettings
     public var briefing: BriefingSettings
     public var traffic: TrafficSettings
+    /// The babysitter's page: numbers to call, allergies and doctors.
+    public var emergency: EmergencyInfo
 
     public init(
         schemaVersion: Int = HubSettings.currentSchemaVersion,
@@ -39,7 +41,8 @@ public struct HubSettings: Hashable, Codable, Sendable {
         meals: MealSettings = MealSettings(),
         photoFrame: PhotoFrameSettings = PhotoFrameSettings(),
         briefing: BriefingSettings = BriefingSettings(),
-        traffic: TrafficSettings = TrafficSettings()
+        traffic: TrafficSettings = TrafficSettings(),
+        emergency: EmergencyInfo = EmergencyInfo()
     ) {
         self.schemaVersion = schemaVersion
         self.family = family
@@ -56,11 +59,12 @@ public struct HubSettings: Hashable, Codable, Sendable {
         self.photoFrame = photoFrame
         self.briefing = briefing
         self.traffic = traffic
+        self.emergency = emergency
     }
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion, family, modules, themeID, units, timeStyle, calendar, weather, parks, hubMode
-        case countdowns, meals, photoFrame, briefing, traffic
+        case countdowns, meals, photoFrame, briefing, traffic, emergency
     }
 
     public init(from decoder: any Decoder) throws {
@@ -80,6 +84,7 @@ public struct HubSettings: Hashable, Codable, Sendable {
         photoFrame = container.value(.photoFrame, default: PhotoFrameSettings())
         briefing = container.value(.briefing, default: BriefingSettings())
         traffic = container.value(.traffic, default: TrafficSettings())
+        emergency = container.value(.emergency, default: EmergencyInfo())
     }
 
     /// Lines the saved tile list up with the modules this build of the app contains:

@@ -30,6 +30,7 @@ The screenshots show demo mode: a made-up family, with live weather and waits.
 - **Weather.** Current conditions, the next hours and the week ahead for the places you save, with a tip for the day when one applies, and an animated rain radar of the last hour. Severe and extreme National Weather Service warnings, such as a tornado warning, show as a banner across the board (US places only).
 - **Photo frame.** When nobody has touched the iPad for a while, photos from an album you choose fill the screen, with the clock, the weather, tonight's dinner and the next countdown on top. At night, a dim clock drifts around the screen instead.
 - **Morning briefing.** At a time you choose, Aurora says good morning and reads the day aloud, with the words on screen: the weather and any warning, a park day, what's on the calendar, dinner, and the next countdown.
+- **Emergency page.** A red button beside Settings opens what a babysitter needs: the number to call and your address in large type, parents' and family numbers, each person's allergies and medicines, and your doctors, with Poison Control already listed. Tapping a number shows it large, with a code the sitter's phone can scan to call it. The page never dims or closes on its own.
 - **Siri.** Ask "What's happening today in Aurora?", "How long is the drive to Magic Kingdom in Aurora?", "What's the wait for Slinky Dog Dash in Aurora?", "When does Magic Kingdom close in Aurora?", "When are the fireworks at EPCOT in Aurora?", "What's for dinner in Aurora?" or "How many sleeps until Christmas in Aurora?". Settings → Ask Siri lists every question.
 - **Hub mode.** Keeps the screen awake, dims it at night, and returns to the home board when nobody is using it.
 - **Yours to shape.** Switch tiles on and off, reorder them, pick a theme, choose units and a 12 or 24 hour clock.
@@ -57,14 +58,15 @@ To see a full board before setting anything up, launch with the demo family: in 
 1. **Calendar.** On the iPad, add your calendar account in Settings → Calendar → Accounts (from iPadOS 18, Settings → Apps → Calendar → Calendar Accounts). Switching on Calendars alone is enough. Then open Aurora and tap **Connect Calendar** on the calendar tile.
    Shared Google calendars only reach the iPad once you tick them at `calendar.google.com/calendar/syncselect`.
 2. **Family.** Tap the gear, then **Family**. Add each person, pick their color and emoji, and link their calendars.
-3. **Parks.** Open the parks tile and star the rides your family cares about. To follow other parks, tap the gear, then **Parks**.
-4. **Traffic.** Tap **Use This iPad's Location** on the traffic tile, or choose an address instead: tap the gear, then **Traffic**.
-5. **Weather.** Tap the gear, then **Weather**, and add your town. The first place in the list is the one on the home board.
-6. **Countdowns and meals.** In Google Calendar (or iCloud), make a calendar called Countdowns and one called Meals, and make sure the iPad shows them. Then tap the gear, choose **Countdowns** and **Meals**, and pick each calendar. Add one event per countdown or dinner, from any phone. Start a name with an emoji, such as 🎢 Epic Universe or 🌮 Taco night, to give it a picture. These calendars stay off the Calendar tile.
-7. **Park days.** Put the visit on the calendar, named for the park, as an all-day event or one that lasts three hours or more: "Magic Kingdom day", "EPCOT with Grandma", "🎢 Epic Universe". Shorter events, such as a dining reservation, do not count.
-8. **Morning briefing.** Tap the gear, then **Morning briefing**, switch on **Read it aloud each morning**, and pick a time. **Play it now** shows what it sounds like.
-9. **Photo frame.** Tap the gear, then **Photo frame**, and choose an album. A shared iCloud album lets anyone add photos from their iPhone.
-10. **On the wall.** Keep the iPad plugged in. To stop anyone leaving the app, turn on Guided Access in the iPad's Settings under Accessibility, then triple-click the top button while Aurora is open.
+3. **Emergency page.** Tap the gear, then **Emergency info**. Add your address, the numbers to call, each person's allergies and medicines, and your doctors. Show a new babysitter the red button beside the gear.
+4. **Parks.** Open the parks tile and star the rides your family cares about. To follow other parks, tap the gear, then **Parks**.
+5. **Traffic.** Tap **Use This iPad's Location** on the traffic tile, or choose an address instead: tap the gear, then **Traffic**.
+6. **Weather.** Tap the gear, then **Weather**, and add your town. The first place in the list is the one on the home board.
+7. **Countdowns and meals.** In Google Calendar (or iCloud), make a calendar called Countdowns and one called Meals, and make sure the iPad shows them. Then tap the gear, choose **Countdowns** and **Meals**, and pick each calendar. Add one event per countdown or dinner, from any phone. Start a name with an emoji, such as 🎢 Epic Universe or 🌮 Taco night, to give it a picture. These calendars stay off the Calendar tile.
+8. **Park days.** Put the visit on the calendar, named for the park, as an all-day event or one that lasts three hours or more: "Magic Kingdom day", "EPCOT with Grandma", "🎢 Epic Universe". Shorter events, such as a dining reservation, do not count.
+9. **Morning briefing.** Tap the gear, then **Morning briefing**, switch on **Read it aloud each morning**, and pick a time. **Play it now** shows what it sounds like.
+10. **Photo frame.** Tap the gear, then **Photo frame**, and choose an album. A shared iCloud album lets anyone add photos from their iPhone.
+11. **On the wall.** Keep the iPad plugged in. To stop anyone leaving the app, turn on Guided Access in the iPad's Settings under Accessibility, then triple-click the top button while Aurora is open.
 
 ## Where the data comes from
 
@@ -78,6 +80,7 @@ To see a full board before setting anything up, launch with the demo family: in 
 | Typical waits | Learned on the iPad from the ride waits | About a kilobyte per ride, kept on the iPad. Settings → Parks can switch learning off or forget what was learned. |
 | Photos | The Photos library on the iPad | Read only, from the album you choose. Photos never leave the device. |
 | Calendar | The calendars on the iPad | Read through EventKit. Events never leave the device. |
+| Emergency info | What you type in Settings | Kept in Aurora's settings file on the iPad and never sent anywhere. Anyone at the iPad can see it. |
 
 Aurora is not affiliated with, endorsed by, or sponsored by The Walt Disney Company, Universal Destinations & Experiences, or any park operator. Park and attraction names belong to their owners and appear only to identify them.
 
