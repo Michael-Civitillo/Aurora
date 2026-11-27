@@ -83,7 +83,7 @@ struct RadarCard: View {
             if hub.isDemo {
                 // TEMPORARY: tile counts for the smoke test.
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(RadarTileLoader.summary)
+                    Text(RadarTileCache.shared.summary)
                         .font(.footnote)
                         .foregroundStyle(.subdued)
                 }
@@ -135,8 +135,9 @@ struct RadarCard: View {
 
 // MARK: Map
 
-/// A map around a place with every radar frame laid over it, all but one hidden, so
-/// stepping through the frames does not wait for tiles to load each time.
+/// A map around a place with one radar frame laid over it at a time. Every frame's tiles
+/// are fetched once and kept in memory, and fetched ahead when the map settles, so
+/// stepping through the frames costs no requests after the first pass.
 struct RadarMapView: UIViewRepresentable {
     let place: Place
     let maps: RadarMaps
@@ -165,46 +166,41 @@ struct RadarMapView: UIViewRepresentable {
         pin.coordinate = center
         pin.title = place.name
         map.addAnnotation(pin)
-        context.coordinator.show(frames, of: maps, visibleIndex: visibleIndex, on: map)
+        context.coordinator.update(maps: maps, frames: frames, visibleIndex: visibleIndex, on: map)
         return map
     }
 
     func updateUIView(_ map: MKMapView, context: Context) {
-        context.coordinator.show(frames, of: maps, visibleIndex: visibleIndex, on: map)
+        context.coordinator.update(maps: maps, frames: frames, visibleIndex: visibleIndex, on: map)
     }
 
     @MainActor
     final class Coordinator: NSObject, MKMapViewDelegate {
-        /// One overlay per frame, by the frame's path.
-        private var overlays: [String: RadarTileOverlay] = [:]
-        private var visiblePath: String?
+        private var maps: RadarMaps?
+        private var frames: [RadarFrame] = []
+        private var shown: RadarTileOverlay?
 
-        private static let shown: CGFloat = 0.8
-        /// Hidden frames are drawn almost invisibly rather than not at all, so their tiles
-        /// load in the background and each frame is ready the moment its turn comes.
-        private static let hidden: CGFloat = 0.01
-
-        func show(_ frames: [RadarFrame], of maps: RadarMaps, visibleIndex: Int, on map: MKMapView) {
-            let wanted = Set(frames.map(\.path))
-            for (path, overlay) in overlays where !wanted.contains(path) {
-                map.removeOverlay(overlay)
-                overlays[path] = nil
-            }
-            for frame in frames where overlays[frame.path] == nil {
+        func update(maps: RadarMaps, frames: [RadarFrame], visibleIndex: Int, on map: MKMapView) {
+            let isNewList = frames != self.frames
+            self.maps = maps
+            self.frames = frames
+            guard let frame = frames.indices.contains(visibleIndex) ? frames[visibleIndex] : frames.last else { return }
+            if shown?.frame != frame {
                 let overlay = RadarTileOverlay(maps: maps, frame: frame)
-                overlays[frame.path] = overlay
+                // The new frame goes on before the old one comes off, so the map is never bare.
                 map.addOverlay(overlay, level: .aboveRoads)
+                if let shown {
+                    map.removeOverlay(shown)
+                }
+                shown = overlay
             }
-            let visible = frames.indices.contains(visibleIndex) ? frames[visibleIndex].path : frames.last?.path
-            guard visible != visiblePath else { return }
-            let previous = visiblePath
-            visiblePath = visible
-            // Only the frame going and the frame coming change.
-            for (path, overlay) in overlays where path == previous || path == visible {
-                guard let renderer = map.renderer(for: overlay) else { continue }
-                renderer.alpha = path == visible ? Self.shown : Self.hidden
-                renderer.setNeedsDisplay()
+            if isNewList {
+                prefetch(on: map)
             }
+        }
+
+        func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
+            prefetch(on: mapView)
         }
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer {
@@ -212,8 +208,34 @@ struct RadarMapView: UIViewRepresentable {
                 return MKOverlayRenderer(overlay: overlay)
             }
             let renderer = MKTileOverlayRenderer(tileOverlay: tiles)
-            renderer.alpha = tiles.frame.path == visiblePath ? Self.shown : Self.hidden
+            renderer.alpha = 0.8
             return renderer
+        }
+
+        /// Fetches the zoom-7 tiles under the map for every frame, so each frame is ready
+        /// before its turn. Zoomed far out, MapKit fetches what it needs as it draws.
+        private func prefetch(on map: MKMapView) {
+            guard let maps, !frames.isEmpty else { return }
+            let region = map.region
+            let zoom = RadarMaps.maxZoom
+            let top = region.center.latitude + region.span.latitudeDelta / 2
+            let bottom = region.center.latitude - region.span.latitudeDelta / 2
+            let left = region.center.longitude - region.span.longitudeDelta / 2
+            let right = region.center.longitude + region.span.longitudeDelta / 2
+            let northWest = MapTiles.tile(latitude: top, longitude: left, zoom: zoom)
+            let southEast = MapTiles.tile(latitude: bottom, longitude: right, zoom: zoom)
+            guard northWest.x <= southEast.x, northWest.y <= southEast.y,
+                  (southEast.x - northWest.x + 1) * (southEast.y - northWest.y + 1) <= 12
+            else { return }
+            let pixels = map.traitCollection.displayScale >= 2 ? 512 : 256
+            for frame in frames {
+                for x in northWest.x...southEast.x {
+                    for y in northWest.y...southEast.y {
+                        guard let url = maps.tileURL(for: frame, tile: TileCoordinate(x: x, y: y, z: zoom), size: pixels) else { continue }
+                        RadarTileCache.shared.data(at: url) { _ in }
+                    }
+                }
+            }
         }
     }
 }
@@ -223,6 +245,13 @@ struct RadarMapView: UIViewRepresentable {
 final class RadarTileOverlay: MKTileOverlay {
     let maps: RadarMaps
     let frame: RadarFrame
+
+    /// Enlarged pieces, so a frame shown again does not cut and enlarge them again.
+    private static let enlarged: NSCache<NSString, NSData> = {
+        let cache = NSCache<NSString, NSData>()
+        cache.countLimit = 600
+        return cache
+    }()
 
     init(maps: RadarMaps, frame: RadarFrame) {
         self.maps = maps
@@ -236,23 +265,27 @@ final class RadarTileOverlay: MKTileOverlay {
     override func loadTile(at path: MKTileOverlayPath, result: @escaping (Data?, (any Error)?) -> Void) {
         let source = MapTiles.source(for: TileCoordinate(x: path.x, y: path.y, z: path.z), maxZoom: RadarMaps.maxZoom)
         let pixels = path.contentScaleFactor >= 2 ? 512 : 256
-        RadarTileLoader.note(asked: 1)
         guard let url = maps.tileURL(for: frame, tile: source.tile, size: pixels) else {
-            RadarTileLoader.note(failed: 1)
             result(nil, nil)
             return
         }
-        RadarTileLoader.data(at: url) { data in
+        let key = "\(url.absoluteString)#\(source.cropX),\(source.cropY),\(source.cropSize)" as NSString
+        if let tile = Self.enlarged.object(forKey: key) {
+            result(tile as Data, nil)
+            return
+        }
+        RadarTileCache.shared.data(at: url) { data in
             guard let data else {
-                RadarTileLoader.note(failed: 1)
                 result(nil, nil)
                 return
             }
-            let tile = source.cropSize >= 1 ? data : Self.enlarge(data, source: source, pixels: pixels)
-            if tile == nil {
-                RadarTileLoader.note(failed: 1)
-            } else {
-                RadarTileLoader.note(loaded: 1)
+            guard source.cropSize < 1 else {
+                result(data, nil)
+                return
+            }
+            let tile = Self.enlarge(data, source: source, pixels: pixels)
+            if let tile {
+                Self.enlarged.setObject(tile as NSData, forKey: key)
             }
             result(tile, nil)
         }
@@ -275,40 +308,68 @@ final class RadarTileOverlay: MKTileOverlay {
     }
 }
 
-/// Fetches radar tiles, keeping them on disk: a frame's tiles never change.
-enum RadarTileLoader {
-    private static let session: URLSession = {
+/// Radar tiles, fetched once each and kept in memory. A request for a tile already on
+/// its way joins it rather than being sent again: a frame's tiles never change, and
+/// RainViewer's free service allows about a hundred requests a minute.
+final class RadarTileCache: @unchecked Sendable {
+    static let shared = RadarTileCache()
+
+    private let session: URLSession = {
         let configuration = URLSessionConfiguration.default
-        configuration.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 64 << 20)
+        configuration.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 64 << 20)
         configuration.requestCachePolicy = .returnCacheDataElseLoad
         configuration.timeoutIntervalForRequest = 20
         configuration.httpAdditionalHeaders = ["User-Agent": URLSessionHTTPClient.defaultUserAgent]
         return URLSession(configuration: configuration)
     }()
+    private let lock = NSLock()
+    private var tiles: [URL: Data] = [:]
+    private var order: [URL] = []
+    private var waiting: [URL: [(Data?) -> Void]] = [:]
+    private let limit = 400
+    // TEMPORARY: counts for the smoke test.
+    private var requests = 0
+    private var failures = 0
 
-    // TEMPORARY: tile counts for the smoke test.
-    private static let lock = NSLock()
-    private static var counts = (asked: 0, loaded: 0, failed: 0)
-
-    static func note(asked: Int = 0, loaded: Int = 0, failed: Int = 0) {
+    func data(at url: URL, completion: @escaping (Data?) -> Void) {
         lock.lock()
-        counts.asked += asked
-        counts.loaded += loaded
-        counts.failed += failed
+        if let tile = tiles[url] {
+            lock.unlock()
+            completion(tile)
+            return
+        }
+        if waiting[url] != nil {
+            waiting[url]?.append(completion)
+            lock.unlock()
+            return
+        }
+        waiting[url] = [completion]
+        requests += 1
         lock.unlock()
-    }
-
-    static var summary: String {
-        lock.lock()
-        defer { lock.unlock() }
-        return "Tiles asked \(counts.asked), loaded \(counts.loaded), failed \(counts.failed)"
-    }
-
-    static func data(at url: URL, completion: @escaping (Data?) -> Void) {
         session.dataTask(with: url) { data, response, _ in
             let isOK = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
-            completion(isOK ? data : nil)
+            let tile = isOK ? data : nil
+            self.lock.lock()
+            let callbacks = self.waiting.removeValue(forKey: url) ?? []
+            if let tile {
+                self.tiles[url] = tile
+                self.order.append(url)
+                if self.order.count > self.limit {
+                    self.tiles[self.order.removeFirst()] = nil
+                }
+            } else {
+                self.failures += 1
+            }
+            self.lock.unlock()
+            callbacks.forEach { $0(tile) }
         }
         .resume()
+    }
+
+    // TEMPORARY: counts for the smoke test.
+    var summary: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return "Tile requests \(requests), failed \(failures), kept \(tiles.count)"
     }
 }
