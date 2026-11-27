@@ -110,11 +110,14 @@ private struct HeaderRow: View {
             if layout == .wide {
                 FamilyStrip(size: 52)
             }
-            Text(ClockText.time(now, style: hub.settings.timeStyle))
+            let clock = ClockText.time(now, style: hub.settings.timeStyle)
+            Text(clock)
                 .font(.system(size: clockSize, weight: .heavy))
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
+                .contentTransition(.numericText())
+                .animation(.smooth(duration: 0.6), value: clock)
             EmergencyButton()
             Button {
                 hub.isShowingSettings = true
@@ -122,7 +125,10 @@ private struct HeaderRow: View {
                 Image(systemName: "gearshape.fill")
                     .font(.title2)
                     .frame(width: 52, height: 52)
-                    .background(.thinMaterial, in: Circle())
+                    .background(.regularMaterial, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1)
+                    }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Settings")
@@ -194,17 +200,11 @@ struct TileCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: module.symbol)
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Color(module.tint), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                IconChip(symbol: module.symbol, tint: module.tint, size: 36)
                 Text(module.title)
-                    .font(.title2.weight(.bold))
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.headline)
-                    .foregroundStyle(.tertiary)
+                    .font(.title3.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
             }
             // The tile may only use the room it was given; anything more is cut off,
             // so a crowded board never pushes one tile over another.
@@ -214,7 +214,9 @@ struct TileCard: View {
         }
         .padding(22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .hubCard()
+        // Each tile is washed with its own color, so the board reads at a glance.
+        .hubCard(tint: module.tint)
+        .environment(\.hubTint, module.tint)
         .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .onTapGesture { hub.open(module) }
         .accessibilityAction(named: "Open \(module.title)") { hub.open(module) }

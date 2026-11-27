@@ -105,7 +105,7 @@ struct MealsTile: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Tonight")
                 .font(.headline)
-                .foregroundStyle(Color(PaletteColor.tangerine))
+                .foregroundStyle(PaletteColor.tangerine.ink)
             if let tonight = store.tonight {
                 MealTitle(meal: tonight, size: .large)
             } else {
@@ -212,7 +212,7 @@ struct MealsDetailView: View {
                         HStack {
                             Text(DayText.title(for: day.day, today: today))
                                 .font(.title3.weight(.bold))
-                                .foregroundStyle(day.day == today ? AnyShapeStyle(Color(PaletteColor.tangerine)) : AnyShapeStyle(.primary))
+                                .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.tangerine.ink) : AnyShapeStyle(.primary))
                             Text(DayText.monthDay(day.day))
                                 .font(.subheadline)
                                 .foregroundStyle(.subdued)

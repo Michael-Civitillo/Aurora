@@ -100,6 +100,19 @@ struct ModuleScreen: View {
                 if let module = hub.module(moduleID) {
                     module.detail()
                         .navigationTitle(module.title)
+                        .toolbar {
+                            ToolbarItem(placement: .principal) {
+                                HStack(spacing: 10) {
+                                    IconChip(symbol: module.symbol, tint: module.tint, size: 28)
+                                    Text(module.title)
+                                        .font(.headline)
+                                }
+                                .accessibilityElement(children: .combine)
+                                .accessibilityAddTraits(.isHeader)
+                            }
+                        }
+                        // The screen's cards take on a soft wash of the tile's color.
+                        .environment(\.hubTint, module.tint)
                 } else {
                     ContentUnavailableView("This tile is no longer available", systemImage: "questionmark.square.dashed")
                 }

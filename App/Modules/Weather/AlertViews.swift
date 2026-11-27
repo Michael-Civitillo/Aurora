@@ -28,6 +28,14 @@ extension WeatherAlert.Severity {
         case .minor, .unknown: Color(PaletteColor.sunshine)
         }
     }
+
+    /// White reads on red; the orange and yellow of lesser warnings need dark text.
+    var textColor: Color {
+        switch self {
+        case .extreme, .severe: .white
+        case .moderate, .minor, .unknown: Color.black.opacity(0.85)
+        }
+    }
 }
 
 enum AlertText {
@@ -83,10 +91,17 @@ struct AlertBanner: View {
                     Image(systemName: "chevron.right")
                         .font(.headline)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(alert.severity.textColor)
                 .padding(.horizontal, 22)
                 .padding(.vertical, 14)
-                .background(alert.severity.color, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    shape
+                        .fill(alert.severity.color)
+                        .overlay {
+                            shape.fill(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                        }
+                }
                 .shadow(color: alert.severity.color.opacity(0.4), radius: 14, y: 6)
             }
             .buttonStyle(.plain)

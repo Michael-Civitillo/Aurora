@@ -113,7 +113,7 @@ struct TrafficTile: View {
             }
             Spacer(minLength: 0)
             if store.home != nil {
-                FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+                FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 15 * 60)
             }
         }
     }

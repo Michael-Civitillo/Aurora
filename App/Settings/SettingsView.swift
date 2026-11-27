@@ -12,37 +12,37 @@ struct SettingsView: View {
                     NavigationLink {
                         FamilySettingsView()
                     } label: {
-                        Label("Family", systemImage: "person.2.fill")
+                        SettingsLabel("Family", symbol: "person.2.fill", tint: .mint)
                     }
                     NavigationLink {
                         EmergencySettingsView()
                     } label: {
-                        Label("Emergency info", systemImage: "staroflife.fill")
+                        SettingsLabel("Emergency info", symbol: "staroflife.fill", color: EmergencyStyle.red)
                     }
                     NavigationLink {
                         BoardSettingsView()
                     } label: {
-                        Label("Home board and look", systemImage: "square.grid.2x2.fill")
+                        SettingsLabel("Home board and look", symbol: "square.grid.2x2.fill", tint: .ocean)
                     }
                     NavigationLink {
                         HubModeSettingsView()
                     } label: {
-                        Label("Hub mode", systemImage: "moon.zzz.fill")
+                        SettingsLabel("Hub mode", symbol: "moon.zzz.fill", tint: .grape)
                     }
                     NavigationLink {
                         PhotoFrameSettingsView()
                     } label: {
-                        Label("Photo frame", systemImage: "photo.on.rectangle.angled")
+                        SettingsLabel("Photo frame", symbol: "photo.on.rectangle.angled", tint: .bubblegum)
                     }
                     NavigationLink {
                         BriefingSettingsView()
                     } label: {
-                        Label("Morning briefing", systemImage: "sunrise.fill")
+                        SettingsLabel("Morning briefing", symbol: "sunrise.fill", tint: .tangerine)
                     }
                     NavigationLink {
                         SiriHelpView()
                     } label: {
-                        Label("Ask Siri", systemImage: "waveform")
+                        SettingsLabel("Ask Siri", symbol: "waveform", tint: .orchid)
                     }
                 }
 
@@ -56,7 +56,7 @@ struct SettingsView: View {
                     NavigationLink {
                         AboutView()
                     } label: {
-                        Label("About and credits", systemImage: "info.circle.fill")
+                        SettingsLabel("About and credits", symbol: "info", color: .gray)
                     }
                 }
 
@@ -81,8 +81,9 @@ struct SettingsView: View {
         if let pane = module.settingsPane() {
             NavigationLink {
                 pane
+                    .environment(\.hubTint, module.tint)
             } label: {
-                Label(module.title, systemImage: module.symbol)
+                SettingsLabel(module.title, symbol: module.symbol, tint: module.tint)
             }
         }
     }
@@ -311,7 +312,7 @@ struct BoardSettingsView: View {
                 ForEach(hub.settings.modules) { slot in
                     if let module = hub.module(slot.id) {
                         Toggle(isOn: isEnabled(slot.id)) {
-                            Label(module.title, systemImage: module.symbol)
+                            SettingsLabel(module.title, symbol: module.symbol, tint: module.tint)
                         }
                     }
                 }

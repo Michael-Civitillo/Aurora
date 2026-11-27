@@ -79,6 +79,18 @@ The briefing's words come from `SpokenAnswers.briefing` in AuroraCore, which rea
 
 Themes live in `App/Theme/Theme.swift`. Define another `AuroraTheme` with its sky and light colors and add it to `AuroraTheme.all`. It then appears in Settings.
 
+## How Aurora looks
+
+Aurora aims to be simple and colorful: frosted glass over a moving sky, with each tile in its own color. A few shared pieces in `App/Theme/Theme.swift` keep it that way, so use them rather than styling from scratch.
+
+- **`hubCard()`** is the frosted panel under every tile and screen section. On the home board each tile passes its module's color (`hubCard(tint:)`), which washes the card with that color from its top-left corner. Inside a module's screen, cards take on a lighter wash of the module's color by themselves.
+- **`PaletteColor.ink`** is a palette color for text and symbols. It is deeper on light themes and lighter on dark ones, so it reads on every card. Use it, or `.ink(color)` for any other color, instead of `Color(PaletteColor.coral)` whenever the color is on text. The plain palette colors are for fills, such as chips, pills and bars.
+- **`IconChip`** draws a symbol on a rounded square of color, as on the tiles and in Settings. **`SettingsLabel`** puts one beside a row title in Settings.
+- **`SectionTitle`** heads a section inside a screen, with its symbol in the screen's color.
+- **`FreshnessLabel`** says when data last arrived. On a tile, pass `quietFor:` so it only speaks up when the data is old or something went wrong.
+
+How strong each color's wash can be, and how deep or light its ink must be, is worked out in AuroraCore (`ReadableColor.swift`) from the contrast rules for readable text, and tested there. A new palette color gets readable shades without any tuning.
+
 ## Ground rules
 
 - **Run the tests** before you open a pull request: `swift test --package-path Packages/AuroraCore` for the logic, and Command-U in Xcode for the smoke test that opens every screen. If you add a screen, add a visit to it in `AppUITests/SmokeTests.swift`.

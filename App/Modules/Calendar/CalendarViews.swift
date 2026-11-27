@@ -127,7 +127,7 @@ struct CalendarTile: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(DayText.title(for: day.day, today: today))
                 .font(.headline)
-                .foregroundStyle(day.day == today ? AnyShapeStyle(Color(PaletteColor.coral)) : AnyShapeStyle(.subdued))
+                .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.coral.ink) : AnyShapeStyle(.subdued))
             if day.events.isEmpty {
                 Text("Nothing planned. Enjoy the free day!")
                     .font(.subheadline)
@@ -421,7 +421,7 @@ struct CalendarDetailView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("\(DayText.title(for: day.day, today: today)), \(DayText.monthDay(day.day))")
                             .font(.title3.weight(.bold))
-                            .foregroundStyle(day.day == today ? Color(PaletteColor.coral) : Color.primary)
+                            .foregroundStyle(day.day == today ? PaletteColor.coral.ink : Color.primary)
                         ForEach(day.events) { event in
                             Button {
                                 edit(event)

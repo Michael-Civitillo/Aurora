@@ -6,6 +6,7 @@ import UIKit
 /// The emergency page's colors: a strong red that reads on every theme.
 enum EmergencyStyle {
     static let red = Color(red: 0.84, green: 0.12, blue: 0.17)
+    static let brightRed = Color(red: 0.95, green: 0.3, blue: 0.32)
     static let deepRed = Color(red: 0.6, green: 0.05, blue: 0.12)
 }
 
@@ -23,8 +24,14 @@ struct EmergencyButton: View {
                 .font(.title2.weight(.bold))
                 .foregroundStyle(.white)
                 .frame(width: 52, height: 52)
-                .background(EmergencyStyle.red, in: Circle())
-                .shadow(color: EmergencyStyle.red.opacity(0.35), radius: 8, y: 3)
+                .background(
+                    LinearGradient(colors: [EmergencyStyle.brightRed, EmergencyStyle.red], startPoint: .top, endPoint: .bottom),
+                    in: Circle()
+                )
+                .overlay {
+                    Circle().strokeBorder(.white.opacity(0.3), lineWidth: 1)
+                }
+                .shadow(color: EmergencyStyle.red.opacity(0.45), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Emergency page")
@@ -119,7 +126,7 @@ struct EmergencyView: View {
         ContactsCard(
             title: "Parents and family",
             symbol: "person.2.fill",
-            color: Color(PaletteColor.coral),
+            tint: .coral,
             contacts: info.contacts.filter { !$0.isBlank },
             emptyText: "No numbers added yet.",
             onTap: { calling = $0 }
@@ -130,7 +137,7 @@ struct EmergencyView: View {
         ContactsCard(
             title: "Doctors and help lines",
             symbol: "stethoscope",
-            color: Color(PaletteColor.ocean),
+            tint: .ocean,
             contacts: info.doctors.filter { !$0.isBlank },
             emptyText: "No doctors added yet.",
             onTap: { calling = $0 }
@@ -171,14 +178,14 @@ struct EmergencyView: View {
 
     private var notesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            EmergencyCardTitle(title: "Notes for the sitter", symbol: "note.text", color: Color(PaletteColor.tangerine))
+            EmergencyCardTitle(title: "Notes for the sitter", symbol: "note.text", color: PaletteColor.tangerine.ink)
             Text(info.notes.trimmingCharacters(in: .whitespacesAndNewlines))
                 .font(.title3.weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .hubCard()
+        .hubCard(tint: .tangerine, strength: 0.6)
     }
 
     private var footer: some View {
@@ -257,14 +264,14 @@ private struct EmergencyCardTitle: View {
 private struct ContactsCard: View {
     let title: String
     let symbol: String
-    let color: Color
+    let tint: PaletteColor
     let contacts: [EmergencyContact]
     let emptyText: String
     let onTap: (EmergencyContact) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            EmergencyCardTitle(title: title, symbol: symbol, color: color)
+            EmergencyCardTitle(title: title, symbol: symbol, color: tint.ink)
             if contacts.isEmpty {
                 Text(emptyText)
                     .foregroundStyle(.subdued)
@@ -278,7 +285,7 @@ private struct ContactsCard: View {
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .hubCard()
+        .hubCard(tint: tint, strength: 0.6)
     }
 }
 
@@ -353,12 +360,12 @@ private struct HealthLineView: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol)
-                .foregroundStyle(color)
+                .foregroundStyle(.ink(color))
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(color)
+                    .foregroundStyle(.ink(color))
                 Text(line.text)
                     .font(line.topic == .allergies ? Font.title3.weight(.semibold) : Font.body.weight(.medium))
                     .fixedSize(horizontal: false, vertical: true)
@@ -386,8 +393,8 @@ private struct HealthLineView: View {
     private var color: Color {
         switch line.topic {
         case .allergies: EmergencyStyle.red
-        case .medications: Color(PaletteColor.ocean)
-        case .notes: Color(PaletteColor.grape)
+        case .medications: PaletteColor.ocean.ink
+        case .notes: PaletteColor.grape.ink
         }
     }
 }

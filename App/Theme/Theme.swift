@@ -1,5 +1,6 @@
 import AuroraCore
 import SwiftUI
+import UIKit
 
 extension Color {
     init(_ rgb: RGBColor) {
@@ -124,16 +125,227 @@ extension ShapeStyle where Self == SubduedStyle {
     static var subdued: SubduedStyle { SubduedStyle() }
 }
 
-extension View {
-    /// The frosted, rounded panel every tile and screen section sits on.
-    func hubCard(cornerRadius: CGFloat = 28) -> some View {
-        self
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(.white.opacity(0.14), lineWidth: 1)
+// MARK: Color that reads
+
+extension UIColor {
+    convenience init(_ rgb: RGBColor) {
+        self.init(red: rgb.red, green: rgb.green, blue: rgb.blue, alpha: 1)
+    }
+}
+
+extension PaletteColor {
+    /// This color for text and symbols: deepened on light themes and lightened on dark
+    /// ones, so it reads on every card, even where a card is washed with color.
+    var ink: Color {
+        Self.inks[self] ?? Color(rgb)
+    }
+
+    private static let inks: [PaletteColor: Color] = Dictionary(uniqueKeysWithValues: allCases.map { color in
+        let light = UIColor(color.inkOnLight)
+        let dark = UIColor(color.inkOnDark)
+        return (color, Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light }))
+    })
+}
+
+/// Any color as text or a symbol, adjusted the same way as `PaletteColor.ink` until it
+/// reads on the cards of the current theme.
+struct InkStyle: ShapeStyle {
+    let color: Color
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        let isDark = environment.colorScheme == .dark
+        let resolved = UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: isDark ? .dark : .light))
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return color }
+        let rgb = RGBColor(red: red, green: green, blue: blue)
+        // A card washed with the same color sits a little closer to the text.
+        let background = (isDark ? CardSurface.dark : CardSurface.light).mixed(with: rgb, amount: 0.2)
+        let target = rgb.withLightness(isDark ? 0.94 : 0.12)
+        return Color(rgb.readable(on: background, movingToward: target))
+    }
+}
+
+extension ShapeStyle where Self == InkStyle {
+    /// A color as text, in a shade that reads on this theme's cards.
+    static func ink(_ color: Color) -> InkStyle { InkStyle(color: color) }
+}
+
+// MARK: Cards
+
+private struct HubTintKey: EnvironmentKey {
+    static let defaultValue: PaletteColor? = nil
+}
+
+extension EnvironmentValues {
+    /// The color of the screen a view is on. Cards on it take on a soft wash of it.
+    var hubTint: PaletteColor? {
+        get { self[HubTintKey.self] }
+        set { self[HubTintKey.self] = newValue }
+    }
+}
+
+/// A soft glow of color across a card, strongest at its top-left corner. Its strength
+/// comes from `PaletteColor.darkWashOpacity` and `lightWashOpacity`, which keep text on
+/// it readable, so bright colors such as sunshine wash more lightly than deep ones.
+struct TintWash: View {
+    let tint: PaletteColor
+    /// 1 for a tile on the home board, less for the cards inside a screen.
+    var strength: Double = 1
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let peak = (colorScheme == .dark ? tint.darkWashOpacity : tint.lightWashOpacity) * strength
+        let color = Color(tint)
+        EllipticalGradient(
+            stops: [
+                .init(color: color.opacity(peak), location: 0),
+                .init(color: color.opacity(peak * 0.4), location: 0.55),
+                .init(color: color.opacity(peak * 0.18), location: 1),
+            ],
+            center: .topLeading,
+            startRadiusFraction: 0,
+            endRadiusFraction: 1.25
+        )
+    }
+}
+
+private struct HubCard: ViewModifier {
+    @Environment(\.hubTint) private var screenTint
+    @Environment(\.colorScheme) private var colorScheme
+    let cornerRadius: CGFloat
+    let tint: PaletteColor?
+    let strength: Double?
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let isDark = colorScheme == .dark
+        let wash = tint ?? screenTint
+        content
+            .background {
+                ZStack {
+                    shape.fill(.regularMaterial)
+                    if let wash {
+                        TintWash(tint: wash, strength: strength ?? (tint == nil ? 0.55 : 1))
+                            .clipShape(shape)
+                    }
+                }
             }
-            .shadow(color: .black.opacity(0.16), radius: 16, y: 8)
+            .overlay {
+                // A brighter top edge, as light catches the rim of a pane of glass.
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [.white.opacity(isDark ? 0.3 : 0.85), .white.opacity(isDark ? 0.06 : 0.3)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
+            }
+            // A tile glows softly in its own color; other cards cast a plain shadow.
+            .shadow(
+                color: tint.map { Color($0).opacity(isDark ? 0.3 : 0.26) } ?? Color.black.opacity(isDark ? 0.22 : 0.12),
+                radius: tint == nil ? 16 : 20,
+                y: tint == nil ? 8 : 10
+            )
+    }
+}
+
+extension View {
+    /// The frosted, rounded panel every tile and screen section sits on. A tint washes it
+    /// with color; without one, it takes on the color of the screen it is on, if any.
+    func hubCard(cornerRadius: CGFloat = 28, tint: PaletteColor? = nil, strength: Double? = nil) -> some View {
+        modifier(HubCard(cornerRadius: cornerRadius, tint: tint, strength: strength))
+    }
+}
+
+// MARK: Icons
+
+/// A symbol on a rounded square of color, like the icons in the iPad's Settings app.
+/// Light colors such as sunshine get a dark symbol, so it stays clear.
+struct IconChip: View {
+    let symbol: String
+    let color: Color
+    let darkSymbol: Bool
+    let size: CGFloat
+
+    init(symbol: String, tint: PaletteColor, size: CGFloat = 34) {
+        self.symbol = symbol
+        color = Color(tint)
+        darkSymbol = tint.rgb.prefersDarkText
+        self.size = size
+    }
+
+    init(symbol: String, color: Color, darkSymbol: Bool = false, size: CGFloat = 34) {
+        self.symbol = symbol
+        self.color = color
+        self.darkSymbol = darkSymbol
+        self.size = size
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.47, weight: .bold))
+            .foregroundStyle(darkSymbol ? Color.black.opacity(0.72) : Color.white)
+            .frame(width: size, height: size)
+            .background {
+                shape
+                    .fill(color)
+                    .overlay {
+                        shape.fill(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+/// A heading inside a screen, its symbol in the screen's color.
+struct SectionTitle: View {
+    @Environment(\.hubTint) private var tint
+    let title: String
+    let symbol: String
+
+    init(_ title: String, symbol: String) {
+        self.title = title
+        self.symbol = symbol
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(tint?.ink ?? Color.primary)
+        }
+        .font(.title3.weight(.bold))
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A row title in Settings, with its icon on a chip of color.
+struct SettingsLabel: View {
+    let title: String
+    let chip: IconChip
+
+    init(_ title: String, symbol: String, tint: PaletteColor) {
+        self.title = title
+        chip = IconChip(symbol: symbol, tint: tint, size: 30)
+    }
+
+    init(_ title: String, symbol: String, color: Color) {
+        self.title = title
+        chip = IconChip(symbol: symbol, color: color, size: 30)
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            chip
+        }
     }
 }
 

@@ -84,26 +84,37 @@ private final class PassiveTouchRecognizer: UIGestureRecognizer {
 struct FreshnessLabel: View {
     let updated: Date?
     let problem: String?
+    /// On a tile, nothing shows while the data is younger than this, so the board only
+    /// mentions freshness when something is old or wrong.
+    var quietFor: TimeInterval?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
-            HStack(spacing: 6) {
-                if let problem {
-                    Image(systemName: "wifi.exclamationmark")
-                    Text(updated.map { "\(problem) Last updated \(RelativeAge.text(from: $0, to: timeline.date))." } ?? problem)
-                } else if let updated {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                    Text("Updated \(RelativeAge.text(from: updated, to: timeline.date))")
-                } else {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Loading…")
-                }
+            if let quietFor, problem == nil, let updated, timeline.date.timeIntervalSince(updated) < quietFor {
+                EmptyView()
+            } else {
+                label(now: timeline.date)
             }
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(.subdued)
-            .lineLimit(2)
         }
+    }
+
+    private func label(now: Date) -> some View {
+        HStack(spacing: 6) {
+            if let problem {
+                Image(systemName: "wifi.exclamationmark")
+                Text(updated.map { "\(problem) Last updated \(RelativeAge.text(from: $0, to: now))." } ?? problem)
+            } else if let updated {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                Text("Updated \(RelativeAge.text(from: updated, to: now))")
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Loading…")
+            }
+        }
+        .font(.footnote.weight(.medium))
+        .foregroundStyle(.subdued)
+        .lineLimit(2)
     }
 }
 
@@ -138,6 +149,6 @@ struct Pill: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .background(color.opacity(0.18), in: Capsule())
-        .foregroundStyle(color)
+        .foregroundStyle(.ink(color))
     }
 }

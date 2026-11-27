@@ -186,7 +186,10 @@ struct WeatherTile: View {
                     // A tall tile also lists the days ahead; a short one keeps to now.
                     ViewThatFits(in: .vertical) {
                         summary(report, now: timeline.date, days: 5, showsHours: true)
+                        summary(report, now: timeline.date, days: 4, showsHours: true)
                         summary(report, now: timeline.date, days: 3, showsHours: true)
+                        summary(report, now: timeline.date, days: 2, showsHours: true)
+                        summary(report, now: timeline.date, days: 1, showsHours: true)
                         summary(report, now: timeline.date, days: 0, showsHours: true)
                         summary(report, now: timeline.date, days: 0, showsHours: false)
                     }
@@ -197,7 +200,7 @@ struct WeatherTile: View {
                     .foregroundStyle(.subdued)
             }
             Spacer(minLength: 0)
-            FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+            FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 45 * 60)
         }
     }
 
@@ -237,7 +240,7 @@ struct CompactDayRow: View {
             if let chance = day.precipitationChance, chance >= 20 {
                 Text(String(chance) + "%")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color(PaletteColor.sky))
+                    .foregroundStyle(PaletteColor.sky.ink)
             }
             Spacer(minLength: 0)
             Text(WeatherFormat.temperature(celsius: day.lowC, in: hub.settings.units))
@@ -269,6 +272,8 @@ struct CurrentConditions: View {
                     Text(temperature(current.temperatureC))
                         .font(.system(size: isLarge ? 84 : 58, weight: .heavy))
                         .monospacedDigit()
+                        .contentTransition(.numericText(value: current.temperatureC))
+                        .animation(.smooth(duration: 0.6), value: current.temperatureC)
                     Text(current.condition.label)
                         .font(isLarge ? .title2.weight(.semibold) : .headline)
                 }
@@ -325,7 +330,7 @@ struct HourStrip: View {
                         .monospacedDigit()
                     Text(rainText(hour))
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color(PaletteColor.sky))
+                        .foregroundStyle(PaletteColor.sky.ink)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -446,8 +451,7 @@ struct WeatherDetailView: View {
             .hubCard()
 
             VStack(alignment: .leading, spacing: 14) {
-                Text("Next hours")
-                    .font(.title3.weight(.bold))
+                SectionTitle("Next hours", symbol: "clock.fill")
                 ScrollView(.horizontal) {
                     HourStrip(hours: report.upcomingHours(from: now, count: 24), timeZone: report.timeZone)
                         .frame(width: 24 * 76)
@@ -463,8 +467,7 @@ struct WeatherDetailView: View {
     /// The week ahead.
     private func week(_ report: WeatherReport, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("This week")
-                .font(.title3.weight(.bold))
+            SectionTitle("This week", symbol: "calendar")
             let days = report.upcomingDays(from: now, count: 7)
             ForEach(days) { day in
                 DayRow(day: day, isToday: day.day == days.first?.day, timeZone: report.timeZone)
@@ -500,7 +503,7 @@ struct DayRow: View {
             if let chance = day.precipitationChance, chance >= 20 {
                 Label(String(chance) + "%", systemImage: "drop.fill")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color(PaletteColor.sky))
+                    .foregroundStyle(PaletteColor.sky.ink)
             }
             if let sunrise = day.sunrise, let sunset = day.sunset {
                 Label("\(clock(sunrise)) to \(clock(sunset))", systemImage: "sunrise.fill")
