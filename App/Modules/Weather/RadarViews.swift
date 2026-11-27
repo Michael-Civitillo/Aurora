@@ -80,6 +80,14 @@ struct RadarCard: View {
             }
             .font(.footnote)
             .foregroundStyle(.subdued)
+            if hub.isDemo {
+                // TEMPORARY: tile counts for the smoke test.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(RadarTileLoader.summary)
+                        .font(.footnote)
+                        .foregroundStyle(.subdued)
+                }
+            }
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -171,7 +179,10 @@ struct RadarMapView: UIViewRepresentable {
         private var overlays: [String: RadarTileOverlay] = [:]
         private var visiblePath: String?
 
-        private static let opacity: CGFloat = 0.8
+        private static let shown: CGFloat = 0.8
+        /// Hidden frames are drawn almost invisibly rather than not at all, so their tiles
+        /// load in the background and each frame is ready the moment its turn comes.
+        private static let hidden: CGFloat = 0.01
 
         func show(_ frames: [RadarFrame], of maps: RadarMaps, visibleIndex: Int, on map: MKMapView) {
             let wanted = Set(frames.map(\.path))
@@ -186,10 +197,12 @@ struct RadarMapView: UIViewRepresentable {
             }
             let visible = frames.indices.contains(visibleIndex) ? frames[visibleIndex].path : frames.last?.path
             guard visible != visiblePath else { return }
+            let previous = visiblePath
             visiblePath = visible
-            for (path, overlay) in overlays {
+            // Only the frame going and the frame coming change.
+            for (path, overlay) in overlays where path == previous || path == visible {
                 guard let renderer = map.renderer(for: overlay) else { continue }
-                renderer.alpha = path == visible ? Self.opacity : 0
+                renderer.alpha = path == visible ? Self.shown : Self.hidden
                 renderer.setNeedsDisplay()
             }
         }
@@ -199,7 +212,7 @@ struct RadarMapView: UIViewRepresentable {
                 return MKOverlayRenderer(overlay: overlay)
             }
             let renderer = MKTileOverlayRenderer(tileOverlay: tiles)
-            renderer.alpha = tiles.frame.path == visiblePath ? Self.opacity : 0
+            renderer.alpha = tiles.frame.path == visiblePath ? Self.shown : Self.hidden
             return renderer
         }
     }
@@ -223,16 +236,25 @@ final class RadarTileOverlay: MKTileOverlay {
     override func loadTile(at path: MKTileOverlayPath, result: @escaping (Data?, (any Error)?) -> Void) {
         let source = MapTiles.source(for: TileCoordinate(x: path.x, y: path.y, z: path.z), maxZoom: RadarMaps.maxZoom)
         let pixels = path.contentScaleFactor >= 2 ? 512 : 256
+        RadarTileLoader.note(asked: 1)
         guard let url = maps.tileURL(for: frame, tile: source.tile, size: pixels) else {
+            RadarTileLoader.note(failed: 1)
             result(nil, nil)
             return
         }
         RadarTileLoader.data(at: url) { data in
             guard let data else {
+                RadarTileLoader.note(failed: 1)
                 result(nil, nil)
                 return
             }
-            result(source.cropSize >= 1 ? data : Self.enlarge(data, source: source, pixels: pixels), nil)
+            let tile = source.cropSize >= 1 ? data : Self.enlarge(data, source: source, pixels: pixels)
+            if tile == nil {
+                RadarTileLoader.note(failed: 1)
+            } else {
+                RadarTileLoader.note(loaded: 1)
+            }
+            result(tile, nil)
         }
     }
 
@@ -263,6 +285,24 @@ enum RadarTileLoader {
         configuration.httpAdditionalHeaders = ["User-Agent": URLSessionHTTPClient.defaultUserAgent]
         return URLSession(configuration: configuration)
     }()
+
+    // TEMPORARY: tile counts for the smoke test.
+    private static let lock = NSLock()
+    private static var counts = (asked: 0, loaded: 0, failed: 0)
+
+    static func note(asked: Int = 0, loaded: Int = 0, failed: Int = 0) {
+        lock.lock()
+        counts.asked += asked
+        counts.loaded += loaded
+        counts.failed += failed
+        lock.unlock()
+    }
+
+    static var summary: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return "Tiles asked \(counts.asked), loaded \(counts.loaded), failed \(counts.failed)"
+    }
 
     static func data(at url: URL, completion: @escaping (Data?) -> Void) {
         session.dataTask(with: url) { data, response, _ in
