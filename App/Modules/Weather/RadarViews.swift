@@ -76,18 +76,10 @@ struct RadarCard: View {
             HStack(spacing: 4) {
                 Text("Radar from")
                 Link("RainViewer", destination: URL(string: "https://www.rainviewer.com")!)
-                Text("for the last hour. Darker blue is heavier rain.")
+                Text("for the last hour. Blue is rain, pink is snow, and yellow is heavy.")
             }
             .font(.footnote)
             .foregroundStyle(.subdued)
-            if hub.isDemo {
-                // TEMPORARY: tile counts for the smoke test.
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(RadarTileCache.shared.summary)
-                        .font(.footnote)
-                        .foregroundStyle(.subdued)
-                }
-            }
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -327,9 +319,6 @@ final class RadarTileCache: @unchecked Sendable {
     private var order: [URL] = []
     private var waiting: [URL: [(Data?) -> Void]] = [:]
     private let limit = 400
-    // TEMPORARY: counts for the smoke test.
-    private var requests = 0
-    private var failures = 0
 
     func data(at url: URL, completion: @escaping (Data?) -> Void) {
         lock.lock()
@@ -344,7 +333,6 @@ final class RadarTileCache: @unchecked Sendable {
             return
         }
         waiting[url] = [completion]
-        requests += 1
         lock.unlock()
         session.dataTask(with: url) { data, response, _ in
             let isOK = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
@@ -357,19 +345,10 @@ final class RadarTileCache: @unchecked Sendable {
                 if self.order.count > self.limit {
                     self.tiles[self.order.removeFirst()] = nil
                 }
-            } else {
-                self.failures += 1
             }
             self.lock.unlock()
             callbacks.forEach { $0(tile) }
         }
         .resume()
-    }
-
-    // TEMPORARY: counts for the smoke test.
-    var summary: String {
-        lock.lock()
-        defer { lock.unlock() }
-        return "Tile requests \(requests), failed \(failures), kept \(tiles.count)"
     }
 }
