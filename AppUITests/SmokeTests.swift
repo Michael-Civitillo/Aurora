@@ -54,6 +54,14 @@ final class SmokeTests: XCTestCase {
         text("Weather").tap()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The weather screen did not open")
         record("04-weather")
+        let radar = text("Rain radar")
+        for _ in 0..<4 where !(radar.exists && radar.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(radar.waitForExistence(timeout: 10), "The weather screen has no radar")
+        // Give the map and its radar tiles a moment to load.
+        sleep(4)
+        record("04a-weather-radar")
         tap("Home")
 
         // Countdowns and meals
@@ -77,6 +85,9 @@ final class SmokeTests: XCTestCase {
         record("06-calendar-month")
         tap("Agenda")
         record("07-calendar-agenda")
+        tap("Family")
+        XCTAssertTrue(app.otherElements["family-day"].waitForExistence(timeout: 10), "The family view did not open")
+        record("07b-calendar-family")
         tap("Home")
 
         // Settings and each of its pages

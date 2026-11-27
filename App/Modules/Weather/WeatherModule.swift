@@ -446,6 +446,10 @@ struct WeatherDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .hubCard()
 
+            if hub.settings.weather.showsRadar {
+                RadarCard(place: report.place)
+            }
+
             VStack(alignment: .leading, spacing: 14) {
                 Text("This week")
                     .font(.title3.weight(.bold))
@@ -573,6 +577,12 @@ struct WeatherSettingsView: View {
                 Toggle("Severe weather alerts", isOn: hub.binding(\.weather.showsAlerts))
             } footer: {
                 Text("Warnings from the US National Weather Service, for places in the United States. Severe and extreme warnings, such as a tornado warning, show across the top of the home board; advisories show on the weather screen.")
+            }
+
+            Section {
+                Toggle("Rain radar", isOn: hub.binding(\.weather.showsRadar))
+            } footer: {
+                Text("An animated map of the last hour of rain around each place, on the weather screen. Radar from RainViewer, whose free maps are for personal use.")
             }
 
             Section {

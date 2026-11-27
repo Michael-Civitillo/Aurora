@@ -142,18 +142,20 @@ struct CalendarTile: View {
 
 // MARK: Full screen
 
-struct CalendarDetailView: View {
-    enum Mode: String, CaseIterable, Identifiable {
-        case week = "Week"
-        case month = "Month"
-        case agenda = "Agenda"
-
-        var id: String { rawValue }
+extension CalendarView {
+    var title: String {
+        switch self {
+        case .family: "Family"
+        case .week: "Week"
+        case .month: "Month"
+        case .agenda: "Agenda"
+        }
     }
+}
 
+struct CalendarDetailView: View {
     @Environment(HubModel.self) private var hub
     let store: CalendarStore
-    @State private var mode = Mode.week
     /// A day inside the week or month on display.
     @State private var visibleDay = LocalDay.today
     /// The day picked on the month grid.
@@ -162,6 +164,11 @@ struct CalendarDetailView: View {
 
     private var firstWeekday: Int { Calendar.current.firstWeekday }
 
+    /// The view chosen last, kept in settings so the hub opens the calendar the same way.
+    private var mode: CalendarView {
+        hub.settings.calendar.view
+    }
+
     var body: some View {
         Group {
             if store.service.access == .granted {
@@ -169,6 +176,7 @@ struct CalendarDetailView: View {
                     VStack(spacing: 16) {
                         pager
                         switch mode {
+                        case .family: familyView(now: timeline.date)
                         case .week: weekView(now: timeline.date)
                         case .month: monthView(now: timeline.date)
                         case .agenda: agendaView(now: timeline.date)
@@ -186,13 +194,13 @@ struct CalendarDetailView: View {
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("View", selection: $mode) {
-                    ForEach(Mode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+                Picker("View", selection: hub.binding(\.calendar.view)) {
+                    ForEach(CalendarView.allCases, id: \.self) { view in
+                        Text(view.title).tag(view)
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 320)
+                .frame(width: 420)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Today") {
@@ -200,7 +208,7 @@ struct CalendarDetailView: View {
                     selectedDay = .today
                 }
                 Button {
-                    editor = .new(on: mode == .month ? selectedDay : .today)
+                    editor = .new(on: mode == .month ? selectedDay : mode == .family ? visibleDay : .today)
                 } label: {
                     Label("Add event", systemImage: "plus")
                 }
@@ -244,6 +252,8 @@ struct CalendarDetailView: View {
 
     private var pagerTitle: String {
         switch mode {
+        case .family:
+            return "\(DayText.title(for: visibleDay, today: .today)), \(DayText.monthDay(visibleDay))"
         case .month:
             return DayText.monthYear(visibleDay)
         case .week, .agenda:
@@ -255,12 +265,33 @@ struct CalendarDetailView: View {
 
     private func step(_ direction: Int) {
         switch mode {
+        case .family: visibleDay = visibleDay.adding(days: direction)
         case .week: visibleDay = visibleDay.adding(days: 7 * direction)
         case .month:
             visibleDay = visibleDay.firstOfMonth(adding: direction)
             selectedDay = visibleDay
         case .agenda: visibleDay = visibleDay.adding(days: 30 * direction)
         }
+    }
+
+    // MARK: Family
+
+    /// The day in focus, with a column per person.
+    private func familyView(now: Date) -> some View {
+        let day = store.days(from: visibleDay, count: 1).first ?? AgendaDay(day: visibleDay, events: [])
+        return VStack(alignment: .leading, spacing: 12) {
+            if hub.settings.family.isEmpty {
+                Text("Add your family in Settings, under Family, and link their calendars to give each person a column.")
+                    .font(.subheadline)
+                    .foregroundStyle(.subdued)
+            }
+            FamilyDayView(day: day.day, columns: FamilyDay.columns(for: day, family: hub.settings.family), now: now) { event in
+                edit(event)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .hubCard()
     }
 
     // MARK: Week

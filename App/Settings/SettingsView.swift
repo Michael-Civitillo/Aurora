@@ -447,6 +447,11 @@ struct AboutView: View {
                     link: "https://open-meteo.com"
                 )
                 credit(
+                    "Rain radar",
+                    detail: "RainViewer. Free for personal use.",
+                    link: "https://www.rainviewer.com"
+                )
+                credit(
                     "Calendar",
                     detail: "Read from the calendars on this iPad. Events never leave the device.",
                     link: nil
