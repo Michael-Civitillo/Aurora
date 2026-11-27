@@ -398,7 +398,9 @@ struct WeatherDetailView: View {
                 }
                 // The radar comes from another service, so it shows even when the forecast cannot.
                 if hub.settings.weather.showsRadar, let place = selectedPlace {
+                    // A new map for each place, centered on it.
                     RadarCard(place: place)
+                        .id(place.id)
                 }
                 if let report {
                     TimelineView(.everyMinute) { timeline in
