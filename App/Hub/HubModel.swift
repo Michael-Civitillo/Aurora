@@ -115,6 +115,16 @@ final class HubModel {
         modules.lazy.compactMap { $0 as? Module }.first
     }
 
+    /// A park day's plan with the live drive there, when the traffic tile is on and has one.
+    func planWithDrive(_ plan: Briefing.ParkPlan, to parkID: String) -> Briefing.ParkPlan {
+        guard settings.enabledModuleIDs.contains("traffic"),
+              let estimate = module(of: TrafficModule.self)?.store.estimates[parkID]
+        else { return plan }
+        var plan = plan
+        plan.drive = estimate.seconds
+        return plan
+    }
+
     /// Modules switched on in Settings, in the family's order.
     var enabledModules: [any HubModule] {
         settings.enabledModuleIDs.compactMap { module($0) }

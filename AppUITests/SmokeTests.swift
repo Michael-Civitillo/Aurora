@@ -26,6 +26,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(text("Parks").exists, "The parks tile is missing")
         XCTAssertTrue(text("Countdowns").exists, "The countdowns tile is missing")
         XCTAssertTrue(text("Meals").exists, "The meals tile is missing")
+        XCTAssertTrue(text("Traffic").exists, "The traffic tile is missing")
         XCTAssertTrue(text("Soccer practice").waitForExistence(timeout: 10), "The demo family's events are missing")
         XCTAssertTrue(text("Taco night").exists, "Tonight's dinner is missing from the meals tile")
         let updated = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Updated'")).firstMatch
@@ -68,8 +69,17 @@ final class SmokeTests: XCTestCase {
         record("04a-weather-radar", note: frameTime.exists ? "radar frames loaded" : "no radar frames shown")
         tap("Home")
 
+        // Traffic
+        XCTAssertTrue(text("Traffic").waitForExistence(timeout: 15), "Did not return to the home board from weather")
+        text("Traffic").tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The traffic screen did not open")
+        // Drive times and the route are live, so they are given a moment but not required.
+        sleep(6)
+        record("04e-traffic")
+        tap("Home")
+
         // Countdowns and meals
-        XCTAssertTrue(text("Countdowns").waitForExistence(timeout: 15), "Did not return to the home board from weather")
+        XCTAssertTrue(text("Countdowns").waitForExistence(timeout: 15), "Did not return to the home board from traffic")
         text("Countdowns").tap()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The countdowns screen did not open")
         record("04b-countdowns")
@@ -111,6 +121,7 @@ final class SmokeTests: XCTestCase {
             ("Weather", "Weather"),
             ("Meals", "Meals"),
             ("Parks", "Parks"),
+            ("Traffic", "Traffic"),
             ("Countdowns", "Countdowns"),
             ("About and credits", "About"),
         ]

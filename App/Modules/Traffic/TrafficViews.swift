@@ -1,0 +1,395 @@
+import AuroraCore
+import CoreLocation
+import MapKit
+import SwiftUI
+import UIKit
+
+extension TrafficLevel {
+    var color: Color {
+        switch self {
+        case .clear: Color(PaletteColor.mint)
+        case .slow: Color(PaletteColor.sunshine)
+        case .heavy: Color(PaletteColor.coral)
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .clear: "Clear"
+        case .slow: "Slow"
+        case .heavy: "Heavy"
+        }
+    }
+}
+
+// MARK: Badge and row
+
+/// The drive time in a colored block: green when the roads are clear, yellow when slow,
+/// red when heavy.
+struct DriveBadge: View {
+    let estimate: DriveEstimate?
+    let level: TrafficLevel
+    var isCompact = false
+
+    var body: some View {
+        VStack(spacing: -3) {
+            Text(estimate.map { "\($0.minutes)" } ?? "–")
+                .font(.system(size: isCompact ? 21 : 25, weight: .heavy))
+                .monospacedDigit()
+                .minimumScaleFactor(0.6)
+            Text("min")
+                .font(.caption2.weight(.bold))
+        }
+        .foregroundStyle(estimate == nil ? AnyShapeStyle(.subdued) : AnyShapeStyle(Color.black.opacity(0.8)))
+        .frame(width: isCompact ? 58 : 68, height: isCompact ? 46 : 54)
+        .background(estimate == nil ? Color.gray.opacity(0.28) : level.color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(estimate.map { "\(DriveText.duration($0.seconds)) drive, \(level.label.lowercased()) traffic" } ?? "No drive time yet")
+    }
+}
+
+/// A park with the drive there.
+struct DriveRow: View {
+    @Environment(HubModel.self) private var hub
+    let park: FollowedPark
+    let store: TrafficStore
+    var isCompact = false
+
+    var body: some View {
+        let estimate = store.estimates[park.id]
+        let level = estimate.map { store.level(for: $0) } ?? .clear
+        HStack(spacing: 14) {
+            DriveBadge(estimate: estimate, level: level, isCompact: isCompact)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(ParkDayFinder.shortName(park.name))
+                    .font(isCompact ? .headline : .title3.weight(.semibold))
+                    .lineLimit(1)
+                if let detail = detail(estimate) {
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(level == .clear ? AnyShapeStyle(.subdued) : AnyShapeStyle(level.color))
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// How much slower than usual, and on the full screen the distance and arrival time.
+    private func detail(_ estimate: DriveEstimate?) -> String? {
+        guard let estimate else { return nil }
+        let delay = DriveText.delay(seconds: estimate.seconds, usual: store.usual(for: park.id))
+        guard !isCompact else { return delay }
+        let arrival = ClockText.time(Date().addingTimeInterval(estimate.seconds), style: hub.settings.timeStyle)
+        return [DriveText.distance(estimate.meters, in: hub.settings.units), "arrive \(arrival) if you leave now", delay]
+            .compactMap { $0 }
+            .joined(separator: "  ·  ")
+    }
+}
+
+// MARK: Tile
+
+struct TrafficTile: View {
+    let store: TrafficStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if store.parks.isEmpty {
+                TileHint(text: "Follow some parks in Settings to see the drive to each.")
+            } else if store.home == nil {
+                DriveStartPrompt(store: store, isCompact: true)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(store.parks) { park in
+                            DriveRow(park: park, store: store, isCompact: true)
+                        }
+                    }
+                    .padding(.bottom, 20)
+                }
+                .scrollIndicators(.hidden)
+                .fadesBottomEdge()
+            }
+            Spacer(minLength: 0)
+            if store.home != nil {
+                FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+            }
+        }
+    }
+}
+
+/// Shown until Aurora knows where drives start.
+struct DriveStartPrompt: View {
+    let store: TrafficStore
+    var isCompact = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !store.usesDeviceLocation {
+                Text("Choose where drives start in Settings, under Traffic.")
+                    .font(.subheadline)
+                    .foregroundStyle(.subdued)
+            } else {
+                switch store.locationStatus {
+                case .notDetermined:
+                    Text("See the drive to each park, with traffic.")
+                        .font(isCompact ? .headline : .title2.weight(.bold))
+                    Text("Aurora starts every drive from where this iPad is, or from an address you choose in Settings.")
+                        .font(.subheadline)
+                        .foregroundStyle(.subdued)
+                    Button("Use This iPad's Location") {
+                        Task { await store.allowLocation() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(isCompact ? .regular : .large)
+                case .denied, .restricted:
+                    Text("Location is off for Aurora. Allow it in the iPad's Settings, or choose an address in Aurora's Settings, under Traffic.")
+                        .font(.subheadline)
+                        .foregroundStyle(.subdued)
+                default:
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Finding where this iPad is…")
+                            .font(.subheadline)
+                            .foregroundStyle(.subdued)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: Full screen
+
+/// Every park's drive, with the route to the one chosen drawn on a map.
+struct TrafficDetailView: View {
+    @Environment(HubModel.self) private var hub
+    let store: TrafficStore
+    @State private var selectedParkID: String?
+    @State private var route: MKRoute?
+
+    var body: some View {
+        Group {
+            if let home = store.home, !store.parks.isEmpty {
+                ScrollView {
+                    VStack(spacing: 20) {
+                        RouteMapView(home: home, route: route, destinationName: selectedPark.map { ParkDayFinder.shortName($0.name) })
+                            .frame(height: 380)
+                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            .hubCard()
+                        VStack(alignment: .leading, spacing: 14) {
+                            ForEach(store.parks) { park in
+                                Button {
+                                    selectedParkID = park.id
+                                } label: {
+                                    DriveRow(park: park, store: store)
+                                        .padding(10)
+                                        .background(
+                                            park.id == selectedPark?.id ? Color(PaletteColor.sky).opacity(0.18) : Color.clear,
+                                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+                            Text("Drive times from Apple Maps, with traffic. Slower than usual means slower than the quickest drive Aurora has seen from home.")
+                                .font(.footnote)
+                                .foregroundStyle(.subdued)
+                        }
+                        .padding(22)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .hubCard()
+                    }
+                    .padding(24)
+                }
+                .refreshable { await store.refresh() }
+                .task(id: selectedPark?.id) {
+                    guard let park = selectedPark else { return }
+                    route = await store.route(to: park)
+                }
+            } else if store.parks.isEmpty {
+                ContentUnavailableView(
+                    "No parks yet",
+                    systemImage: "car",
+                    description: Text("Follow some parks in Settings, under Parks, to see the drive to each.")
+                )
+                .hubCard()
+                .padding(24)
+            } else {
+                DriveStartPrompt(store: store)
+                    .padding(28)
+                    .hubCard()
+                    .padding(24)
+                    .frame(maxWidth: 640, maxHeight: .infinity)
+            }
+        }
+    }
+
+    /// The park chosen on the list, or the first one.
+    private var selectedPark: FollowedPark? {
+        store.parks.first { $0.id == selectedParkID } ?? store.parks.first
+    }
+}
+
+/// Home and the route to a park.
+struct RouteMapView: UIViewRepresentable {
+    let home: Place
+    let route: MKRoute?
+    let destinationName: String?
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIView(context: Context) -> MKMapView {
+        let map = MKMapView()
+        map.delegate = context.coordinator
+        let configuration = MKStandardMapConfiguration(emphasisStyle: .muted)
+        configuration.pointOfInterestFilter = .excludingAll
+        // Live traffic on the roads, as in Apple Maps.
+        configuration.showsTraffic = true
+        map.preferredConfiguration = configuration
+        map.isRotateEnabled = false
+        map.isPitchEnabled = false
+        let center = CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)
+        map.setRegion(MKCoordinateRegion(center: center, latitudinalMeters: 60_000, longitudinalMeters: 60_000), animated: false)
+        let pin = MKPointAnnotation()
+        pin.coordinate = center
+        pin.title = home.name
+        map.addAnnotation(pin)
+        return map
+    }
+
+    func updateUIView(_ map: MKMapView, context: Context) {
+        context.coordinator.show(route, destinationName: destinationName, on: map)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, MKMapViewDelegate {
+        private var shown: MKRoute?
+        private var destinationPin: MKPointAnnotation?
+
+        func show(_ route: MKRoute?, destinationName: String?, on map: MKMapView) {
+            guard route !== shown else { return }
+            if let old = shown {
+                map.removeOverlay(old.polyline)
+            }
+            if let destinationPin {
+                map.removeAnnotation(destinationPin)
+            }
+            shown = route
+            guard let route, route.polyline.pointCount > 0 else { return }
+            map.addOverlay(route.polyline, level: .aboveRoads)
+            let pin = MKPointAnnotation()
+            pin.coordinate = route.polyline.points()[route.polyline.pointCount - 1].coordinate
+            pin.title = destinationName
+            map.addAnnotation(pin)
+            destinationPin = pin
+            map.setVisibleMapRect(route.polyline.boundingMapRect, edgePadding: UIEdgeInsets(top: 50, left: 50, bottom: 50, right: 50), animated: true)
+        }
+
+        func mapView(_ mapView: MKMapView, rendererFor overlay: any MKOverlay) -> MKOverlayRenderer {
+            guard let line = overlay as? MKPolyline else { return MKOverlayRenderer(overlay: overlay) }
+            let renderer = MKPolylineRenderer(polyline: line)
+            renderer.strokeColor = UIColor(Color(PaletteColor.grape))
+            renderer.lineWidth = 6
+            return renderer
+        }
+    }
+}
+
+// MARK: Settings
+
+/// Where drives start: this iPad's location, or an address.
+struct TrafficSettingsView: View {
+    @Environment(HubModel.self) private var hub
+    let store: TrafficStore
+    @State private var query = ""
+    @State private var results: [Place] = []
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Start from this iPad's location", isOn: usesDeviceLocation)
+                if store.usesDeviceLocation {
+                    switch store.locationStatus {
+                    case .notDetermined:
+                        Button("Allow Location") {
+                            Task { await store.allowLocation() }
+                        }
+                    case .denied, .restricted:
+                        Button("Location is off. Open Settings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                    default:
+                        LabeledContent("Home", value: store.home == nil ? "Finding…" : "Found")
+                    }
+                }
+            } header: {
+                Text("Start of every drive")
+            } footer: {
+                Text("The hub stays put, so Aurora looks up where it is once a day. The location stays on this iPad, apart from going to Apple Maps to work out the routes.")
+            }
+
+            if !store.usesDeviceLocation {
+                Section {
+                    if let home = store.home {
+                        LabeledContent("Starting from", value: home.name)
+                    }
+                    TextField("Address or place", text: $query)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                    ForEach(results) { place in
+                        Button {
+                            store.useAddress(place)
+                            query = ""
+                            results = []
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text(place.name)
+                                    .foregroundStyle(Color.primary)
+                                if let region = place.region {
+                                    Text(region)
+                                        .font(.footnote)
+                                        .foregroundStyle(.subdued)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Start from an address")
+                }
+            }
+
+            Section {
+                Text("Drive times come from Apple Maps, with live traffic, to the parks you follow in Settings under Parks. A drive shows as slower than usual when it takes longer than the quickest drive Aurora has seen from home.")
+                    .font(.callout)
+                    .foregroundStyle(.subdued)
+            }
+        }
+        .navigationTitle("Traffic")
+        .task(id: query) {
+            // Wait for a pause in typing before searching.
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            results = await store.searchAddresses(query)
+        }
+    }
+
+    private var usesDeviceLocation: Binding<Bool> {
+        Binding(
+            get: { store.usesDeviceLocation },
+            set: { isOn in
+                if isOn {
+                    store.useDeviceLocation()
+                } else {
+                    hub.update { $0.traffic.usesDeviceLocation = false }
+                }
+            }
+        )
+    }
+}

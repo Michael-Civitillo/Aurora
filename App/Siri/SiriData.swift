@@ -1,5 +1,6 @@
 import AuroraCore
 import EventKit
+import MapKit
 import Foundation
 
 /// What Siri's questions need. Siri can ask while Aurora is closed, so everything is
@@ -13,6 +14,11 @@ enum SiriData {
     /// The names of rides in followed parks, saved by the parks tile after each refresh.
     static var rideDirectoryFile: JSONFile<[RideDirectoryEntry]> {
         JSONFile(url: folder.appendingPathComponent("rides.json"))
+    }
+
+    /// The quickest drive seen to each park, kept by the traffic tile.
+    static var driveBaselineFile: JSONFile<DriveBaseline> {
+        JSONFile(url: folder.appendingPathComponent("drive-times.json"))
     }
 
     /// Typical waits the parks tile has learned.
@@ -242,6 +248,29 @@ enum SiriData {
 
     private static func allSchedules(_ destinationID: String) async -> [ParkSchedule] {
         (try? await ThemeParksWikiClient().schedules(destinationID: destinationID)) ?? []
+    }
+
+    // MARK: Drive times
+
+    /// "The drive to Magic Kingdom takes about 24 minutes right now."
+    static func driveAnswer(parkID: String, name: String) async -> String {
+        guard let home = settings().traffic.home else {
+            return "Open Aurora and choose where drives start, in Settings under Traffic."
+        }
+        do {
+            let location = try await ThemeParksWikiClient().location(ofPark: parkID)
+            let request = MKDirections.Request()
+            request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)))
+            request.destination = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)))
+            request.transportType = .automobile
+            request.departureDate = Date()
+            let eta = try await MKDirections(request: request).calculateETA()
+            let key = DriveBaseline.key(latitude: home.latitude, longitude: home.longitude)
+            let usual = driveBaselineFile.load()?.usual(for: parkID, homeKey: key)
+            return SpokenAnswers.drive(parkName: name, seconds: eta.expectedTravelTime, usual: usual)
+        } catch {
+            return "I couldn't work out the drive right now. Try again in a minute."
+        }
     }
 
     // MARK: Calendar

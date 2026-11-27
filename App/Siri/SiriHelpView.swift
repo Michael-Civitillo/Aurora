@@ -23,6 +23,10 @@ struct SiriHelpView: View {
             "When are the fireworks at Magic Kingdom in Aurora?",
             "When is the parade at Magic Kingdom in Aurora?",
         ], "Today's times, from the parks that post them. Universal posts its times in the morning."),
+        ("Drive times", [
+            "How long is the drive to Magic Kingdom in Aurora?",
+            "How's traffic to Epic Universe in Aurora?",
+        ], "From where drives start, set in Settings under Traffic, with live traffic from Apple Maps."),
         ("Dinner", [
             "What's for dinner in Aurora?",
         ], "Reads tonight's meal from your meals calendar."),

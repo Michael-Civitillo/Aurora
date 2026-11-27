@@ -58,6 +58,7 @@ enum ModuleRegistry {
             WeatherModule(hub: hub),
             MealsModule(hub: hub),
             ParksModule(hub: hub),
+            TrafficModule(hub: hub),
             CountdownsModule(hub: hub),
         ]
     }

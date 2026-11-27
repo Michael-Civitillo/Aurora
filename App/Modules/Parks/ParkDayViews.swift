@@ -28,9 +28,12 @@ enum ParkDayText {
         return "Rain likely \(clock(window.start)) to \(clock(window.end))"
     }
 
-    /// Everything above in one line, with the next parade or fireworks.
+    /// Everything above in one line, with the drive there and the next parade or fireworks.
     static func summary(_ plan: Briefing.ParkPlan, now: Date, hasForecast: Bool, style: TimeStyle) -> String {
         var parts = [hours(plan, now: now, style: style)]
+        if let drive = plan.drive, !plan.isTomorrow {
+            parts.append("\(DriveText.duration(drive)) drive")
+        }
         if let rain = rain(plan, hasForecast: hasForecast, style: style) {
             parts.append(rain)
         }
@@ -52,7 +55,7 @@ struct ParkDayBanner: View {
 
     var body: some View {
         TimelineView(.everyMinute) { timeline in
-            let plan = store.plan(for: featured, at: timeline.date)
+            let plan = hub.planWithDrive(store.plan(for: featured, at: timeline.date), to: featured.parkDay.park.id)
             Button(action: onTap) {
                 HStack(spacing: 16) {
                     Image(systemName: featured.isTomorrow ? "moon.stars.fill" : "sparkles")
@@ -127,7 +130,7 @@ struct ParkDayPlanView: View {
     }
 
     private func content(now: Date) -> some View {
-        let plan = store.plan(for: featured, at: now)
+        let plan = hub.planWithDrive(store.plan(for: featured, at: now), to: park.id)
         return VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(featured.isTomorrow ? "Tomorrow at \(shortName)" : "\(shortName) day")
@@ -164,6 +167,9 @@ struct ParkDayPlanView: View {
         }
         if let early = plan.earlyEntry {
             pills.append(PillContent(text: "Early entry \(clock(early.opens))", symbol: "sunrise.fill", color: Color(PaletteColor.tangerine)))
+        }
+        if let drive = plan.drive, !plan.isTomorrow {
+            pills.append(PillContent(text: "\(DriveText.duration(drive)) drive now", symbol: "car.fill", color: Color(PaletteColor.sky)))
         }
         // Evening parties and other ticketed events.
         let extras = store.schedules[park.id]?.extras(on: featured.parkDay.day) ?? []

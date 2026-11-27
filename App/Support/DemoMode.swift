@@ -80,6 +80,11 @@ enum DemoMode {
             "61079a31-4165-4fb0-b36f-c01c5971f80a",   // Jurassic World VelociCoaster
         ]
         settings.countdowns.calendarIDs = ["demo-countdowns"]
+        // The demo family lives in Winter Park, about half an hour from Disney.
+        settings.traffic = TrafficSettings(
+            usesDeviceLocation: false,
+            home: Place(id: "demo-home", name: "Home", latitude: 28.5999, longitude: -81.3392, timeZoneID: "America/New_York")
+        )
         settings.meals.calendarID = "demo-meals"
         // A demo should look the same at any hour, so it never dims, closes screens,
         // or starts the photo frame on its own. Settings can still preview the frame.
