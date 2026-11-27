@@ -66,19 +66,6 @@ final class SmokeTests: XCTestCase {
         // show is labelled with its time, such as "1:40 PM" or "1:40 PM, latest".
         let frameTime = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]{1,2}:[0-9]{2}.*")).firstMatch
         record("04a-weather-radar", note: frameTime.exists ? "radar frames loaded" : "no radar frames shown")
-        // TEMPORARY: the radar over a place where it is raining.
-        app.swipeDown()
-        app.swipeDown()
-        app.swipeDown()
-        tap("Rain check")
-        for _ in 0..<4 where !(radar.exists && radar.isHittable) {
-            app.swipeUp()
-        }
-        app.swipeUp()
-        sleep(8)
-        let tiles = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Tiles asked'")).firstMatch
-        print("=== RADAR TILES \(tiles.exists ? tiles.label : "no counter on screen")")
-        record("04d-radar-rain", note: frameTime.exists ? "radar frames loaded" : "no radar frames shown")
         tap("Home")
 
         // Countdowns and meals

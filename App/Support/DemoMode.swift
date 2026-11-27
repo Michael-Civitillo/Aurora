@@ -80,8 +80,6 @@ enum DemoMode {
             "61079a31-4165-4fb0-b36f-c01c5971f80a",   // Jurassic World VelociCoaster
         ]
         settings.countdowns.calendarIDs = ["demo-countdowns"]
-        // TEMPORARY: a place where it is raining now, to check the radar draws rain.
-        settings.weather.places = [.orlando, Place(id: "rain-check", name: "Rain check", latitude: 46.9, longitude: -70.8, timeZoneID: "America/Toronto")]
         settings.meals.calendarID = "demo-meals"
         // A demo should look the same at any hour, so it never dims, closes screens,
         // or starts the photo frame on its own. Settings can still preview the frame.
