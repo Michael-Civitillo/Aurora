@@ -26,7 +26,7 @@ final class BriefingSpeaker {
         try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
         try? session.setActive(true)
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: AVSpeechSynthesisVoice.currentLanguageCode())
+        utterance.voice = Self.voice()
         utterance.postUtteranceDelay = 0.2
         synthesizer.speak(utterance)
         // If the voice never reports finishing, the words still leave the screen.
@@ -47,6 +47,23 @@ final class BriefingSpeaker {
         guard text != nil else { return }
         text = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// The iPad's voice for its language, or a better one of the same language when the
+    /// family has downloaded one (Settings → Accessibility → Spoken Content → Voices).
+    /// Novelty voices, such as the robot ones, and Personal Voice are never chosen.
+    private static func voice() -> AVSpeechSynthesisVoice? {
+        let language = AVSpeechSynthesisVoice.currentLanguageCode()
+        let standard = AVSpeechSynthesisVoice(language: language)
+        let better = AVSpeechSynthesisVoice.speechVoices()
+            .filter { voice in
+                voice.language == language
+                    && !voice.voiceTraits.contains(.isNoveltyVoice)
+                    && !voice.voiceTraits.contains(.isPersonalVoice)
+                    && voice.quality.rawValue > (standard?.quality.rawValue ?? 0)
+            }
+            .max { $0.quality.rawValue < $1.quality.rawValue }
+        return better ?? standard
     }
 
     /// Leaves the words up a moment after the voice stops.
