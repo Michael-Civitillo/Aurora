@@ -53,20 +53,24 @@ public struct URLSessionHTTPClient: HTTPClient {
 
     private let session: URLSession
     private let userAgent: String
+    private let accept: String
 
-    public init(userAgent: String = URLSessionHTTPClient.defaultUserAgent, timeout: TimeInterval = 20) {
+    /// - Parameter accept: The kind of response to ask for. Feeds answer JSON; a web page
+    ///   that refuses to serve JSON needs "text/html".
+    public init(userAgent: String = URLSessionHTTPClient.defaultUserAgent, timeout: TimeInterval = 20, accept: String = "application/json") {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = timeout * 2
         self.session = URLSession(configuration: configuration)
         self.userAgent = userAgent
+        self.accept = accept
     }
 
     public func get(_ url: URL) async throws -> HTTPResponse {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
 
         let running = RunningTask()
         return try await withTaskCancellationHandler {

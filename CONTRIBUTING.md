@@ -94,7 +94,7 @@ How strong each color's wash can be, and how deep or light its ink must be, is w
 ## Ground rules
 
 - **Run the tests** before you open a pull request: `swift test --package-path Packages/AuroraCore` for the logic, and Command-U in Xcode for the smoke test that opens every screen. If you add a screen, add a visit to it in `AppUITests/SmokeTests.swift`.
-- **Be a good guest of the feeds.** They are free community services. Do not refresh faster than the existing modules do (two minutes for waits, fifteen for weather), and keep the backoff after failures. The rain radar fetches each map tile once and keeps it, because RainViewer's free service allows about a hundred requests a minute; keep it that way.
+- **Be a good guest of the feeds.** They are free community services. Do not refresh faster than the existing modules do (two minutes for waits, fifteen for weather), and keep the backoff after failures. The rain radar fetches each map tile once and keeps it, because RainViewer's free service allows about a hundred requests a minute; keep it that way. Queue-Times' crowd calendar is read from its web pages, so be gentlest of all with it: twice a day at most, one page at a time, and always credited with a link.
 - **No secrets in the repository.** Aurora needs no API keys. Signing details belong in `Config/Local.xcconfig`, which git ignores.
 - **Original artwork only.** Do not add logos, characters, fonts or imagery that belong to Disney, Universal or anyone else. Park and ride names appear as plain text, to identify them.
 - **Use `.subdued` for secondary text, not `.secondary`.** On a card, `.secondary` disappears inside a scroll view. `SubduedStyle` in `App/Theme/Theme.swift` explains why.

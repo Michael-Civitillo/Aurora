@@ -110,7 +110,8 @@ extension Briefing.ParkPlan {
         forecast: [HourlyWeather],
         attractions: [LiveAttraction],
         now: Date,
-        fallbackTimeZone: TimeZone
+        fallbackTimeZone: TimeZone,
+        queueTimes: QueueTimesDay? = nil
     ) {
         let day = featured.parkDay.day
         let zone = schedule?.timeZone ?? fallbackTimeZone
@@ -131,7 +132,12 @@ extension Briefing.ParkPlan {
             rain: RainOutlook.windows(in: forecast, from: max(opens, now), to: closes),
             headliners: shows,
             timeZone: zone,
-            crowd: CrowdForecast.estimates(parkID: featured.parkDay.park.id, schedule: schedule, days: [day]).first?.level
+            crowd: CrowdForecast.estimates(
+                parkID: featured.parkDay.park.id,
+                schedule: schedule,
+                days: [day],
+                queueTimes: queueTimes.map { [$0.day: $0] } ?? [:]
+            ).first?.level
         )
     }
 }
@@ -214,8 +220,8 @@ extension SpokenAnswers {
     /// What Aurora expects of the crowds, in one short sentence: "Expect a busy day."
     static func crowdSentence(_ level: CrowdLevel) -> String {
         switch level {
+        case .veryQuiet: "Crowds should be very light."
         case .quiet: "Crowds should be light."
-        case .moderate: "Expect moderate crowds."
         case .busy: "Expect a busy day."
         case .veryBusy: "Expect a very busy day."
         }

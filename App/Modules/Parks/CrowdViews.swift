@@ -15,11 +15,16 @@ struct ParkCrowds {
 
     /// The parks taken together, for a chip on the calendar.
     var overall: CrowdLevel {
-        CrowdForecast.overall(entries.map(\.estimate)) ?? .moderate
+        CrowdForecast.overall(entries.map(\.estimate)) ?? .quiet
+    }
+
+    /// Whether any of the levels came from Queue-Times, which is then credited.
+    var usesQueueTimes: Bool {
+        entries.contains { $0.estimate.isFromQueueTimes }
     }
 }
 
-/// One park's estimates across the days of the crowd calendar.
+/// One park's crowds across the days of the crowd calendar.
 struct ParkCrowdRow: Identifiable {
     let park: FollowedPark
     let estimates: [CrowdEstimate]
@@ -30,8 +35,8 @@ struct ParkCrowdRow: Identifiable {
 extension CrowdLevel {
     var palette: PaletteColor {
         switch self {
-        case .quiet: .mint
-        case .moderate: .sunshine
+        case .veryQuiet: .mint
+        case .quiet: .lime
         case .busy: .tangerine
         case .veryBusy: .coral
         }
@@ -46,13 +51,41 @@ extension CrowdLevel {
         palette.rgb.prefersDarkText
     }
 
-    /// Fewer people means more room: one figure when quiet, three when very busy.
+    /// More people as it gets busier: one walking figure when very quiet, a crowd when
+    /// very busy.
     var symbol: String {
         switch self {
-        case .quiet: "figure.walk"
-        case .moderate: "person.2.fill"
-        case .busy, .veryBusy: "person.3.fill"
+        case .veryQuiet: "figure.walk"
+        case .quiet: "person.2.fill"
+        case .busy: "person.3.fill"
+        case .veryBusy: "person.3.sequence.fill"
         }
+    }
+}
+
+extension CrowdEstimate {
+    /// "Busy, 65%" from Queue-Times, or the level alone for Aurora's own estimate.
+    var summary: String {
+        isFromQueueTimes ? "\(level.label), \(score)%" : level.label
+    }
+}
+
+/// "Crowd levels from Queue-Times.com", linking to the site, wherever its levels show.
+struct QueueTimesCredit: View {
+    var page: URL = QueueTimes.siteURL
+
+    var body: some View {
+        Link(destination: page) {
+            HStack(spacing: 4) {
+                Text("Crowd levels from")
+                Text("Queue-Times.com")
+                    .fontWeight(.semibold)
+                    .underline()
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(.subdued)
+        .accessibilityLabel("Crowd levels from Queue-Times.com. Opens the site.")
     }
 }
 
@@ -79,7 +112,7 @@ struct CrowdBadge: View {
             Image(systemName: level.symbol)
             Text(level.label)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.7)
         }
         .font(.caption2.weight(.bold))
         .padding(.horizontal, 7)
@@ -106,8 +139,7 @@ struct CrowdDot: View {
     }
 }
 
-/// Each park's crowd on one day, with the main reason, for the month view's day panel and
-/// the park day plan.
+/// Each park's crowd on one day, for the month view's day panel.
 struct CrowdDayList: View {
     let crowds: ParkCrowds
 
@@ -132,11 +164,15 @@ struct CrowdDayList: View {
                         }
                     }
                     Spacer(minLength: 6)
-                    Text(entry.estimate.level.label)
+                    Text(entry.estimate.summary)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.ink(entry.estimate.level.color))
+                        .monospacedDigit()
                 }
                 .accessibilityElement(children: .combine)
+            }
+            if crowds.usesQueueTimes {
+                QueueTimesCredit()
             }
         }
     }
@@ -144,8 +180,8 @@ struct CrowdDayList: View {
 
 // MARK: Crowd calendar
 
-/// The next two weeks at every followed park, a square of color per day. Tapping a
-/// square says why.
+/// The next two weeks at every followed park, a square of color per day with Queue-Times'
+/// crowd level. Tapping a square says more.
 struct CrowdCalendarView: View {
     @Environment(HubModel.self) private var hub
     let store: ParksStore
@@ -159,10 +195,11 @@ struct CrowdCalendarView: View {
         let today = LocalDay(now, in: .current)
         let days = (0..<Self.dayCount).map { today.adding(days: $0) }
         let rows = store.crowdCalendar(days: days)
+        let usesEstimates = rows.contains { $0.estimates.contains { !$0.isFromQueueTimes } }
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
                 SectionTitle("Expected crowds", symbol: "person.3.fill")
-                Text("Aurora's estimate from each park's hours and party nights, Disney's Lightning Lane prices, holidays, school breaks and the day of the week. Tap a day to see why.")
+                Text("How full each park should be, from 0% on the quietest day Queue-Times has measured there to 100% on the busiest. Queue-Times predicts each day from past waits, opening hours and the weather. Tap a day for more.")
                     .font(.subheadline)
                     .foregroundStyle(.subdued)
                 legend
@@ -191,9 +228,19 @@ struct CrowdCalendarView: View {
                 .padding(.bottom, 4)
             }
             .scrollIndicators(.hidden)
-            Text("Days past about three weeks are from the time of year alone, until the parks publish their hours and prices.")
-                .font(.footnote)
-                .foregroundStyle(.subdued)
+            VStack(alignment: .leading, spacing: 6) {
+                if let problem = store.queueTimesProblem {
+                    Label(problem, systemImage: "wifi.exclamationmark")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.subdued)
+                }
+                if usesEstimates {
+                    Text("Paler squares are Aurora's own estimate, for days Queue-Times hasn't covered yet.")
+                        .font(.footnote)
+                        .foregroundStyle(.subdued)
+                }
+                QueueTimesCredit()
+            }
         }
     }
 
@@ -225,8 +272,9 @@ struct CrowdCalendarView: View {
             VStack(spacing: 3) {
                 Image(systemName: level.symbol)
                     .font(.subheadline.weight(.bold))
-                Text(level == .veryBusy ? "Very" : level.label)
-                    .font(.caption2.weight(.bold))
+                Text(estimate.isFromQueueTimes ? "\(estimate.score)%" : (level == .veryQuiet || level == .veryBusy ? "Very" : level.label))
+                    .font(.caption.weight(.bold))
+                    .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -234,25 +282,30 @@ struct CrowdCalendarView: View {
             .frame(width: Self.cellWidth, height: 54)
             .background {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(level.color.opacity(estimate.usesSchedule ? 1 : 0.55))
+                    .fill(level.color.opacity(estimate.isFromQueueTimes ? 1 : 0.5))
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(ParkDayFinder.shortName(park.name)), \(DayText.long(estimate.day)): \(level.label)")
+        .accessibilityLabel("\(ParkDayFinder.shortName(park.name)), \(DayText.long(estimate.day)): \(estimate.summary)")
         .popover(isPresented: Binding(
             get: { picked == estimate },
             set: { if !$0 { picked = nil } }
         )) {
-            CrowdReasons(estimate: estimate, parkName: park.name)
-                .hubAppearance(hub.theme)
+            CrowdReasons(
+                estimate: estimate,
+                parkName: park.name,
+                queueTimesPage: store.queueTimesNumber(for: park).map(QueueTimes.calendarPage(park:))
+            )
+            .hubAppearance(hub.theme)
         }
     }
 }
 
-/// Why a day at a park looks the way it does.
+/// More about a day at a park: Queue-Times' level, or why Aurora estimates what it does.
 struct CrowdReasons: View {
     let estimate: CrowdEstimate
     let parkName: String
+    let queueTimesPage: URL?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -263,13 +316,24 @@ struct CrowdReasons: View {
                     .font(.subheadline)
                     .foregroundStyle(.subdued)
             }
-            Label(estimate.level.label, systemImage: estimate.level.symbol)
+            Label(estimate.summary, systemImage: estimate.level.symbol)
                 .font(.title3.weight(.bold))
                 .foregroundStyle(.ink(estimate.level.color))
-            if estimate.reasons.isEmpty {
-                Text("An ordinary day for the time of year.")
+            switch estimate.source {
+            case .queueTimes(let isForecast):
+                Text(isForecast
+                    ? "Queue-Times predicts this from past waits, opening hours and the weather."
+                    : "Queue-Times measured this from the day's posted waits.")
                     .font(.subheadline)
-            } else {
+                    .fixedSize(horizontal: false, vertical: true)
+                if let queueTimesPage {
+                    Link("See the month on Queue-Times.com", destination: queueTimesPage)
+                        .font(.subheadline.weight(.semibold))
+                }
+            case .aurora:
+                Text("Queue-Times hasn't covered this day yet, so this is Aurora's own estimate.")
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(estimate.reasons, id: \.self) { reason in
                         Label(reason, systemImage: "circle.fill")
@@ -277,11 +341,6 @@ struct CrowdReasons: View {
                             .font(.subheadline)
                     }
                 }
-            }
-            if !estimate.usesSchedule {
-                Text("The park hasn't published this day's hours yet.")
-                    .font(.footnote)
-                    .foregroundStyle(.subdued)
             }
         }
         .padding(20)
