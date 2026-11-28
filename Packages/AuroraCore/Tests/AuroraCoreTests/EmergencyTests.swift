@@ -65,6 +65,7 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         #expect(info.emergencyNumber == "911")
         #expect(info.doctors == [.poisonControl])
         #expect(info.contacts.isEmpty)
+        #expect(info.emergencyContact.isBlank)
         #expect(!info.isFilledIn(for: []))
         #expect(EmergencyContact.poisonControl.phone == "1-800-222-1222")
         #expect(HubSettings().emergency == EmergencyInfo())
@@ -76,6 +77,21 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         #expect(settings.emergency == EmergencyInfo())
         let empty = try decode(EmergencyInfo.self, "{}")
         #expect(empty == EmergencyInfo())
+    }
+
+    @Test func anOlderPageHasNoEmergencyContact() throws {
+        let older = try decode(EmergencyInfo.self, #"{"address": "12 Lake Rd", "contacts": [{"name": "Alex", "phone": "407-555-0142"}]}"#)
+        #expect(older.emergencyContact == .noEmergencyContact)
+        #expect(older.contacts.map(\.name) == ["Alex"])
+        // A damaged emergency contact is left blank, and the rest of the page is kept.
+        let damaged = try decode(EmergencyInfo.self, #"{"address": "12 Lake Rd", "emergencyContact": "Aunt Jess"}"#)
+        #expect(damaged.emergencyContact.isBlank)
+        #expect(damaged.address == "12 Lake Rd")
+        let saved = try decode(EmergencyInfo.self, #"{"emergencyContact": {"name": "Jess", "role": "Aunt", "phone": "407-555-0166"}}"#)
+        #expect(saved.emergencyContact.name == "Jess")
+        #expect(saved.emergencyContact.role == "Aunt")
+        #expect(saved.emergencyContact.phone == "407-555-0166")
+        #expect(saved.doctors == [.poisonControl])
     }
 
     @Test func aFamilyCanRemovePoisonControl() throws {
@@ -118,6 +134,7 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         let sam = UUID()
         let info = EmergencyInfo(
             address: "12 Lake Rd, Winter Park",
+            emergencyContact: EmergencyContact(name: "Jess", role: "Aunt, lives nearby", phone: "407-555-0166"),
             contacts: [EmergencyContact(name: "Alex", role: "Mom", phone: "407-555-0142")],
             healthNotes: [HealthNote(memberID: sam, allergies: "Peanuts", medications: "EpiPen", notes: "In the kitchen drawer")],
             doctors: [.poisonControl, EmergencyContact(name: "Dr. Lee", role: "Pediatrician", phone: "407-555-0110")],
@@ -163,6 +180,10 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         withContact.contacts = [EmergencyContact(name: "Alex", phone: "407-555-0142")]
         #expect(withContact.isFilledIn(for: family))
 
+        var withEmergencyContact = info
+        withEmergencyContact.emergencyContact.phone = "407-555-0166"
+        #expect(withEmergencyContact.isFilledIn(for: family))
+
         var withDoctor = info
         withDoctor.doctors.append(EmergencyContact(name: "Dr. Lee", phone: "407-555-0110"))
         #expect(withDoctor.isFilledIn(for: family))
@@ -181,6 +202,7 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         var withBlanks = info
         withBlanks.contacts = [EmergencyContact(name: " ", phone: "")]
         withBlanks.doctors.append(EmergencyContact(name: "", role: "\n", phone: " "))
+        withBlanks.emergencyContact.name = "  "
         let allBlank = withBlanks.contacts.allSatisfy(\.isBlank)
         #expect(allBlank)
         #expect(!withBlanks.isFilledIn(for: family))

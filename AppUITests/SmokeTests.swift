@@ -119,6 +119,8 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(emergencyBanner.label.contains("call 911"), "The emergency page does not say to call 911")
         let allergy = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Peanuts and tree nuts")).firstMatch
         XCTAssertTrue(allergy.exists, "The emergency page is missing Sam's allergies")
+        let emergencyContact = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Emergency contact: Aunt Jess")).firstMatch
+        XCTAssertTrue(emergencyContact.exists, "The emergency page is missing the emergency contact")
         record("07c-emergency")
         tap("Dr. Rivera")
         XCTAssertTrue(app.images["A code to scan to call Dr. Rivera"].waitForExistence(timeout: 10), "The doctor's number did not open with a code to scan")
@@ -326,6 +328,8 @@ final class SmokeTests: XCTestCase {
         app.buttons["Emergency page"].tap()
         let emergencyBanner = app.descendants(matching: .any)["emergency-banner"]
         XCTAssertTrue(emergencyBanner.waitForExistence(timeout: 10), "The emergency page did not open")
+        let emergencyContact = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Emergency contact: Aunt Jess")).firstMatch
+        XCTAssertTrue(emergencyContact.exists, "The emergency page is missing the emergency contact")
         record("90-phone-emergency")
         let doctor = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Dr. Rivera")).firstMatch
         scrollIntoView(doctor)
