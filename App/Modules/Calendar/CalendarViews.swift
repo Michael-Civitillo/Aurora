@@ -164,6 +164,7 @@ extension CalendarView {
 
 struct CalendarDetailView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let store: CalendarStore
     /// A day inside the week or month on display.
     @State private var visibleDay = LocalDay.today
@@ -172,6 +173,9 @@ struct CalendarDetailView: View {
     @State private var editor: EditorRequest?
 
     private var firstWeekday: Int { Calendar.current.firstWeekday }
+
+    /// A phone, or a narrow window on an iPad.
+    private var isCompact: Bool { sizeClass == .compact }
 
     /// The view chosen last, kept in settings so the hub opens the calendar the same way.
     private var mode: CalendarView {
@@ -186,30 +190,37 @@ struct CalendarDetailView: View {
                         pager
                         switch mode {
                         case .family: familyView(now: timeline.date)
-                        case .week: weekView(now: timeline.date)
+                        case .week:
+                            if isCompact {
+                                compactWeekView(now: timeline.date)
+                            } else {
+                                weekView(now: timeline.date)
+                            }
                         case .month: monthView(now: timeline.date)
                         case .agenda: agendaView(now: timeline.date)
                         }
                     }
-                    .padding(24)
+                    .adaptivePadding(24)
                 }
             } else {
                 CalendarAccessView(service: store.service)
                     .padding(28)
                     .hubCard()
-                    .padding(24)
+                    .adaptivePadding(24)
                     .frame(maxWidth: 640, maxHeight: .infinity)
             }
         }
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker("View", selection: hub.binding(\.calendar.view)) {
-                    ForEach(CalendarView.allCases, id: \.self) { view in
-                        Text(view.title).tag(view)
-                    }
+                // Four segments don't fit a phone's title bar, so there it is a menu.
+                if isCompact {
+                    viewPicker
+                        .pickerStyle(.menu)
+                } else {
+                    viewPicker
+                        .pickerStyle(.segmented)
+                        .frame(width: 420)
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 420)
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Today") {
@@ -229,6 +240,14 @@ struct CalendarDetailView: View {
         .onAppear { store.reload() }
     }
 
+    private var viewPicker: some View {
+        Picker("View", selection: hub.binding(\.calendar.view)) {
+            ForEach(CalendarView.allCases, id: \.self) { view in
+                Text(view.title).tag(view)
+            }
+        }
+    }
+
     // MARK: Paging
 
     private var pager: some View {
@@ -243,8 +262,10 @@ struct CalendarDetailView: View {
             }
             .accessibilityLabel("Earlier")
             Text(pagerTitle)
-                .font(.title.weight(.bold))
-                .frame(minWidth: 280)
+                .font(isCompact ? Font.title3.weight(.bold) : Font.title.weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(minWidth: isCompact ? 0 : 280)
             Button {
                 step(1)
             } label: {
@@ -357,47 +378,126 @@ struct CalendarDetailView: View {
         let grid = MonthGrid(containing: visibleDay, firstWeekday: firstWeekday)
         let days = store.days(from: grid.firstDay, count: grid.dayCount)
         let eventsByDay = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0.events) })
-        return HStack(alignment: .top, spacing: 16) {
-            VStack(spacing: 6) {
-                HStack(spacing: 6) {
-                    ForEach(grid.weeks.first ?? [], id: \.self) { day in
-                        Text(DayText.weekday(day, abbreviated: true).uppercased())
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.subdued)
-                            .frame(maxWidth: .infinity)
+        return Group {
+            if isCompact {
+                // On a phone, the month sits above the chosen day, and the two scroll together.
+                ScrollView {
+                    VStack(spacing: 16) {
+                        monthGrid(grid, eventsByDay: eventsByDay, today: today)
+                        dayPanel(eventsByDay: eventsByDay, today: today, now: now)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                ForEach(grid.weeks, id: \.self) { week in
-                    HStack(spacing: 6) {
-                        ForEach(week, id: \.self) { day in
-                            MonthCell(
-                                day: day,
-                                events: eventsByDay[day] ?? [],
-                                isInMonth: grid.isInMonth(day),
-                                isToday: day == today,
-                                isSelected: day == selectedDay,
-                                timeStyle: hub.settings.timeStyle,
-                                crowd: hub.parkCrowds(on: day, today: today)?.overall
-                            )
-                            .onTapGesture { selectedDay = day }
-                        }
+                .scrollIndicators(.hidden)
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    monthGrid(grid, eventsByDay: eventsByDay, today: today)
+                    dayPanel(eventsByDay: eventsByDay, today: today, now: now)
+                        .frame(width: 330)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+            }
+        }
+    }
+
+    private func monthGrid(_ grid: MonthGrid, eventsByDay: [LocalDay: [AgendaEvent]], today: LocalDay) -> some View {
+        VStack(spacing: 6) {
+            HStack(spacing: isCompact ? 2 : 6) {
+                ForEach(grid.weeks.first ?? [], id: \.self) { day in
+                    Text(DayText.weekday(day, abbreviated: true).uppercased())
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.subdued)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            ForEach(grid.weeks, id: \.self) { week in
+                HStack(spacing: isCompact ? 2 : 6) {
+                    ForEach(week, id: \.self) { day in
+                        MonthCell(
+                            day: day,
+                            events: eventsByDay[day] ?? [],
+                            isInMonth: grid.isInMonth(day),
+                            isToday: day == today,
+                            isSelected: day == selectedDay,
+                            timeStyle: hub.settings.timeStyle,
+                            crowd: hub.parkCrowds(on: day, today: today)?.overall,
+                            isCompact: isCompact
+                        )
+                        .onTapGesture { selectedDay = day }
                     }
                 }
             }
-            .padding(14)
-            .hubCard(cornerRadius: 24)
+        }
+        .padding(isCompact ? 8 : 14)
+        .hubCard(cornerRadius: 24)
+    }
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text(DayText.long(selectedDay))
-                    .font(.title3.weight(.bold))
-                let events = eventsByDay[selectedDay] ?? []
-                if events.isEmpty {
-                    Text("Nothing planned.")
-                        .foregroundStyle(.subdued)
+    private func dayPanel(eventsByDay: [LocalDay: [AgendaEvent]], today: LocalDay, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(DayText.long(selectedDay))
+                .font(.title3.weight(.bold))
+            let events = eventsByDay[selectedDay] ?? []
+            if events.isEmpty {
+                Text("Nothing planned.")
+                    .foregroundStyle(.subdued)
+            }
+            // On a phone the whole screen scrolls; on an iPad, the panel scrolls by itself.
+            let list = VStack(alignment: .leading, spacing: 12) {
+                ForEach(events) { event in
+                    Button {
+                        edit(event)
+                    } label: {
+                        EventRow(event: event, member: store.member(for: event), now: now, isCompact: true)
+                    }
+                    .buttonStyle(.plain)
                 }
+                if let crowds = hub.parkCrowds(on: selectedDay, today: today) {
+                    CrowdDayList(crowds: crowds)
+                        .padding(.top, events.isEmpty ? 0 : 8)
+                }
+            }
+            if isCompact {
+                list
+            } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(events) { event in
+                    list
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .adaptivePadding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .hubCard(cornerRadius: 24)
+    }
+
+    // MARK: Week on a phone
+
+    /// The week as a list of days, for a screen too narrow for seven columns.
+    private func compactWeekView(now: Date) -> some View {
+        let today = LocalDay(now, in: .current)
+        let start = MonthGrid.startOfWeek(containing: visibleDay, firstWeekday: firstWeekday)
+        let days = store.days(from: start, count: 7)
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ForEach(days) { day in
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            Text("\(DayText.title(for: day.day, today: today)), \(DayText.monthDay(day.day))")
+                                .font(.headline)
+                                .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.coral.ink) : AnyShapeStyle(.primary))
+                            Spacer(minLength: 0)
+                            if let crowds = hub.parkCrowds(on: day.day, today: today) {
+                                CrowdBadge(level: crowds.overall)
+                            }
+                        }
+                        if day.events.isEmpty {
+                            Text("Nothing planned.")
+                                .font(.subheadline)
+                                .foregroundStyle(.subdued)
+                        }
+                        ForEach(day.events) { event in
                             Button {
                                 edit(event)
                             } label: {
@@ -405,19 +505,14 @@ struct CalendarDetailView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        if let crowds = hub.parkCrowds(on: selectedDay, today: today) {
-                            CrowdDayList(crowds: crowds)
-                                .padding(.top, events.isEmpty ? 0 : 8)
-                        }
                     }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .hubCard(cornerRadius: 20)
                 }
-                .scrollIndicators(.hidden)
             }
-            .padding(20)
-            .frame(width: 330)
-            .frame(maxHeight: .infinity, alignment: .top)
-            .hubCard(cornerRadius: 24)
         }
+        .scrollIndicators(.hidden)
     }
 
     // MARK: Agenda
@@ -455,7 +550,7 @@ struct CalendarDetailView: View {
                     }
                 }
             }
-            .padding(24)
+            .adaptivePadding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
             .hubCard()
         }
@@ -477,32 +572,55 @@ struct MonthCell: View {
     let timeStyle: TimeStyle
     /// The parks' expected crowds, when they are shown on the calendar.
     var crowd: CrowdLevel?
+    /// On a phone, events show as dots, since a cell is too narrow for their names.
+    var isCompact = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: isCompact ? .center : .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Text("\(day.day)")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(isToday ? Color.white : Color.primary)
                     .frame(width: 28, height: 28)
                     .background(isToday ? Color(PaletteColor.coral) : Color.clear, in: Circle())
-                Spacer(minLength: 0)
-                if let crowd {
+                if !isCompact {
+                    Spacer(minLength: 0)
+                }
+                if let crowd, !isCompact {
                     CrowdDot(level: crowd)
                 }
             }
-            ForEach(events.prefix(2)) { event in
-                EventChip(event: event, timeStyle: timeStyle, showsTime: false)
-            }
-            if events.count > 2 {
-                Text("+\(events.count - 2) more")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.subdued)
+            if isCompact {
+                // A dot per event, up to three, and the parks' crowd as a bar beneath.
+                HStack(spacing: 3) {
+                    ForEach(events.prefix(3)) { event in
+                        Circle()
+                            .fill(Color(event.color))
+                            .frame(width: 6, height: 6)
+                    }
+                }
+                .frame(height: 6)
+                if let crowd {
+                    Capsule()
+                        .fill(crowd.color)
+                        .frame(width: 18, height: 4)
+                        .accessibilityLabel("Expected crowds at the parks: \(crowd.label)")
+                }
+            } else {
+                ForEach(events.prefix(2)) { event in
+                    EventChip(event: event, timeStyle: timeStyle, showsTime: false)
+                }
+                if events.count > 2 {
+                    Text("+\(events.count - 2) more")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.subdued)
+                }
             }
             Spacer(minLength: 0)
         }
-        .padding(6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(isCompact ? 3 : 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCompact ? .top : .topLeading)
+        .frame(height: isCompact ? 56 : nil)
         .background(
             isSelected ? Color(PaletteColor.grape).opacity(0.22) : Color.primary.opacity(0.05),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)

@@ -80,7 +80,7 @@ struct RadarCard: View {
             .font(.footnote)
             .foregroundStyle(.subdued)
         }
-        .padding(24)
+        .adaptivePadding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .hubCard()
         .task(id: place.id) {

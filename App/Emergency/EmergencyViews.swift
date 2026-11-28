@@ -15,15 +15,16 @@ enum EmergencyStyle {
 /// The red button beside Settings that opens the emergency page.
 struct EmergencyButton: View {
     @Environment(HubModel.self) private var hub
+    var size: CGFloat = 52
 
     var body: some View {
         Button {
             hub.showEmergency()
         } label: {
             Image(systemName: "staroflife.fill")
-                .font(.title2.weight(.bold))
+                .font((size < 52 ? Font.title3 : Font.title2).weight(.bold))
                 .foregroundStyle(.white)
-                .frame(width: 52, height: 52)
+                .frame(width: size, height: size)
                 .background(
                     LinearGradient(colors: [EmergencyStyle.brightRed, EmergencyStyle.red], startPoint: .top, endPoint: .bottom),
                     in: Circle()
@@ -65,7 +66,7 @@ struct EmergencyView: View {
                     }
                     footer
                 }
-                .padding(24)
+                .adaptivePadding(24)
                 .frame(maxWidth: 1100)
                 .frame(maxWidth: .infinity)
             }
@@ -86,7 +87,7 @@ struct EmergencyView: View {
                 }
             }
             .sheet(item: $calling) { contact in
-                CallCard(contact: contact)
+                CallCard(contact: contact, canCall: hub.isPhone)
                     .hubAppearance(hub.theme)
             }
             .sheet(isPresented: $isEditing) {
@@ -169,7 +170,7 @@ struct EmergencyView: View {
                     .foregroundStyle(.subdued)
             }
         }
-        .padding(22)
+        .adaptivePadding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
         .hubCard()
     }
@@ -183,7 +184,7 @@ struct EmergencyView: View {
                 .font(.title3.weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(22)
+        .adaptivePadding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
         .hubCard(tint: .tangerine, strength: 0.6)
     }
@@ -232,7 +233,7 @@ private struct EmergencyBanner: View {
             }
         }
         .foregroundStyle(.white)
-        .padding(24)
+        .adaptivePadding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             LinearGradient(colors: [EmergencyStyle.red, EmergencyStyle.deepRed], startPoint: .topLeading, endPoint: .bottomTrailing),
@@ -283,13 +284,14 @@ private struct ContactsCard: View {
                 ContactRow(contact: contact) { onTap(contact) }
             }
         }
-        .padding(22)
+        .adaptivePadding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
         .hubCard(tint: tint, strength: 0.6)
     }
 }
 
 private struct ContactRow: View {
+    @Environment(HubModel.self) private var hub
     let contact: EmergencyContact
     let onTap: () -> Void
 
@@ -314,7 +316,8 @@ private struct ContactRow: View {
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(canCall ? AnyShapeStyle(.primary) : AnyShapeStyle(.subdued))
                 if canCall {
-                    Image(systemName: "qrcode")
+                    // A phone calls the number; an iPad shows a code for a phone to scan.
+                    Image(systemName: hub.isPhone ? "phone.fill" : "qrcode")
                         .font(.title3)
                         .foregroundStyle(.subdued)
                 }
@@ -324,7 +327,12 @@ private struct ContactRow: View {
         }
         .buttonStyle(.plain)
         .disabled(!canCall)
-        .accessibilityHint(canCall ? "Shows the number large, with a code a phone can scan to call it." : "")
+        .accessibilityHint(hint(canCall: canCall))
+    }
+
+    private func hint(canCall: Bool) -> String {
+        guard canCall else { return "" }
+        return hub.isPhone ? "Shows the number, with a button to call it." : "Shows the number large, with a code a phone can scan to call it."
     }
 }
 
@@ -401,16 +409,18 @@ private struct HealthLineView: View {
 
 // MARK: Calling
 
-/// One number, large, with a code a phone's camera can scan to call it. An iPad
-/// cannot make phone calls itself, so the sitter calls from their own phone.
+/// One number, large. On an iPhone, a button calls it. An iPad cannot make phone calls
+/// itself, so there a code lets the sitter's phone camera call it instead.
 private struct CallCard: View {
     @Environment(\.dismiss) private var dismiss
     let contact: EmergencyContact
+    let canCall: Bool
     private let code: UIImage?
 
-    init(contact: EmergencyContact) {
+    init(contact: EmergencyContact, canCall: Bool) {
         self.contact = contact
-        code = PhoneNumber.callURL(contact.phone).flatMap { QRCode.image(for: $0.absoluteString) }
+        self.canCall = canCall
+        code = canCall ? nil : PhoneNumber.callURL(contact.phone).flatMap { QRCode.image(for: $0.absoluteString) }
     }
 
     var body: some View {
@@ -448,6 +458,16 @@ private struct CallCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .textSelection(.enabled)
+            if canCall, let url = PhoneNumber.callURL(contact.phone) {
+                Link(destination: url) {
+                    Label("Call", systemImage: "phone.fill")
+                        .font(.title2.weight(.bold))
+                        .frame(maxWidth: 320)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Color(PaletteColor.mint))
+            }
             if let code {
                 Image(uiImage: code)
                     .interpolation(.none)

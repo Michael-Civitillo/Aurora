@@ -99,6 +99,7 @@ How strong each color's wash can be, and how deep or light its ink must be, is w
 - **Original artwork only.** Do not add logos, characters, fonts or imagery that belong to Disney, Universal or anyone else. Park and ride names appear as plain text, to identify them.
 - **Use `.subdued` for secondary text, not `.secondary`.** On a card, `.secondary` disappears inside a scroll view. `SubduedStyle` in `App/Theme/Theme.swift` explains why.
 - **Keep it readable from across the room.** Large type, strong contrast, and touch targets a child can hit. Never rely on color alone: pair it with a number, a word or an icon.
+- **Fit a phone as well as an iPad.** Aurora runs on both, and on an iPad in a narrow window. Read `horizontalSizeClass` for layout (`.compact` is a phone or a narrow window), use `adaptivePadding()` for a screen's margins, and avoid fixed widths that won't fit 350 points. Keep wall-display behaviors behind `hub.isPhone`.
 - **Respect privacy.** No analytics, no accounts, and nothing about a family leaves their iPad.
 - **Keep the emergency page in reach.** It is never dimmed, closed, or covered by the photo frame or the briefing, and it should read clearly from arm's length in every theme.
 

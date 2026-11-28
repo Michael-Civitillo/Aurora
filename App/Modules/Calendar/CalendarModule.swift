@@ -11,6 +11,8 @@ final class CalendarModule: HubModule {
     let symbol = "calendar"
     let tint = PaletteColor.coral
     let boardWeight = 2.0
+    /// The screen's title bar holds the choice of family, week, month or agenda.
+    let hasTitleBarControls = true
 
     let store: CalendarStore
 

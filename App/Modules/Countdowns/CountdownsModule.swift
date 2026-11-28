@@ -209,7 +209,7 @@ struct CountdownsDetailView: View {
                 CalendarAccessView(service: store.service)
                     .padding(28)
                     .hubCard()
-                    .padding(24)
+                    .adaptivePadding(24)
                     .frame(maxWidth: 640, maxHeight: .infinity)
             } else if store.calendarIDs.isEmpty {
                 ContentUnavailableView {
@@ -221,7 +221,7 @@ struct CountdownsDetailView: View {
                         .buttonStyle(.borderedProminent)
                 }
                 .hubCard()
-                .padding(24)
+                .adaptivePadding(24)
             } else {
                 TimelineView(.everyMinute) { timeline in
                     grid(today: LocalDay(timeline.date, in: .current))
@@ -265,7 +265,7 @@ struct CountdownsDetailView: View {
                 }
             }
         }
-        .padding(24)
+        .adaptivePadding(24)
     }
 }
 
@@ -298,7 +298,7 @@ private struct CountdownCard: View {
                 .font(.subheadline)
                 .foregroundStyle(.subdued)
         }
-        .padding(24)
+        .adaptivePadding(24)
         .frame(maxWidth: .infinity, minHeight: 250)
         .background(Color(countdown.color).opacity(0.18), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .hubCard()

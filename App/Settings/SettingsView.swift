@@ -24,15 +24,18 @@ struct SettingsView: View {
                     } label: {
                         SettingsLabel("Home board and look", symbol: "square.grid.2x2.fill", tint: .ocean)
                     }
-                    NavigationLink {
-                        HubModeSettingsView()
-                    } label: {
-                        SettingsLabel("Hub mode", symbol: "moon.zzz.fill", tint: .grape)
-                    }
-                    NavigationLink {
-                        PhotoFrameSettingsView()
-                    } label: {
-                        SettingsLabel("Photo frame", symbol: "photo.on.rectangle.angled", tint: .bubblegum)
+                    // Hub mode and the photo frame are for an iPad on the wall, not a phone.
+                    if !hub.isPhone {
+                        NavigationLink {
+                            HubModeSettingsView()
+                        } label: {
+                            SettingsLabel("Hub mode", symbol: "moon.zzz.fill", tint: .grape)
+                        }
+                        NavigationLink {
+                            PhotoFrameSettingsView()
+                        } label: {
+                            SettingsLabel("Photo frame", symbol: "photo.on.rectangle.angled", tint: .bubblegum)
+                        }
                     }
                     NavigationLink {
                         BriefingSettingsView()
@@ -164,7 +167,8 @@ struct FamilyMemberEditor: View {
                 }
 
                 Section("Emoji") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 10) {
+                    // As many to a row as fit, so the grid works on a phone as well as an iPad.
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 50), spacing: 6)], spacing: 10) {
                         ForEach(Self.emojiChoices, id: \.self) { emoji in
                             Button {
                                 binding(\.emoji).wrappedValue = emoji
@@ -184,7 +188,7 @@ struct FamilyMemberEditor: View {
                 }
 
                 Section("Color") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 10), spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 8)], spacing: 10) {
                         ForEach(PaletteColor.allCases, id: \.self) { color in
                             Button {
                                 binding(\.color).wrappedValue = color

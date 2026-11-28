@@ -21,6 +21,10 @@ protocol HubModule: AnyObject {
     /// How much height the tile wants next to others on its column. Small tiles use 1;
     /// the calendar and parks lists use 2.
     var boardWeight: Double { get }
+    /// True when the module's screen puts its own controls in the middle of the title
+    /// bar, as the calendar does with its choice of view. The screen's icon and name are
+    /// left out of the title bar then.
+    var hasTitleBarControls: Bool { get }
 
     /// The glanceable summary shown on the home board.
     func tile() -> AnyView
@@ -42,6 +46,7 @@ protocol HubModule: AnyObject {
 
 extension HubModule {
     var boardWeight: Double { 1 }
+    var hasTitleBarControls: Bool { false }
     func settingsPane() -> AnyView? { nil }
     func banner() -> AnyView? { nil }
     func ambient() -> AnyView? { nil }

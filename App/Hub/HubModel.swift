@@ -24,6 +24,11 @@ final class HubModel {
 
     /// True when the app was launched with the made-up demo family. See `DemoMode`.
     let isDemo: Bool
+    /// True on an iPhone. A phone is picked up and put down rather than left on a wall,
+    /// so the behaviors that make an iPad a wall display are left out: keeping the screen
+    /// awake, night dimming, the photo frame, returning to the board, and reading the
+    /// briefing aloud by itself.
+    let isPhone: Bool
     /// The iPad's calendars, shared by the calendar, countdown and meal tiles.
     let calendarService: CalendarService
     /// The photo albums the photo frame can show.
@@ -41,6 +46,7 @@ final class HubModel {
         let isDemo = DemoMode.isOn
         let chosenStore = store ?? (isDemo ? DemoMode.makeStore() : HubModel.defaultStore)
         self.isDemo = isDemo
+        self.isPhone = UIDevice.current.userInterfaceIdiom == .phone
         self.store = chosenStore
         self.settings = chosenStore.load()
         self.calendarService = CalendarService(isDemo: isDemo)
@@ -274,6 +280,8 @@ final class HubModel {
             if isDimmed { isDimmed = false }
             return
         }
+        // A phone is not a wall display.
+        guard !isPhone else { return }
 
         if !isDemo, BriefingSchedule.isDue(now: now, timeZone: .current, settings: settings.briefing, lastPlayed: briefingLastPlayed) {
             briefingLastPlayed = LocalDay(now, in: .current)
@@ -304,7 +312,7 @@ final class HubModel {
     }
 
     private func applyKeepAwake() {
-        UIApplication.shared.isIdleTimerDisabled = settings.hubMode.keepAwake || isShowingEmergency
+        UIApplication.shared.isIdleTimerDisabled = (settings.hubMode.keepAwake && !isPhone) || isShowingEmergency
     }
 
     /// Starts the modules that should be refreshing and stops the rest.

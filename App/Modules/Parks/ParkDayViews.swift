@@ -63,6 +63,7 @@ enum ParkDayText {
 /// The park day across the top of the home board. Tapping it opens the day's plan.
 struct ParkDayBanner: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let store: ParksStore
     let featured: FeaturedParkDay
     let onTap: () -> Void
@@ -81,13 +82,16 @@ struct ParkDayBanner: View {
                             .lineLimit(1)
                         Text(ParkDayText.summary(plan, now: timeline.date, hasForecast: hasForecast, style: hub.settings.timeStyle))
                             .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
+                            .lineLimit(sizeClass == .compact ? 3 : 1)
                             .minimumScaleFactor(0.75)
                             .opacity(0.95)
                     }
                     Spacer(minLength: 8)
-                    Text(featured.isTomorrow ? "Preview" : "Plan")
-                        .font(.headline)
+                    // On a phone the chevron says it all, leaving room for the summary.
+                    if sizeClass != .compact {
+                        Text(featured.isTomorrow ? "Preview" : "Plan")
+                            .font(.headline)
+                    }
                     Image(systemName: "chevron.right")
                         .font(.headline)
                 }

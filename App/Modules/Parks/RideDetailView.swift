@@ -91,7 +91,7 @@ struct RideDetailView: View {
                                 .frame(height: 260)
                         }
                     }
-                    .padding(22)
+                    .adaptivePadding(22)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .hubCard()
                 }
@@ -110,7 +110,7 @@ struct RideDetailView: View {
                             .foregroundStyle(.subdued)
                     }
                 }
-                .padding(22)
+                .adaptivePadding(22)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .hubCard()
 
@@ -121,7 +121,7 @@ struct RideDetailView: View {
                                 .font(.body.weight(.medium))
                         }
                     }
-                    .padding(22)
+                    .adaptivePadding(22)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .hubCard()
                 }
@@ -130,7 +130,7 @@ struct RideDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(.subdued)
             }
-            .padding(24)
+            .adaptivePadding(24)
         }
     }
 

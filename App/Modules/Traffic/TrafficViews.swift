@@ -198,11 +198,11 @@ struct TrafficDetailView: View {
                                 .font(.footnote)
                                 .foregroundStyle(.subdued)
                         }
-                        .padding(22)
+                        .adaptivePadding(22)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .hubCard()
                     }
-                    .padding(24)
+                    .adaptivePadding(24)
                 }
                 .refreshable { await store.refresh() }
                 .task(id: selectedPark?.id) {
@@ -216,12 +216,12 @@ struct TrafficDetailView: View {
                     description: Text("Follow some parks in Settings, under Parks, to see the drive to each.")
                 )
                 .hubCard()
-                .padding(24)
+                .adaptivePadding(24)
             } else {
                 DriveStartPrompt(store: store)
                     .padding(28)
                     .hubCard()
-                    .padding(24)
+                    .adaptivePadding(24)
                     .frame(maxWidth: 640, maxHeight: .infinity)
             }
         }

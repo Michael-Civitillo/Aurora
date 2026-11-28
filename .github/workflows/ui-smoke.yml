@@ -1,7 +1,7 @@
 name: UI smoke test
 
-# Launches the app in an iPad simulator with the demo family, opens every screen,
-# and uploads a screenshot of each.
+# Launches the app in an iPad simulator and an iPhone simulator with the demo family,
+# opens every screen, and uploads a screenshot of each.
 #
 # It runs on pushes to main that change the app, and on demand from the Actions tab
 # (Run workflow, choosing any branch). macOS runners use up a private repository's
@@ -31,27 +31,37 @@ permissions:
 
 jobs:
   smoke:
-    name: Every screen opens (iPad Simulator)
+    name: Every screen opens (${{ matrix.device }} Simulator)
     runs-on: macos-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPad, iPhone]
     steps:
       - uses: actions/checkout@v5
-      - name: Pick an iPad simulator
+      - name: Pick a simulator
         id: simulator
+        env:
+          DEVICE: ${{ matrix.device }}
         run: |
           xcodebuild -version
           xcrun simctl list devices available -j > devices.json
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
+          import json, os
+          kind = os.environ["DEVICE"]
           devices = json.load(open("devices.json"))["devices"]
-          ipads = [
+          matching = [
               (runtime, device)
               for runtime, listed in devices.items() if "iOS" in runtime
-              for device in listed if device["name"].startswith("iPad")
+              for device in listed if device["name"].startswith(kind)
           ]
-          newest = max(runtime for runtime, _ in ipads)
-          candidates = [device for runtime, device in ipads if runtime == newest]
-          chosen = ([d for d in candidates if "11-inch" in d["name"]] or candidates)[0]
+          newest = max(runtime for runtime, _ in matching)
+          candidates = [device for runtime, device in matching if runtime == newest]
+          # An 11-inch iPad, and an iPhone Pro that isn't a Max, where there is one.
+          preferred = [d for d in candidates if "11-inch" in d["name"]] if kind == "iPad" else \
+              [d for d in candidates if d["name"].endswith(" Pro")]
+          chosen = (preferred or candidates)[0]
           print(f"udid={chosen['udid']}")
           print(f"name={chosen['name']} ({newest.rsplit('.', 1)[-1]})")
           PY
@@ -83,7 +93,7 @@ jobs:
                   exported, readable = node.get("exportedFileName"), node.get("suggestedHumanReadableName")
                   if exported and readable and exported.endswith(".png") and readable[:2].isdigit():
                       name = readable.split("_")[0] + ".jpg"
-                      subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", "--resampleWidth", "1600",
+                      subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", "--resampleHeightWidthMax", "1600",
                                       os.path.join(source, exported), "--out", os.path.join(target, name)],
                                      check=False, stdout=subprocess.DEVNULL)
                   for value in node.values():
@@ -98,7 +108,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aurora-screens
+          name: aurora-screens-${{ matrix.device }}
           path: build/screens
           retention-days: 7
           if-no-files-found: ignore

@@ -171,7 +171,7 @@ struct MealsDetailView: View {
                 CalendarAccessView(service: store.service)
                     .padding(28)
                     .hubCard()
-                    .padding(24)
+                    .adaptivePadding(24)
                     .frame(maxWidth: 640, maxHeight: .infinity)
             } else if store.calendarID == nil {
                 ContentUnavailableView {
@@ -183,7 +183,7 @@ struct MealsDetailView: View {
                         .buttonStyle(.borderedProminent)
                 }
                 .hubCard()
-                .padding(24)
+                .adaptivePadding(24)
             } else {
                 TimelineView(.everyMinute) { timeline in
                     plan(today: LocalDay(timeline.date, in: .current))
@@ -254,7 +254,7 @@ struct MealsDetailView: View {
                     .hubCard(cornerRadius: 24)
                 }
             }
-            .padding(24)
+            .adaptivePadding(24)
         }
     }
 }
