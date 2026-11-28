@@ -89,6 +89,7 @@ enum DemoMode {
         // Made-up numbers from the 555-01xx range, which is kept for fiction.
         settings.emergency = EmergencyInfo(
             address: "45 Sample Lane, Winter Park, FL 32789",
+            emergencyContact: EmergencyContact(name: "Aunt Jess", role: "Lives five minutes away and has a key", phone: "(407) 555-0166"),
             contacts: [
                 EmergencyContact(name: "Mom", role: "Cell", phone: "(407) 555-0142"),
                 EmergencyContact(name: "Dad", role: "Cell", phone: "(407) 555-0177"),

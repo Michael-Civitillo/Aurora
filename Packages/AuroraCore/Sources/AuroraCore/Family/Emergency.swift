@@ -32,6 +32,14 @@ public struct EmergencyContact: Identifiable, Hashable, Codable, Sendable {
         [name, role, phone].allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
+    /// The emergency contact before the family adds one. Its identifier never changes,
+    /// so a page read from an older settings file equals a new page.
+    public static let noEmergencyContact = EmergencyContact(
+        id: UUID(uuidString: "00000000-0000-4000-8000-0000000000EC")!,
+        name: "",
+        phone: ""
+    )
+
     /// The US Poison Help line, answered day and night.
     public static let poisonControl = EmergencyContact(
         id: UUID(uuidString: "00000000-0000-4000-8000-00000000911C")!,
@@ -123,6 +131,9 @@ public struct EmergencyInfo: Hashable, Codable, Sendable {
     public var emergencyNumber: String
     /// Home's address, which the emergency services will ask for first.
     public var address: String
+    /// Who to call if the sitter can't reach the parents, such as a grandparent or a
+    /// neighbor. The page shows them at the top, with the address. Blank until added.
+    public var emergencyContact: EmergencyContact
     /// Parents and other family to call, in order.
     public var contacts: [EmergencyContact]
     public var healthNotes: [HealthNote]
@@ -134,6 +145,7 @@ public struct EmergencyInfo: Hashable, Codable, Sendable {
     public init(
         emergencyNumber: String = "911",
         address: String = "",
+        emergencyContact: EmergencyContact = .noEmergencyContact,
         contacts: [EmergencyContact] = [],
         healthNotes: [HealthNote] = [],
         doctors: [EmergencyContact] = [.poisonControl],
@@ -141,6 +153,7 @@ public struct EmergencyInfo: Hashable, Codable, Sendable {
     ) {
         self.emergencyNumber = emergencyNumber
         self.address = address
+        self.emergencyContact = emergencyContact
         self.contacts = contacts
         self.healthNotes = healthNotes
         self.doctors = doctors
@@ -148,13 +161,14 @@ public struct EmergencyInfo: Hashable, Codable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case emergencyNumber, address, contacts, healthNotes, doctors, notes
+        case emergencyNumber, address, emergencyContact, contacts, healthNotes, doctors, notes
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         emergencyNumber = container.value(.emergencyNumber, default: "911")
         address = container.value(.address, default: "")
+        emergencyContact = container.value(.emergencyContact, default: .noEmergencyContact)
         // One damaged entry is skipped rather than losing everyone's numbers or allergies.
         let contacts: [Lossy<EmergencyContact>] = container.value(.contacts, default: [])
         self.contacts = contacts.compactMap(\.value)
@@ -209,6 +223,7 @@ public struct EmergencyInfo: Hashable, Codable, Sendable {
     /// about people no longer in the family do not count.
     public func isFilledIn(for family: [FamilyMember]) -> Bool {
         !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !emergencyContact.isBlank
             || contacts.contains { !$0.isBlank }
             || !healthSummary(for: family).entries.isEmpty
             || doctors.contains { $0.id != EmergencyContact.poisonControl.id && !$0.isBlank }

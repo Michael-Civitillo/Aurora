@@ -59,6 +59,7 @@ struct EmergencySettingsView: View {
                 Text("The page leads with this in large type, because it's the first thing an emergency dispatcher asks for.")
             }
 
+            emergencyContactSection
             contactSection(.family)
             contactSection(.doctors)
 
@@ -98,6 +99,32 @@ struct EmergencySettingsView: View {
         .sheet(item: $editingHealth) { member in
             HealthNoteEditor(memberID: member.id)
                 .environment(hub)
+        }
+    }
+
+    /// Who to call if the sitter can't reach the parents. The page shows them at the top.
+    private var emergencyContactSection: some View {
+        let contact = hub.settings.emergency.emergencyContact
+        return Section {
+            TextField("Name, such as Aunt Jess", text: hub.binding(\.emergency.emergencyContact.name))
+                .textInputAutocapitalization(.words)
+                .textContentType(.name)
+            TextField("Who they are, such as Neighbor", text: hub.binding(\.emergency.emergencyContact.role))
+            TextField("Phone number", text: hub.binding(\.emergency.emergencyContact.phone))
+                .keyboardType(.phonePad)
+                .textContentType(.telephoneNumber)
+            if !contact.isBlank {
+                Button("Remove emergency contact", role: .destructive) {
+                    hub.update { $0.emergency.emergencyContact = .noEmergencyContact }
+                }
+            }
+        } header: {
+            Text("Emergency contact")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                PhoneNumberCheck(text: contact.phone)
+                Text("Someone close by to call if the sitter can't reach you, such as a grandparent or a neighbor. The page shows them at the top, with the address.")
+            }
         }
     }
 

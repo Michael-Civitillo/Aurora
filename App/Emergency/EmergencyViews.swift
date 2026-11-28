@@ -58,7 +58,13 @@ struct EmergencyView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    EmergencyBanner(number: info.numberToCall, address: info.address, canCall: hub.isPhone)
+                    EmergencyBanner(
+                        number: info.numberToCall,
+                        address: info.address,
+                        contact: info.emergencyContact.isBlank ? nil : info.emergencyContact,
+                        canCall: hub.isPhone,
+                        onTapContact: { calling = $0 }
+                    )
                     people
                     health
                     if !info.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -192,7 +198,7 @@ struct EmergencyView: View {
     private var footer: some View {
         VStack(spacing: 10) {
             if !info.isFilledIn(for: hub.settings.family) {
-                Text("Parents: tap Edit to add your numbers, each person's allergies and medicines, and your doctors.")
+                Text("Parents: tap Edit to add your numbers, an emergency contact, each person's allergies and medicines, and your doctors.")
                     .font(.headline)
                     .multilineTextAlignment(.center)
             }
@@ -207,15 +213,20 @@ struct EmergencyView: View {
 
 // MARK: Pieces
 
-/// The red banner at the top: the number to call and the address to give.
+/// The red banner at the top: the number to call, the address to give, and the
+/// emergency contact, for when the sitter can't reach the parents.
 private struct EmergencyBanner: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let number: String
     let address: String
+    /// Nil until the family adds one.
+    var contact: EmergencyContact?
     /// True on an iPhone, which can call the number itself.
     var canCall = false
+    /// Shows the contact's number large, as tapping any number on the page does.
+    var onTapContact: (EmergencyContact) -> Void = { _ in }
 
     var body: some View {
-        let trimmedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 16) {
                 Image(systemName: "phone.fill")
@@ -225,25 +236,42 @@ private struct EmergencyBanner: View {
                     .lineLimit(2)
                     .minimumScaleFactor(0.6)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Our address")
-                    .font(.headline)
-                    .opacity(0.85)
-                Text(trimmedAddress.isEmpty ? "Not added yet. Tap Edit to add it." : trimmedAddress)
-                    .font(.title2.weight(.bold))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            // A phone can make the call itself; iOS asks before it dials.
-            if canCall, let url = PhoneNumber.callURL(number) {
-                Link(destination: url) {
-                    Label("Call \(number)", systemImage: "phone.fill")
-                        .font(.title3.weight(.heavy))
-                        .foregroundStyle(EmergencyStyle.red)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(.white, in: Capsule())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("emergency-banner")
+            if sizeClass == .compact || canCall {
+                addressText
+                // A phone can make the call itself; iOS asks before it dials.
+                if canCall, let url = PhoneNumber.callURL(number) {
+                    Link(destination: url) {
+                        Label("Call \(number)", systemImage: "phone.fill")
+                            .font(.title3.weight(.heavy))
+                            .foregroundStyle(EmergencyStyle.red)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(.white, in: Capsule())
+                    }
+                    .accessibilityHint("Asks before calling.")
                 }
-                .accessibilityHint("Asks before calling.")
+                if let contact {
+                    contactButton(contact)
+                }
+            } else if let contact {
+                // The contact sits beside the address where there is room for both.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 24) {
+                        addressText
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        contactButton(contact)
+                            .frame(maxWidth: 440)
+                    }
+                    VStack(alignment: .leading, spacing: 14) {
+                        addressText
+                        contactButton(contact)
+                    }
+                }
+            } else {
+                addressText
             }
         }
         .foregroundStyle(.white)
@@ -254,8 +282,91 @@ private struct EmergencyBanner: View {
             in: RoundedRectangle(cornerRadius: 28, style: .continuous)
         )
         .shadow(color: EmergencyStyle.red.opacity(0.35), radius: 16, y: 8)
+    }
+
+    private var addressText: some View {
+        let trimmedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("Our address")
+                .font(.headline)
+                .opacity(0.85)
+            Text(trimmedAddress.isEmpty ? "Not added yet. Tap Edit to add it." : trimmedAddress)
+                .font(.title2.weight(.bold))
+                .fixedSize(horizontal: false, vertical: true)
+        }
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("emergency-banner")
+    }
+
+    private func contactButton(_ contact: EmergencyContact) -> some View {
+        BannerContact(contact: contact, canCall: canCall) { onTapContact(contact) }
+    }
+}
+
+/// The emergency contact in the banner: who they are and their number, large enough to
+/// read across the room. Tapping shows the number as the other numbers on the page do.
+private struct BannerContact: View {
+    let contact: EmergencyContact
+    /// True on an iPhone, which calls the number; an iPad shows a code to scan instead.
+    let canCall: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        let phone = contact.phone.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isDialable = PhoneNumber.dialable(phone) != nil
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        Button(action: onTap) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Label("Emergency contact", systemImage: "person.fill")
+                        .font(.headline)
+                        .opacity(0.85)
+                    Text(contact.displayName)
+                        .font(.title3.weight(.bold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let role = contact.displayRole {
+                        Text(role)
+                            .font(.subheadline.weight(.medium))
+                            .opacity(0.85)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // Text that can't be dialed, such as two numbers, is still shown for the sitter.
+                    Text(phone.isEmpty ? "No number" : phone)
+                        .font(.title2.weight(.heavy))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.top, 2)
+                }
+                Spacer(minLength: 8)
+                if isDialable {
+                    Image(systemName: canCall ? "phone.fill" : "qrcode")
+                        .font(.title2.weight(.semibold))
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // A darker well with a light rim reads as something to tap, and keeps the white
+            // text clear of the red.
+            .background(Color.black.opacity(0.16), in: shape)
+            .overlay {
+                shape.strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isDialable)
+        .accessibilityLabel(accessibilityText(phone: phone))
+        .accessibilityHint(hint(isDialable: isDialable))
+    }
+
+    private func hint(isDialable: Bool) -> String {
+        guard isDialable else { return "" }
+        return canCall ? "Shows the number, with a button to call it." : "Shows the number large, with a code a phone can scan to call it."
+    }
+
+    private func accessibilityText(phone: String) -> String {
+        let who = [contact.displayName, contact.displayRole].compactMap { $0 }.joined(separator: ", ")
+        return "Emergency contact: \(who), \(phone.isEmpty ? "no number" : phone)"
     }
 }
 
