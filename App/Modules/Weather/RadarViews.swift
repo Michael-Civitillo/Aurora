@@ -18,6 +18,8 @@ final class RadarModel {
             maps = try await client.maps()
             problem = nil
         } catch {
+            // Cancelled when the radar leaves the screen or changes place. Not a problem to show.
+            guard !Task.isCancelled else { return }
             problem = error.friendlyMessage
         }
     }
@@ -302,7 +304,9 @@ final class RadarTileOverlay: MKTileOverlay {
 
 /// Radar tiles, fetched once each and kept in memory. A request for a tile already on
 /// its way joins it rather than being sent again: a frame's tiles never change, and
-/// RainViewer's free service allows about a hundred requests a minute.
+/// RainViewer's free service allows about a hundred requests a minute. For the same
+/// reason a tile that failed is left alone for a while, and every tile is while the
+/// service asks for a pause, rather than asked for again on each pass of the animation.
 final class RadarTileCache: @unchecked Sendable {
     static let shared = RadarTileCache()
 
@@ -318,13 +322,25 @@ final class RadarTileCache: @unchecked Sendable {
     private var tiles: [URL: Data] = [:]
     private var order: [URL] = []
     private var waiting: [URL: [(Data?) -> Void]] = [:]
+    /// Tiles that failed, and when each may be asked for again.
+    private var blockedUntil: [URL: Date] = [:]
+    /// Until when the service has asked for no more requests at all.
+    private var pausedUntil: Date?
     private let limit = 400
+    /// How long a failed tile is left alone, and the pause when the service names none.
+    private let coolDown: TimeInterval = 60
 
     func data(at url: URL, completion: @escaping (Data?) -> Void) {
         lock.lock()
         if let tile = tiles[url] {
             lock.unlock()
             completion(tile)
+            return
+        }
+        let now = Date()
+        if (pausedUntil ?? now) > now || (blockedUntil[url] ?? now) > now {
+            lock.unlock()
+            completion(nil)
             return
         }
         if waiting[url] != nil {
@@ -335,15 +351,28 @@ final class RadarTileCache: @unchecked Sendable {
         waiting[url] = [completion]
         lock.unlock()
         session.dataTask(with: url) { data, response, _ in
-            let isOK = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+            let http = response as? HTTPURLResponse
+            let isOK = http.map { (200..<300).contains($0.statusCode) } ?? false
             let tile = isOK ? data : nil
             self.lock.lock()
             let callbacks = self.waiting.removeValue(forKey: url) ?? []
+            let now = Date()
             if let tile {
                 self.tiles[url] = tile
+                self.blockedUntil[url] = nil
                 self.order.append(url)
                 if self.order.count > self.limit {
                     self.tiles[self.order.removeFirst()] = nil
+                }
+            } else if http?.statusCode == 429 || http?.statusCode == 503 {
+                // The limit is on every request from here, not on this one tile.
+                let asked = http?.value(forHTTPHeaderField: "Retry-After")
+                    .flatMap { TimeInterval($0.trimmingCharacters(in: .whitespaces)) }
+                self.pausedUntil = now.addingTimeInterval(min(max(asked ?? self.coolDown, 1), 600))
+            } else {
+                self.blockedUntil[url] = now.addingTimeInterval(self.coolDown)
+                if self.blockedUntil.count > self.limit {
+                    self.blockedUntil = self.blockedUntil.filter { $0.value > now }
                 }
             }
             self.lock.unlock()

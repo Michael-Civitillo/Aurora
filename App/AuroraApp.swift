@@ -4,11 +4,21 @@ import SwiftUI
 @main
 struct AuroraApp: App {
     @State private var hub = HubModel()
+    /// The phase of all the app's windows together, so a second window going to the
+    /// background does not stop the hub while another is still on screen.
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(hub)
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            switch phase {
+            case .active: hub.activate()
+            case .background: hub.deactivate()
+            default: break
+            }
         }
     }
 }
@@ -16,7 +26,6 @@ struct AuroraApp: App {
 /// The home board, plus the screens that open over it.
 struct RootView: View {
     @Environment(HubModel.self) private var hub
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         // Bindings into the hub come from this wrapper; everything else reads `hub` directly.
@@ -70,13 +79,6 @@ struct RootView: View {
                 while !Task.isCancelled {
                     hub.tick()
                     try? await Task.sleep(for: .seconds(15))
-                }
-            }
-            .onChange(of: scenePhase, initial: true) { _, phase in
-                switch phase {
-                case .active: hub.activate()
-                case .background: hub.deactivate()
-                default: break
                 }
             }
     }

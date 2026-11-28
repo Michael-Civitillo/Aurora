@@ -248,7 +248,7 @@ public enum CrowdForecast {
             usesSchedule = true
             // A separately ticketed party after an early close keeps day guests away. An
             // after-hours event at a park that closes at its usual time changes little.
-            let hasEventAfterClose = schedule.ticketedEvents(on: day).contains { $0.opens >= hours.closes.addingTimeInterval(-60) }
+            let hasEventAfterClose = Self.hasEventAfterClose(hours, schedule)
             let closesEarly = context.usualClosing.map { hourOfDay(hours.closes, on: day, schedule) <= $0 - 1.5 } ?? false
             if hasEventAfterClose, closesEarly {
                 score -= 15
@@ -282,6 +282,12 @@ public enum CrowdForecast {
         date.timeIntervalSince(day.start(in: schedule.timeZone)) / 3600
     }
 
+    /// Whether a separately ticketed event, such as a party, starts once the day's regular
+    /// hours end.
+    private static func hasEventAfterClose(_ hours: ParkHours, _ schedule: ParkSchedule) -> Bool {
+        schedule.ticketedEvents(on: hours.day).contains { $0.opens >= hours.closes.addingTimeInterval(-60) }
+    }
+
     /// What is ordinary for one park, from its published days.
     private struct ScheduleContext {
         /// The park's usual length of day, in hours.
@@ -293,9 +299,16 @@ public enum CrowdForecast {
 
         init(_ schedule: ParkSchedule?) {
             let operating = schedule?.entries.filter { $0.kind == .operating } ?? []
-            usualHours = Self.median(operating.map { $0.closes.timeIntervalSince($0.opens) / 3600 })
+            // Party nights are left out of the usual hours, so a season with more party
+            // nights than not still shows them as closing early. With too few other days,
+            // every day counts.
+            let regular = schedule.map { schedule in
+                operating.filter { !CrowdForecast.hasEventAfterClose($0, schedule) }
+            } ?? []
+            let basis = regular.count >= 3 ? regular : operating
+            usualHours = Self.median(basis.map { $0.closes.timeIntervalSince($0.opens) / 3600 })
             usualClosing = schedule.flatMap { schedule in
-                Self.median(operating.map { CrowdForecast.hourOfDay($0.closes, on: $0.day, schedule) })
+                Self.median(basis.map { CrowdForecast.hourOfDay($0.closes, on: $0.day, schedule) })
             }
             let prices = operating.compactMap { $0.passPrice.map { Double($0.minorUnits) } }
             // A handful of prices is too few to say what is usual.

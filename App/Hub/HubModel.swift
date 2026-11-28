@@ -39,6 +39,12 @@ final class HubModel {
     @ObservationIgnored private(set) var modules: [any HubModule] = []
     private let store: SettingsStore
     @ObservationIgnored private var lastTouch = Date()
+    /// True while the keyboard is up: someone is typing, even when no touch reaches the app.
+    @ObservationIgnored private var isKeyboardVisible = false
+    @ObservationIgnored private var inputObservers: [any NSObjectProtocol] = []
+    /// When the briefing's settings were last changed, so a time picked after it has
+    /// passed waits for the next day instead of playing at once.
+    @ObservationIgnored private var briefingChangedAt: Date?
     @ObservationIgnored private var runningModuleIDs: Set<String> = []
     @ObservationIgnored private var isActive = false
 
@@ -52,7 +58,9 @@ final class HubModel {
         self.calendarService = CalendarService(isDemo: isDemo)
         self.photoLibrary = PhotoLibrary()
         self.modules = ModuleRegistry.makeModules(hub: self)
+        assert(modules.map { $0.id } == ModuleRegistry.ids, "ModuleRegistry.ids is out of step with makeModules(hub:)")
         self.settings.reconcileModules(available: modules.map { $0.id })
+        observeInput()
     }
 
     /// Settings live in the app's Application Support folder.
@@ -73,6 +81,12 @@ final class HubModel {
         var copy = settings
         change(&copy)
         guard copy != settings else { return }
+        if copy.briefing != settings.briefing { briefingChangedAt = Date() }
+        // Loaded events leave out hidden calendars and carry their owner's color, so every
+        // tile that shows them reads them again.
+        let changesEvents = copy.calendar.hiddenCalendarIDs != settings.calendar.hiddenCalendarIDs
+            || copy.family.map(\.color) != settings.family.map(\.color)
+            || copy.family.map(\.calendarIDs) != settings.family.map(\.calendarIDs)
         settings = copy
         do {
             try store.save(copy)
@@ -83,14 +97,19 @@ final class HubModel {
         if isActive {
             applyKeepAwake()
             syncModules()
+            if changesEvents { calendarService.changed() }
         }
     }
 
-    /// A binding to one setting, for toggles, pickers and steppers.
+    /// A binding to one setting, for toggles, pickers and steppers. A change counts as a
+    /// touch, since typing on a keyboard sends none.
     func binding<Value>(_ keyPath: WritableKeyPath<HubSettings, Value>) -> Binding<Value> {
         Binding(
             get: { self.settings[keyPath: keyPath] },
-            set: { newValue in self.update { $0[keyPath: keyPath] = newValue } }
+            set: { newValue in
+                self.noteTouch()
+                self.update { $0[keyPath: keyPath] = newValue }
+            }
         )
     }
 
@@ -104,6 +123,7 @@ final class HubModel {
             },
             set: { date in
                 let parts = calendar.dateComponents([.hour, .minute], from: date)
+                self.noteTouch()
                 self.update { $0[keyPath: keyPath] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0) }
             }
         )
@@ -124,10 +144,13 @@ final class HubModel {
         modules.lazy.compactMap { $0 as? Module }.first
     }
 
-    /// A park day's plan with the live drive there, when the traffic tile is on and has one.
+    /// A park day's plan with the live drive there, when the traffic tile is on and has a
+    /// recent one.
     func planWithDrive(_ plan: Briefing.ParkPlan, to parkID: String) -> Briefing.ParkPlan {
         guard settings.enabledModuleIDs.contains("traffic"),
-              let estimate = module(of: TrafficModule.self)?.store.estimates[parkID]
+              let estimate = module(of: TrafficModule.self)?.store.estimates[parkID],
+              // An old drive says nothing about the roads right now.
+              Date().timeIntervalSince(estimate.fetchedAt) < TrafficStore.refreshInterval * 3
         else { return plan }
         var plan = plan
         plan.drive = estimate.seconds
@@ -251,11 +274,14 @@ final class HubModel {
 
     /// Call when the app comes to the front.
     func activate() {
+        let wasActive = isActive
         isActive = true
         lastTouch = Date()
         idleScreen = .none
         applyKeepAwake()
-        calendarService.start()
+        // After a brief interruption, such as Control Center, the calendar is still being
+        // kept current, and restarting it would reload every tile again.
+        if !wasActive { calendarService.start() }
         syncModules()
     }
 
@@ -294,11 +320,12 @@ final class HubModel {
         // A phone is not a wall display.
         guard !isPhone else { return }
 
-        if !isDemo, BriefingSchedule.isDue(now: now, timeZone: .current, settings: settings.briefing, lastPlayed: briefingLastPlayed) {
+        if !isDemo, BriefingSchedule.isDue(now: now, timeZone: .current, settings: settings.briefing, lastPlayed: briefingLastPlayed, changedAt: briefingChangedAt) {
             briefingLastPlayed = LocalDay(now, in: .current)
             playBriefing()
         }
 
+        if isKeyboardVisible { lastTouch = now }
         let idle = now.timeIntervalSince(lastTouch)
         let isNight = NightSchedule.isNight(at: now, in: .current, settings: settings.hubMode)
         let shouldDim = idle > 45 && isNight
@@ -339,5 +366,28 @@ final class HubModel {
                 runningModuleIDs.remove(module.id)
             }
         }
+        calendarService.runningModuleIDs = runningModuleIDs
+    }
+
+    /// Typing and VoiceOver send no touches to the app's window, so they are watched
+    /// here and count as someone at the screen.
+    private func observeInput() {
+        let center = NotificationCenter.default
+        for name in [UITextField.textDidChangeNotification, UITextView.textDidChangeNotification] {
+            inputObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.noteTouch() }
+            })
+        }
+        // VoiceOver or Switch Control moving to another item. The app moves the focus too,
+        // as when the photo frame appears, so this only restarts the idle countdown.
+        inputObservers.append(center.addObserver(forName: UIAccessibility.elementFocusedNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.lastTouch = Date() }
+        })
+        inputObservers.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.isKeyboardVisible = true }
+        })
+        inputObservers.append(center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.isKeyboardVisible = false }
+        })
     }
 }

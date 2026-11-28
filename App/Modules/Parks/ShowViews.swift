@@ -11,10 +11,17 @@ struct ShowLineupView: View {
     let now: Date
     /// The heading over the ticketed event's shows, such as the event and its hours.
     var ticketedTitle = "Separately ticketed event"
+    /// False until the park's rides and shows have been fetched, so an empty lineup isn't
+    /// taken to mean there are no shows.
+    var isLoaded = true
+    /// Why the feed couldn't be read, if it couldn't.
+    var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !lineup.hasPostedTimes {
+            if !isLoaded {
+                note(problem == nil ? "Getting today's show times…" : "Show times can't be loaded right now.")
+            } else if !lineup.hasPostedTimes {
                 note("Show times for today aren't posted yet.")
             } else if lineup.isEmpty {
                 note("No parades or fireworks are listed today.")
@@ -86,7 +93,9 @@ struct ParkShowsOverview: View {
                             lineup: store.lineup(for: park.id, at: timeline.date),
                             timeZone: store.parkTimeZone(park.id),
                             now: timeline.date,
-                            ticketedTitle: store.ticketedTitle(for: park.id, at: timeline.date)
+                            ticketedTitle: store.ticketedTitle(for: park.id, at: timeline.date),
+                            isLoaded: store.live[park.destinationID] != nil,
+                            problem: store.problem
                         )
                     }
                     if park.id != store.followedParks.last?.id {

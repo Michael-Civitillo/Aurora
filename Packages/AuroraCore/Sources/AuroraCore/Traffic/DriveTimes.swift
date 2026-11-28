@@ -98,12 +98,15 @@ public enum DriveText {
         return "\(duration(seconds - usual)) slower than usual"
     }
 
-    /// "18 mi" or "29 km".
+    /// "18 mi", "29 km" or "0.4 mi". Under ten it keeps a decimal, so a short drive never
+    /// reads as none.
     public static func distance(_ meters: Double, in units: UnitSystem) -> String {
-        switch units {
-        case .us: "\(Int((meters / 1609.344).rounded())) mi"
-        case .metric: "\(Int((meters / 1000).rounded())) km"
+        let (value, unit) = switch units {
+        case .us: (meters / 1609.344, "mi")
+        case .metric: (meters / 1000, "km")
         }
+        guard value < 9.95 else { return "\(Int(value.rounded())) \(unit)" }
+        return String(format: "%.1f", max(0.1, value)) + " \(unit)"
     }
 }
 

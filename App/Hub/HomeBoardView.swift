@@ -15,7 +15,8 @@ struct HomeBoardView: View {
                 regularBoard
             }
         }
-        .background(AuroraBackground(theme: hub.theme))
+        // The photo frame and night clock cover the board, so its sky holds still under them.
+        .background(AuroraBackground(theme: hub.theme, isPaused: hub.idleScreen != .none))
     }
 
     // MARK: Narrow screens
@@ -45,7 +46,7 @@ struct HomeBoardView: View {
             .padding(16)
         }
         .scrollIndicators(.hidden)
-        // A list on a phone is pulled down to fetch everything again.
+        // The list is pulled down to fetch everything again.
         .refreshable { await hub.refreshAll() }
     }
 
@@ -58,28 +59,35 @@ struct HomeBoardView: View {
 
     private var regularBoard: some View {
         GeometryReader { proxy in
-            let modules = hub.enabledModules
-            let columns = BoardLayout.columns(
-                for: modules.map { $0.id },
-                weights: modules.map { $0.boardWeight },
-                columnCount: columnCount(for: proxy.size)
-            )
-            VStack(spacing: 20) {
-                HeaderView()
-                ForEach(Array(banners.enumerated()), id: \.offset) { _, banner in
-                    banner
-                }
-                if columns.isEmpty {
-                    emptyBoard
-                } else {
-                    HStack(alignment: .top, spacing: 20) {
-                        ForEach(Array(columns.enumerated()), id: \.offset) { _, moduleIDs in
-                            BoardColumn(modules: moduleIDs.compactMap { hub.module($0) })
+            let count = columnCount(for: proxy.size)
+            if count == 1 {
+                // One column would squeeze every tile into the window's height, so a narrow
+                // iPad window gets the list to scroll instead.
+                compactBoard
+            } else {
+                let modules = hub.enabledModules
+                let columns = BoardLayout.columns(
+                    for: modules.map { $0.id },
+                    weights: modules.map { $0.boardWeight },
+                    columnCount: count
+                )
+                VStack(spacing: 20) {
+                    HeaderView()
+                    ForEach(Array(banners.enumerated()), id: \.offset) { _, banner in
+                        banner
+                    }
+                    if columns.isEmpty {
+                        emptyBoard
+                    } else {
+                        HStack(alignment: .top, spacing: 20) {
+                            ForEach(Array(columns.enumerated()), id: \.offset) { _, moduleIDs in
+                                BoardColumn(modules: moduleIDs.compactMap { hub.module($0) })
+                            }
                         }
                     }
                 }
+                .adaptivePadding(24)
             }
-            .adaptivePadding(24)
         }
     }
 
@@ -88,7 +96,8 @@ struct HomeBoardView: View {
         hub.enabledModules.compactMap { $0.banner() }
     }
 
-    /// Three columns in landscape, two in portrait, one when the window is narrow.
+    /// Three columns in landscape, two in portrait, and one, shown as the list, when the
+    /// window is narrow.
     private func columnCount(for size: CGSize) -> Int {
         if size.width < 700 { return 1 }
         return size.width > size.height ? 3 : 2

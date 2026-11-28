@@ -101,8 +101,10 @@ final class TrafficStore {
         return homeKey.flatMap { baseline.usual(for: parkID, homeKey: $0) }
     }
 
-    func level(for estimate: DriveEstimate) -> TrafficLevel {
-        TrafficLevel.of(seconds: estimate.seconds, usual: usual(for: estimate.parkID))
+    /// How the drive compares with the usual one, or nil with nothing to compare against.
+    func level(for estimate: DriveEstimate) -> TrafficLevel? {
+        guard let usual = usual(for: estimate.parkID) else { return nil }
+        return TrafficLevel.of(seconds: estimate.seconds, usual: usual)
     }
 
     // MARK: Refreshing
@@ -147,6 +149,18 @@ final class TrafficStore {
         Task { await refresh() }
     }
 
+    /// Starts drives from home, or the address chosen, instead of this device.
+    func stopUsingDeviceLocation() {
+        let oldStart = driveStart
+        hub.update { $0.traffic.usesDeviceLocation = false }
+        liveStart = nil
+        if driveStart != oldStart {
+            // They were measured from where this device was.
+            estimates = [:]
+        }
+        Task { await refresh() }
+    }
+
     @discardableResult
     func refresh() async -> RefreshOutcome {
         await findStartIfNeeded()
@@ -159,6 +173,7 @@ final class TrafficStore {
         // Only drives from home teach Aurora the usual drive from home.
         let learningKey = startsAtHome ? homeKey : nil
         var failure: (any Error)?
+        var isThrottled = false
         for park in parks {
             do {
                 let request = MKDirections.Request()
@@ -173,9 +188,18 @@ final class TrafficStore {
                     baseline.record(estimate, homeKey: learningKey)
                 }
             } catch {
+                // There is no drive to this park, and asking again won't find one. It shows
+                // none, and the other drives still count.
+                if Self.meansNoDrive(error) {
+                    estimates[park.id] = nil
+                    continue
+                }
                 failure = failure ?? error
                 // Apple Maps is asking for a pause; the rest can wait for the next round.
-                if (error as? MKError)?.code == .loadingThrottled { break }
+                if (error as? MKError)?.code == .loadingThrottled {
+                    isThrottled = true
+                    break
+                }
             }
         }
         let followed = Set(parks.map(\.id))
@@ -183,13 +207,21 @@ final class TrafficStore {
         if !hub.isDemo {
             try? SiriData.driveBaselineFile.save(baseline)
         }
-        if failure != nil, estimates.isEmpty {
+        // The last drives stay on show, but with the problem and how old they are.
+        if failure != nil {
             problem = "Apple Maps couldn't work out the drives right now."
-            return .failed
+            return isThrottled ? .rateLimited : .failed
         }
         problem = nil
         updatedAt = Date()
         return .ok
+    }
+
+    /// Whether an error means there is no drive to a park at all: Apple Maps has no road
+    /// to it, as from another continent, or the feed has no location for it.
+    private static func meansNoDrive(_ error: any Error) -> Bool {
+        if case .unreadable? = error as? FeedError { return true }
+        return (error as? MKError)?.code == .directionsNotFound
     }
 
     /// The route to a park, for the map.
@@ -204,32 +236,17 @@ final class TrafficStore {
         return try? await MKDirections(request: request).calculate().routes.first
     }
 
-    /// Where a park is for driving: Apple Maps' own place for it, which routes to the
-    /// park's parking rather than its middle, or else the park's location from the feed.
+    /// Where a park is for driving, found once and kept. Siri drives to the same place,
+    /// so its times compare with the usual drives learned here.
     private func destination(for park: FollowedPark) async throws -> MKMapItem {
         if let known = destinations[park.id] {
             return known
         }
         let location = try await parksClient.location(ofPark: park.id)
         let coordinate = CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
-        let item = await pointOfInterest(named: park.name, near: coordinate)
-            ?? MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
-        item.name = park.name
+        let item = await SiriData.driveDestination(named: park.name, near: coordinate)
         destinations[park.id] = item
         return item
-    }
-
-    private func pointOfInterest(named name: String, near coordinate: CLLocationCoordinate2D) async -> MKMapItem? {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = name
-        request.region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 6000, longitudinalMeters: 6000)
-        request.resultTypes = .pointOfInterest
-        guard let response = try? await MKLocalSearch(request: request).start() else { return nil }
-        let target = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        return response.mapItems.first { item in
-            let spot = item.placemark.coordinate
-            return CLLocation(latitude: spot.latitude, longitude: spot.longitude).distance(from: target) < 3000
-        }
     }
 
     /// Looks up where the device is: at most once a day on an iPad, which stays at home,
@@ -243,6 +260,8 @@ final class TrafficStore {
         let maxAge: TimeInterval = hub.isPhone ? 600 : 86_400
         if let foundAt = homeFoundAt, driveStart != nil, Date().timeIntervalSince(foundAt) < maxAge { return }
         guard let location = try? await finder.location() else { return }
+        // The family may have chosen an address while the lookup ran.
+        guard usesDeviceLocation else { return }
         homeFoundAt = Date()
         func place(id: String, name: String) -> Place {
             Place(

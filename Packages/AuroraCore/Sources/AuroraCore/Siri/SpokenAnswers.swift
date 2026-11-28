@@ -88,8 +88,10 @@ public enum SpokenAnswers {
             return "I couldn't find hours for \(name)."
         }
         let zone = schedule.timeZone
-        let today = schedule.parkDay(at: now)
-        if let hours = schedule.operatingHours(on: today) {
+        // After midnight, a park still open on last night's hours counts from that day.
+        let current = schedule.currentOperatingHours(at: now)
+        let today = current?.day ?? schedule.parkDay(at: now)
+        if let hours = current {
             if now < hours.opens {
                 return "\(name) opens at \(SpokenTime.text(hours.opens, in: zone)) today and closes at \(SpokenTime.text(hours.closes, in: zone))."
             }
@@ -105,7 +107,11 @@ public enum SpokenAnswers {
         guard let next else {
             return todayPart
         }
-        let when = next.day == today.adding(days: 1) ? "Tomorrow" : "On \(SpokenTime.weekday(next.day))"
+        // Beyond the coming week a weekday alone would be unclear, so the date is said.
+        let daysAway = today.days(until: next.day)
+        let when = daysAway == 1 ? "Tomorrow"
+            : daysAway < 7 ? "On \(SpokenTime.weekday(next.day))"
+            : "On \(SpokenTime.date(next.day))"
         return "\(todayPart) \(when) it's open from \(SpokenTime.text(next.opens, in: zone)) to \(SpokenTime.text(next.closes, in: zone))."
     }
 

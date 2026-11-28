@@ -69,13 +69,20 @@ public enum ParkDayFinder {
     }
 
     /// The park visit planned for `day`. Only all-day events and events of three hours
-    /// or more count, so "Book Magic Kingdom dining" is not mistaken for a park day.
+    /// or more count, so "Book Magic Kingdom dining" is not mistaken for a park day. A
+    /// timed visit counts on a later day only with three hours or more on that day, so a
+    /// night at the park that runs past midnight is one park day.
     public static func parkDay(on day: LocalDay, events: [AgendaEvent], parks: [FollowedPark], timeZone: TimeZone) -> ParkDay? {
         events
             .filter { event in
                 let span = Agenda.daySpan(of: event, timeZone: timeZone)
-                return span.first <= day && day <= span.last
-                    && (event.isAllDay || event.end.timeIntervalSince(event.start) >= 3 * 3600)
+                guard span.first <= day && day <= span.last else { return false }
+                if event.isAllDay { return true }
+                guard event.end.timeIntervalSince(event.start) >= 3 * 3600 else { return false }
+                if day == span.first { return true }
+                let dayStart = day.start(in: timeZone)
+                let dayEnd = day.adding(days: 1).start(in: timeZone)
+                return min(event.end, dayEnd).timeIntervalSince(max(event.start, dayStart)) >= 3 * 3600
             }
             .sorted { ($0.isAllDay ? 0 : 1, $0.start, $0.title) < ($1.isAllDay ? 0 : 1, $1.start, $1.title) }
             .lazy

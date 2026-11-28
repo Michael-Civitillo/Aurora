@@ -1,3 +1,4 @@
+import AppIntents
 import AuroraCore
 import EventKit
 import Observation
@@ -41,7 +42,7 @@ final class CountdownStore {
 
     init(hub: HubModel) {
         self.hub = hub
-        hub.calendarService.onChange { [weak self] in self?.reload() }
+        hub.calendarService.onChange(module: "countdowns") { [weak self] in self?.reload() }
     }
 
     var service: CalendarService {
@@ -56,16 +57,35 @@ final class CountdownStore {
         hub.settings.countdowns.unit
     }
 
-    /// The calendar a new countdown goes into: the first chosen one, by name.
+    /// The chosen calendars that are still on this device. One can go missing when its
+    /// account is removed and added again. The choice is kept, as EventKit can list
+    /// fewer calendars for a while during a sync.
+    var liveCalendarIDs: Set<String> {
+        guard service.access == .granted, !service.isDemo else { return calendarIDs }
+        return calendarIDs.intersection(service.calendars.map(\.id))
+    }
+
+    /// Chosen calendars that are no longer on this device.
+    var missingCalendarIDs: Set<String> {
+        calendarIDs.subtracting(liveCalendarIDs)
+    }
+
+    /// The calendar a new countdown goes into: the first chosen one on this device, by name.
     var calendarForNewCountdowns: String? {
-        calendarIDs.sorted { (service.calendarName(for: $0) ?? $0) < (service.calendarName(for: $1) ?? $1) }.first
+        service.calendars.filter { calendarIDs.contains($0.id) }.min { $0.title < $1.title }?.id
     }
 
     func reload() {
         let today = LocalDay.today
         let loaded = service.events(from: today, to: today.adding(days: 367), calendarIDs: calendarIDs, family: hub.settings.family)
         sources = loaded.sources
-        countdowns = Countdowns.upcoming(Countdowns.make(from: loaded.events, timeZone: .current), on: today)
+        let updated = Countdowns.upcoming(Countdowns.make(from: loaded.events, timeZone: .current), on: today)
+        let isChanged = updated.map { [$0.id, $0.title] } != countdowns.map { [$0.id, $0.title] }
+        countdowns = updated
+        // Siri learns countdown names, so "How many sleeps until Christmas?" works.
+        if isChanged, !hub.isDemo {
+            AuroraShortcuts.updateAppShortcutParameters()
+        }
     }
 
     func sourceEvent(for countdown: Countdown) -> EKEvent? {
@@ -85,6 +105,8 @@ struct CountdownsTile: View {
                 CalendarAccessHint(service: store.service, purpose: "countdowns")
             } else if store.calendarIDs.isEmpty {
                 TileHint(text: "Pick a calendar for countdowns in Settings. Every event in it becomes a countdown.")
+            } else if store.liveCalendarIDs.isEmpty {
+                TileHint(text: "Your countdowns calendar is no longer on this \(ThisDevice.name). Choose it again in Settings.")
             } else if store.countdowns.isEmpty {
                 TileHint(text: "Nothing to count down to yet. Add an event to your countdowns calendar.")
             } else {
@@ -224,6 +246,17 @@ struct CountdownsDetailView: View {
                 }
                 .hubCard()
                 .adaptivePadding(24)
+            } else if store.liveCalendarIDs.isEmpty {
+                ContentUnavailableView {
+                    Label("Countdown calendar not found", systemImage: "party.popper")
+                } description: {
+                    Text("Your countdowns calendar is no longer on this \(ThisDevice.name). Choose it again in Settings.")
+                } actions: {
+                    Button("Open Settings") { hub.openSettings() }
+                        .buttonStyle(.borderedProminent)
+                }
+                .hubCard()
+                .adaptivePadding(24)
             } else {
                 TimelineView(.everyMinute) { timeline in
                     grid(today: LocalDay(timeline.date, in: .current))
@@ -237,7 +270,7 @@ struct CountdownsDetailView: View {
                 } label: {
                     Label("Add countdown", systemImage: "plus")
                 }
-                .disabled(store.calendarIDs.isEmpty || store.service.access != .granted || hub.isDemo)
+                .disabled(store.calendarForNewCountdowns == nil || store.service.access != .granted || hub.isDemo)
             }
         }
         .eventEditor($editor, service: store.service)
@@ -324,6 +357,17 @@ struct CountdownsSettingsView: View {
             if store.service.access == .granted {
                 Section {
                     CalendarToggleList(calendars: store.service.calendars, isOn: isChosen)
+                    // A chosen calendar that has gone can still be switched off.
+                    ForEach(store.missingCalendarIDs.sorted(), id: \.self) { id in
+                        Toggle(isOn: isMissingChosen(id)) {
+                            VStack(alignment: .leading) {
+                                Text("Missing calendar")
+                                Text("No longer on this \(ThisDevice.name)")
+                                    .font(.footnote)
+                                    .foregroundStyle(.subdued)
+                            }
+                        }
+                    }
                 } header: {
                     Text("Countdown calendars")
                 } footer: {
@@ -360,6 +404,20 @@ struct CountdownsSettingsView: View {
                     } else {
                         settings.countdowns.calendarIDs.remove(calendar.id)
                     }
+                }
+                store.service.changed()
+            }
+        )
+    }
+
+    /// Switching a missing calendar off forgets it.
+    private func isMissingChosen(_ id: String) -> Binding<Bool> {
+        Binding(
+            get: { hub.settings.countdowns.calendarIDs.contains(id) },
+            set: { isChosen in
+                guard !isChosen else { return }
+                hub.update { settings in
+                    settings.countdowns.calendarIDs.remove(id)
                 }
                 store.service.changed()
             }

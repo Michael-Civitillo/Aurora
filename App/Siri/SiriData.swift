@@ -31,8 +31,12 @@ enum SiriData {
         JSONFile(url: folder.appendingPathComponent("crowd-calendar.json"))
     }
 
+    /// The saved settings, with the tile list lined up with this build's tiles as the hub
+    /// does when it starts, so tiles not saved yet count as switched on.
     static func settings() -> HubSettings {
-        HubModel.defaultStore.load()
+        var settings = HubModel.defaultStore.load()
+        settings.reconcileModules(available: ModuleRegistry.ids)
+        return settings
     }
 
     static let offline = "I couldn't reach the wait times right now. Try again in a minute."
@@ -71,7 +75,7 @@ enum SiriData {
             let schedules = (try? await client.schedules(destinationID: destinationID)) ?? []
             let schedule = schedules.first { $0.id == ride.parkID }
             let zone = schedule?.timeZone ?? live.timeZone
-            let closing = schedule.flatMap { $0.operatingHours(on: $0.parkDay(at: now))?.closes }
+            let closing = schedule.flatMap { $0.currentOperatingHours(at: now)?.closes }
             // Parks without predictions get the typical waits Aurora has learned.
             var planned = ride
             if planned.forecast.isEmpty, let history = waitHistoryFile.load() {
@@ -91,14 +95,22 @@ enum SiriData {
         let client = ThemeParksWikiClient()
         var attractions: [LiveAttraction] = []
         var reachedAny = false
+        var missedAny = false
         for id in settings.parks.destinationIDs {
             if let live = try? await client.live(destinationID: id) {
                 reachedAny = true
                 attractions += live.attractions
+            } else {
+                missedAny = true
             }
         }
         guard reachedAny else { return offline }
-        return SpokenAnswers.favoriteWaits(ParkBoard.favorites(from: attractions, ids: ids, sort: settings.parks.sort))
+        let favorites = ParkBoard.favorites(from: attractions, ids: ids, sort: settings.parks.sort)
+        // Rides are starred, so none found means their park didn't load or they are gone.
+        guard !favorites.isEmpty else {
+            return missedAny ? offline : "I couldn't find your starred rides in today's waits."
+        }
+        return SpokenAnswers.favoriteWaits(favorites)
     }
 
     static func parkHoursAnswer(parkID: String, name: String, destinationID: String) async -> String {
@@ -140,37 +152,47 @@ enum SiriData {
         }
 
         guard hasCalendarAccess else {
-            return SpokenAnswers.briefing(briefing)
+            // The calendar is left out rather than called empty, and the family hears why.
+            let answer = SpokenAnswers.briefing(briefing)
+            return enabled.contains("calendar") ? answer + " To hear today's events, open Aurora and connect the calendar." : answer
         }
-        let calendarIDs = Set(EKEventStore().calendars(for: .event).map(\.calendarIdentifier))
+        // One store serves the whole briefing, as EventKit's stores are slow to set up.
+        let store = EKEventStore()
+        let calendarIDs = Set(store.calendars(for: .event).map(\.calendarIdentifier))
             .subtracting(settings.calendar.hiddenCalendarIDs)
         let dedicated = settings.countdowns.calendarIDs.union(settings.meals.calendarID.map { [$0] } ?? [])
 
         var parkDayTitle: String?
         if enabled.contains("parks") {
-            let nearby = calendarEvents(in: calendarIDs.subtracting(settings.meals.calendarID.map { [$0] } ?? []), from: today, days: 2)
+            let nearby = calendarEvents(in: calendarIDs.subtracting(settings.meals.calendarID.map { [$0] } ?? []), from: today, days: 2, store: store)
             let schedules = await parkSchedules(for: settings.parks.parks, at: now, events: nearby)
             if let featured = ParkDayFinder.featured(at: now, events: nearby, parks: settings.parks.parks, timeZone: .current, closing: { day in
                 schedules[day.park.id]?.operatingHours(on: day.day)?.closes
             }) {
-                briefing.park = await parkPlan(for: featured, schedule: schedules[featured.parkDay.park.id], now: now)
+                let park = featured.parkDay.park
+                // As on the hub, the drive is mentioned on the day itself when the traffic tile is on.
+                let home = enabled.contains("traffic") && !featured.isTomorrow ? settings.traffic.home : nil
+                async let drive = driveSeconds(from: home, toPark: park.id, named: park.name)
+                var plan = await parkPlan(for: featured, schedule: schedules[park.id], now: now)
+                plan.drive = await drive
+                briefing.park = plan
                 if !featured.isTomorrow {
                     parkDayTitle = featured.parkDay.eventTitle
                 }
             }
         }
         if enabled.contains("calendar") {
-            let events = calendarEvents(in: calendarIDs.subtracting(dedicated), from: today, days: 1)
+            let events = calendarEvents(in: calendarIDs.subtracting(dedicated), from: today, days: 1, store: store)
             let day = Agenda.days(events: events, from: today, count: 1, timeZone: .current).first
             briefing.events = (day?.events ?? []).filter { $0.title != parkDayTitle }
         }
         if enabled.contains("meals"), let mealsID = settings.meals.calendarID {
-            let events = calendarEvents(in: [mealsID], from: today, days: 1)
+            let events = calendarEvents(in: [mealsID], from: today, days: 1, store: store)
             let day = Agenda.days(events: events, from: today, count: 1, timeZone: .current).first
-            briefing.dinner = day.flatMap { MealPlan.headline(for: $0, timeZone: .current) }
+            briefing.dinner = day.flatMap { MealPlan.dinner(for: $0, timeZone: .current) }
         }
         if enabled.contains("countdowns") {
-            briefing.countdown = countdowns().first
+            briefing.countdown = countdowns(settings: settings, store: store).first
         }
         return SpokenAnswers.briefing(briefing)
     }
@@ -244,7 +266,9 @@ enum SiriData {
                 parkID: parkID,
                 on: day,
                 timeZone: zone,
-                ticketedEvents: schedule?.ticketedEvents(on: day) ?? []
+                ticketedEvents: schedule?.ticketedEvents(on: day) ?? [],
+                opens: schedule?.operatingHours(on: day)?.opens,
+                now: now
             )
             return SpokenAnswers.parkShows(parkName: name, lineup: lineup, now: now, timeZone: zone)
         } catch {
@@ -263,20 +287,42 @@ enum SiriData {
         guard let home = settings().traffic.home else {
             return "Open Aurora and choose where drives start, in Settings under Traffic."
         }
-        do {
-            let location = try await ThemeParksWikiClient().location(ofPark: parkID)
-            let request = MKDirections.Request()
-            request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)))
-            request.destination = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)))
-            request.transportType = .automobile
-            request.departureDate = Date()
-            let eta = try await MKDirections(request: request).calculateETA()
-            let key = DriveBaseline.key(latitude: home.latitude, longitude: home.longitude)
-            let usual = driveBaselineFile.load()?.usual(for: parkID, homeKey: key)
-            return SpokenAnswers.drive(parkName: name, seconds: eta.expectedTravelTime, usual: usual)
-        } catch {
+        guard let seconds = await driveSeconds(from: home, toPark: parkID, named: name) else {
             return "I couldn't work out the drive right now. Try again in a minute."
         }
+        let key = DriveBaseline.key(latitude: home.latitude, longitude: home.longitude)
+        let usual = driveBaselineFile.load()?.usual(for: parkID, homeKey: key)
+        return SpokenAnswers.drive(parkName: name, seconds: seconds, usual: usual)
+    }
+
+    /// The drive from home to a park right now, with traffic, in seconds. It goes to the
+    /// same place the traffic tile learns the usual drive to. Nil without a home or a route.
+    private static func driveSeconds(from home: Place?, toPark parkID: String, named name: String) async -> TimeInterval? {
+        guard let home, let location = try? await ThemeParksWikiClient().location(ofPark: parkID) else { return nil }
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)))
+        request.destination = await driveDestination(named: name, near: CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude))
+        request.transportType = .automobile
+        request.departureDate = Date()
+        return try? await MKDirections(request: request).calculateETA().expectedTravelTime
+    }
+
+    /// Where a park is for driving: Apple Maps' own place for it, which routes to the
+    /// park's parking rather than its middle, or else the park's location from the feed.
+    /// The traffic tile and Siri both drive here, so their times compare with the same usual drive.
+    static func driveDestination(named name: String, near coordinate: CLLocationCoordinate2D) async -> MKMapItem {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = name
+        request.region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 6000, longitudinalMeters: 6000)
+        request.resultTypes = .pointOfInterest
+        let target = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        let found = (try? await MKLocalSearch(request: request).start())?.mapItems.first { item in
+            let spot = item.placemark.coordinate
+            return CLLocation(latitude: spot.latitude, longitude: spot.longitude).distance(from: target) < 3000
+        }
+        let item = found ?? MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
+        item.name = name
+        return item
     }
 
     // MARK: Calendar
@@ -288,8 +334,15 @@ enum SiriData {
     static func countdowns() -> [Countdown] {
         let settings = settings()
         guard hasCalendarAccess, !settings.countdowns.calendarIDs.isEmpty else { return [] }
+        return countdowns(settings: settings, store: EKEventStore())
+    }
+
+    /// Countdowns that have not finished, soonest first, read with a store the caller
+    /// already has. Needs calendar access.
+    private static func countdowns(settings: HubSettings, store: EKEventStore) -> [Countdown] {
+        guard !settings.countdowns.calendarIDs.isEmpty else { return [] }
         let today = LocalDay(Date(), in: .current)
-        let events = calendarEvents(in: settings.countdowns.calendarIDs, from: today, days: 367)
+        let events = calendarEvents(in: settings.countdowns.calendarIDs, from: today, days: 367, store: store)
         return Countdowns.upcoming(Countdowns.make(from: events, timeZone: .current), on: today)
     }
 
@@ -301,7 +354,7 @@ enum SiriData {
         guard hasCalendarAccess else {
             return "Aurora needs calendar access for that. Open Aurora and connect the calendar."
         }
-        let all = countdowns()
+        let all = countdowns(settings: settings, store: EKEventStore())
         let chosen = id.flatMap { id in all.first { $0.id == id } } ?? all.first
         return SpokenAnswers.countdown(chosen, today: LocalDay(Date(), in: .current), unit: settings.countdowns.unit)
     }
@@ -315,13 +368,12 @@ enum SiriData {
             return "Aurora needs calendar access for that. Open Aurora and connect the calendar."
         }
         let today = LocalDay(Date(), in: .current)
-        let events = calendarEvents(in: [calendarID], from: today, days: 1)
+        let events = calendarEvents(in: [calendarID], from: today, days: 1, store: EKEventStore())
         let day = Agenda.days(events: events, from: today, count: 1, timeZone: .current).first
-        return SpokenAnswers.dinner(day.flatMap { MealPlan.headline(for: $0, timeZone: .current) })
+        return SpokenAnswers.dinner(day.flatMap { MealPlan.dinner(for: $0, timeZone: .current) })
     }
 
-    private static func calendarEvents(in calendarIDs: Set<String>, from first: LocalDay, days: Int) -> [AgendaEvent] {
-        let store = EKEventStore()
+    private static func calendarEvents(in calendarIDs: Set<String>, from first: LocalDay, days: Int, store: EKEventStore) -> [AgendaEvent] {
         let calendars = store.calendars(for: .event).filter { calendarIDs.contains($0.calendarIdentifier) }
         guard !calendars.isEmpty else { return [] }
         let predicate = store.predicateForEvents(

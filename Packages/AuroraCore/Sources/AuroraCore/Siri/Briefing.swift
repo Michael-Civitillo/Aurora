@@ -62,8 +62,9 @@ public struct Briefing: Sendable {
     public var weather: Weather?
     public var alert: WeatherAlert?
     public var alertTimeZone: TimeZone?
-    /// Today's events, in order. Those already over are skipped.
-    public var events: [AgendaEvent]
+    /// Today's events, in order. Those already over are skipped. Nil when the calendar
+    /// is not part of the briefing, so it is not called empty.
+    public var events: [AgendaEvent]?
     public var park: ParkPlan?
     public var dinner: AgendaEvent?
     public var countdown: Countdown?
@@ -76,7 +77,7 @@ public struct Briefing: Sendable {
         weather: Weather? = nil,
         alert: WeatherAlert? = nil,
         alertTimeZone: TimeZone? = nil,
-        events: [AgendaEvent] = [],
+        events: [AgendaEvent]? = nil,
         park: ParkPlan? = nil,
         dinner: AgendaEvent? = nil,
         countdown: Countdown? = nil,
@@ -152,6 +153,25 @@ extension SpokenTime {
     public static func date(_ day: LocalDay) -> String {
         "\(weekday(day)), \(monthNames[(day.month - 1) % 12]) \(day.day)"
     }
+
+    /// A day after `today`, as said aloud: "tomorrow", a weekday within the coming week,
+    /// or the date beyond it, where a weekday alone would be unclear. Nil for today.
+    static func laterDay(_ day: LocalDay, from today: LocalDay) -> String? {
+        switch today.days(until: day) {
+        case ...0: nil
+        case 1: "tomorrow"
+        case 2..<7: weekday(day)
+        default: date(day)
+        }
+    }
+
+    /// The day an alert starts or ends, when it is not today. Midnight counts toward the
+    /// day it closes, so an alert until midnight tonight is just "until midnight".
+    static func alertDay(_ time: Date, today: LocalDay, timeZone: TimeZone) -> String? {
+        let day = LocalDay(time, in: timeZone)
+        let isMidnight = NightSchedule.minuteOfDay(for: time, in: timeZone) == 0
+        return laterDay(isMidnight ? day.adding(days: -1) : day, from: today)
+    }
 }
 
 extension SpokenAnswers {
@@ -167,16 +187,25 @@ extension SpokenAnswers {
         }
         if let alert = briefing.alert {
             let alertZone = briefing.alertTimeZone ?? zone
+            let alertToday = LocalDay(briefing.now, in: alertZone)
+            let article = alert.event.first.map { "AEIOUaeiou".contains($0) } == true ? "an" : "a"
             switch alert.timing(at: briefing.now) {
-            case .until(let end): sentences.append("There's a \(alert.event) until \(SpokenTime.text(end, in: alertZone)).")
-            case .starts(let start): sentences.append("There's a \(alert.event) starting at \(SpokenTime.text(start, in: alertZone)).")
-            case .ongoing: sentences.append("There's a \(alert.event) in effect.")
+            case .until(let end):
+                let day = SpokenTime.alertDay(end, today: alertToday, timeZone: alertZone).map { "\($0) at " } ?? ""
+                sentences.append("There's \(article) \(alert.event) until \(day)\(SpokenTime.text(end, in: alertZone)).")
+            case .starts(let start):
+                let day = SpokenTime.alertDay(start, today: alertToday, timeZone: alertZone).map { "\($0) " } ?? ""
+                sentences.append("There's \(article) \(alert.event) starting \(day)at \(SpokenTime.text(start, in: alertZone)).")
+            case .ongoing:
+                sentences.append("There's \(article) \(alert.event) in effect.")
             }
         }
         if let park = briefing.park {
             sentences.append(parkPlan(park))
         }
-        sentences.append(eventsSentence(briefing.events, now: briefing.now, timeZone: zone))
+        if let events = briefing.events {
+            sentences.append(eventsSentence(events, now: briefing.now, timeZone: zone))
+        }
         if let dinner = briefing.dinner {
             sentences.append("Dinner tonight is \(EmojiTitle.split(dinner.title).title).")
         }
@@ -277,18 +306,25 @@ extension SpokenAnswers {
 
     static func weatherSentence(_ weather: Briefing.Weather, units: UnitSystem) -> String {
         var line = "In \(weather.placeName)"
+        // Rain, snow and storms are nouns: "72 degrees with showers", "expect showers".
+        var highJoin = ", with"
         if let current = weather.currentC {
             line += " it's \(WeatherFormat.degrees(celsius: current, in: units)) degrees"
             if let condition = weather.condition, condition != .unknown {
-                line += " and \(condition.label.lowercased())"
+                if condition.isWet {
+                    line += " with \(fallingNoun(condition))"
+                    highJoin = ", and"
+                } else {
+                    line += " and \(condition.label.lowercased())"
+                }
             }
         } else if let condition = weather.condition, condition != .unknown {
-            line += " it's \(condition.label.lowercased())"
+            line += condition.isWet ? ", expect \(fallingNoun(condition))" : " it's \(condition.label.lowercased())"
         } else {
             line += " the weather is unknown"
         }
         if let high = weather.highC {
-            line += ", with a high of \(WeatherFormat.degrees(celsius: high, in: units))"
+            line += "\(highJoin) a high of \(WeatherFormat.degrees(celsius: high, in: units))"
         }
         line += "."
         if let tip = weather.tip {
@@ -297,14 +333,26 @@ extension SpokenAnswers {
         return line
     }
 
+    /// What is falling, said as a noun: "showers", "thunderstorms and hail".
+    static func fallingNoun(_ condition: WeatherCondition) -> String {
+        condition == .thunderstormWithHail ? "thunderstorms and hail" : condition.label.lowercased()
+    }
+
     static func eventsSentence(_ events: [AgendaEvent], now: Date, timeZone: TimeZone) -> String {
         let ahead = events.filter { $0.isAllDay || $0.end > now }
         guard !ahead.isEmpty else {
             return "There's nothing else on the calendar today."
         }
+        let today = LocalDay(now, in: timeZone)
         let shown = ahead.prefix(5).map { event -> String in
             let title = EmojiTitle.split(event.title).title
-            return event.isAllDay ? title : "\(title) at \(SpokenTime.text(event.start, in: timeZone))"
+            if event.isAllDay { return title }
+            let span = Agenda.daySpan(of: event, timeZone: timeZone)
+            // An event that began on an earlier day is under way, so its end is what counts.
+            guard span.first < today else {
+                return "\(title) at \(SpokenTime.text(event.start, in: timeZone))"
+            }
+            return "\(title) until \(SpokenTime.laterDay(span.last, from: today) ?? SpokenTime.text(event.end, in: timeZone))"
         }
         var list = shown.count == 1 ? shown[0] : shown.dropLast().joined(separator: ", ") + " and " + shown.last!
         if ahead.count > shown.count {
@@ -318,11 +366,19 @@ extension SpokenAnswers {
 public enum BriefingSchedule {
     /// Whether the briefing should play now: it is switched on, today is a briefing day,
     /// the chosen time has passed by less than an hour, and it has not played today.
-    public static func isDue(now: Date, timeZone: TimeZone, settings: BriefingSettings, lastPlayed: LocalDay?) -> Bool {
+    ///
+    /// `changedAt` is when the briefing's settings were last changed. A time that had
+    /// already passed when it was chosen waits for the next day, so changing the setting
+    /// never starts the briefing at once.
+    public static func isDue(now: Date, timeZone: TimeZone, settings: BriefingSettings, lastPlayed: LocalDay?, changedAt: Date? = nil) -> Bool {
         guard settings.speaksAloud else { return false }
         let today = LocalDay(now, in: timeZone)
         guard lastPlayed != today else { return false }
         if settings.weekdaysOnly, WaitHistory.isWeekend(today) { return false }
+        if let changedAt, LocalDay(changedAt, in: timeZone) == today,
+           NightSchedule.minuteOfDay(for: changedAt, in: timeZone) >= settings.minuteOfDay {
+            return false
+        }
         let minute = NightSchedule.minuteOfDay(for: now, in: timeZone)
         return minute >= settings.minuteOfDay && minute < settings.minuteOfDay + 60
     }

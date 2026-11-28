@@ -28,8 +28,12 @@ final class CalendarService {
 
     let eventStore = EKEventStore()
     let isDemo: Bool
-    @ObservationIgnored private var listeners: [@MainActor () -> Void] = []
+    /// The tiles that are refreshing now. Only their stores reload when events change; a
+    /// tile switched on later loads as it starts.
+    @ObservationIgnored var runningModuleIDs: Set<String> = []
+    @ObservationIgnored private var listeners: [(moduleID: String, reload: @MainActor () -> Void)] = []
     @ObservationIgnored private var changeObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var pendingChange: Task<Void, Never>?
     @ObservationIgnored private let loop = RefreshLoop()
 
     init(isDemo: Bool) {
@@ -62,11 +66,12 @@ final class CalendarService {
 
     // MARK: Keeping current
 
-    /// Calls `listener` whenever events may have changed.
-    func onChange(_ listener: @escaping @MainActor () -> Void) {
-        listeners.append(listener)
+    /// Calls `listener` whenever events may have changed, while the tile `moduleID` is refreshing.
+    func onChange(module moduleID: String, _ listener: @escaping @MainActor () -> Void) {
+        listeners.append((moduleID: moduleID, reload: listener))
     }
 
+    /// Call before the tiles start, as the app comes to the front.
     func start() {
         guard !isDemo else {
             changed()
@@ -78,9 +83,14 @@ final class CalendarService {
                 object: eventStore,
                 queue: .main
             ) { [weak self] _ in
-                Task { @MainActor in self?.changed() }
+                Task { @MainActor in self?.scheduleChange() }
             }
         }
+        // The tiles load as they start, right after this, so they need access and the
+        // calendar list as they are now.
+        refreshAccess()
+        loadCalendars()
+        var isFirstRun = true
         // Every five minutes, ask iPadOS to sync its calendar accounts and read the result.
         // This also moves countdowns and meals on to the next day after midnight.
         loop.start(every: 300) { [weak self] in
@@ -89,7 +99,12 @@ final class CalendarService {
             if self.access == .granted {
                 self.eventStore.refreshSourcesIfNecessary()
             }
-            self.changed()
+            // The first run only asks for a sync: the tiles have just loaded as they started.
+            if isFirstRun {
+                isFirstRun = false
+            } else {
+                self.changed()
+            }
             return .ok
         }
     }
@@ -98,11 +113,34 @@ final class CalendarService {
         loop.stop()
     }
 
-    /// Tells every tile to reload, for instance after the family edits an event.
+    /// Asks iPadOS to sync the calendar accounts and reloads the tiles now, as when the
+    /// board is pulled down, then carries on the five-minute rhythm.
+    func refreshNow() async {
+        guard !isDemo else {
+            changed()
+            return
+        }
+        await loop.refreshNow()
+    }
+
+    /// Tells every refreshing tile to reload, for instance after the family edits an event.
     func changed() {
+        pendingChange?.cancel()
+        pendingChange = nil
         loadCalendars()
-        for listener in listeners {
-            listener()
+        for listener in listeners where runningModuleIDs.contains(listener.moduleID) {
+            listener.reload()
+        }
+    }
+
+    /// Reloads shortly after EventKit reports a change, so a burst of reports while an
+    /// account syncs reloads the tiles once.
+    private func scheduleChange() {
+        pendingChange?.cancel()
+        pendingChange = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            self?.changed()
         }
     }
 
@@ -218,12 +256,17 @@ struct EditorRequest: Identifiable {
 
     /// A new event on `day`: at the next full hour if that is today, otherwise at 9 in the morning.
     static func new(on day: LocalDay, now: Date = Date()) -> EditorRequest {
+        let calendar = Calendar.current
         let dayStart = day.start(in: .current)
+        // Times of day come from the calendar, so a day when the clocks change still gets them right.
+        func at(hour: Int) -> Date {
+            calendar.date(bySettingHour: hour, minute: 0, second: 0, of: dayStart) ?? dayStart.addingTimeInterval(TimeInterval(hour) * 3600)
+        }
         if day == LocalDay(now, in: .current) {
             let hoursIntoDay = (now.timeIntervalSince(dayStart) / 3600).rounded(.up)
-            return EditorRequest(event: nil, start: dayStart.addingTimeInterval(min(hoursIntoDay, 23) * 3600))
+            return EditorRequest(event: nil, start: min(dayStart.addingTimeInterval(hoursIntoDay * 3600), at(hour: 23)))
         }
-        return EditorRequest(event: nil, start: dayStart.addingTimeInterval(9 * 3600))
+        return EditorRequest(event: nil, start: at(hour: 9))
     }
 
     /// A new all-day event on `day`, in the given calendar.

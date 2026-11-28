@@ -75,13 +75,16 @@ struct AuroraTheme: Identifiable, Hashable {
 /// always-on iPad cool. With Reduce Motion on, it stays still.
 struct AuroraBackground: View {
     let theme: AuroraTheme
+    /// True while something opaque covers the sky, such as the night clock. It holds
+    /// still then instead of redrawing unseen.
+    var isPaused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if reduceMotion {
             sky(at: 0)
         } else {
-            TimelineView(.periodic(from: .now, by: 0.2)) { timeline in
+            TimelineView(.animation(minimumInterval: 0.2, paused: isPaused)) { timeline in
                 sky(at: timeline.date.timeIntervalSinceReferenceDate)
             }
         }

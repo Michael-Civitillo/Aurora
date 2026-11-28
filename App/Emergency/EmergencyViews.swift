@@ -191,7 +191,7 @@ struct EmergencyView: View {
 
     private var footer: some View {
         VStack(spacing: 10) {
-            if !info.isFilledIn {
+            if !info.isFilledIn(for: hub.settings.family) {
                 Text("Parents: tap Edit to add your numbers, each person's allergies and medicines, and your doctors.")
                     .font(.headline)
                     .multilineTextAlignment(.center)
@@ -311,18 +311,20 @@ private struct ContactRow: View {
     let onTap: () -> Void
 
     var body: some View {
-        let canCall = PhoneNumber.dialable(contact.phone) != nil
-        let number = Text(canCall ? contact.phone : "No number")
+        let phone = contact.phone.trimmingCharacters(in: .whitespacesAndNewlines)
+        let canCall = PhoneNumber.dialable(phone) != nil
+        // Text that can't be dialed, such as two numbers, is still shown for the sitter.
+        let number = Text(phone.isEmpty ? "No number" : phone)
             .font(.title2.weight(.bold))
             .monospacedDigit()
             .foregroundStyle(canCall ? AnyShapeStyle(.primary) : AnyShapeStyle(.subdued))
         Button(action: onTap) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(contact.name.isEmpty ? "No name" : contact.name)
+                    Text(contact.displayName)
                         .font(.title3.weight(.bold))
-                    if !contact.role.isEmpty {
-                        Text(contact.role)
+                    if let role = contact.displayRole {
+                        Text(role)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.subdued)
                     }
@@ -467,11 +469,11 @@ private struct CallCard: View {
     private var content: some View {
         VStack(spacing: 20) {
             VStack(spacing: 4) {
-                Text(contact.name)
+                Text(contact.displayName)
                     .font(.largeTitle.weight(.heavy))
                     .multilineTextAlignment(.center)
-                if !contact.role.isEmpty {
-                    Text(contact.role)
+                if let role = contact.displayRole {
+                    Text(role)
                         .font(.title3.weight(.medium))
                         .foregroundStyle(.subdued)
                         .multilineTextAlignment(.center)
@@ -501,7 +503,7 @@ private struct CallCard: View {
                     .frame(width: 200, height: 200)
                     .padding(14)
                     .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .accessibilityLabel("A code to scan to call \(contact.name)")
+                    .accessibilityLabel("A code to scan to call \(contact.displayName)")
                 Label("Point your phone's camera at the code to call.", systemImage: "camera.fill")
                     .font(.headline)
                     .foregroundStyle(.subdued)
@@ -509,6 +511,24 @@ private struct CallCard: View {
             }
         }
         .adaptivePadding(32)
+    }
+}
+
+private extension EmergencyContact {
+    /// Their name, or who they are when no name was typed, such as "Nurse line".
+    var displayName: String {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedName.isEmpty { return trimmedName }
+        let trimmedRole = role.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedRole.isEmpty ? "No name" : trimmedRole
+    }
+
+    /// Who they are, shown under their name. Nil when there is no role, or it stands in
+    /// for a missing name.
+    var displayRole: String? {
+        let trimmedRole = role.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasName = !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return hasName && !trimmedRole.isEmpty ? trimmedRole : nil
     }
 }
 

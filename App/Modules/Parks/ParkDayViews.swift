@@ -39,8 +39,8 @@ enum ParkDayText {
     }
 
     /// Everything above in one line, with the crowds, the drive there and the next parade
-    /// or fireworks.
-    static func summary(_ plan: Briefing.ParkPlan, now: Date, hasForecast: Bool, style: TimeStyle) -> String {
+    /// or fireworks. The parts are split by dots on screen, and by `separator` for VoiceOver.
+    static func summary(_ plan: Briefing.ParkPlan, now: Date, hasForecast: Bool, style: TimeStyle, separator: String = "  ·  ") -> String {
         var parts = [hours(plan, now: now, style: style)]
         if let crowd = plan.crowd {
             parts.append(Self.crowd(crowd))
@@ -54,7 +54,7 @@ enum ParkDayText {
         if let show = plan.headliners.first {
             parts.append("\(show.name) \(ClockText.time(show.time, style: style, in: plan.timeZone))")
         }
-        return parts.joined(separator: "  ·  ")
+        return parts.joined(separator: separator)
     }
 }
 
@@ -105,12 +105,20 @@ struct ParkDayBanner: View {
                 .shadow(color: Color(PaletteColor.grape).opacity(0.35), radius: 14, y: 6)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Park day: \(ParkDayText.title(featured)) Opens the plan for the day.")
+            .accessibilityLabel(spokenSummary(plan, now: timeline.date))
+            .accessibilityHint("Opens the plan for the day.")
         }
     }
 
     private var hasForecast: Bool {
         store.parkWeather[featured.parkDay.park.id] != nil
+    }
+
+    /// The title and the summary the banner shows, for VoiceOver.
+    private func spokenSummary(_ plan: Briefing.ParkPlan, now: Date) -> String {
+        let title = ParkDayText.title(featured)
+        let summary = ParkDayText.summary(plan, now: now, hasForecast: hasForecast, style: hub.settings.timeStyle, separator: ". ")
+        return "Park day: \(title)\(title.hasSuffix("!") ? "" : ".") \(summary)."
     }
 }
 
@@ -264,7 +272,9 @@ struct ParkDayPlanView: View {
                     lineup: store.lineup(for: park.id, on: featured.parkDay.day, at: now),
                     timeZone: store.parkTimeZone(park.id),
                     now: now,
-                    ticketedTitle: store.ticketedTitle(for: park.id, on: featured.parkDay.day, at: now)
+                    ticketedTitle: store.ticketedTitle(for: park.id, on: featured.parkDay.day, at: now),
+                    isLoaded: store.live[park.destinationID] != nil,
+                    problem: store.problem
                 )
             }
         }

@@ -36,7 +36,8 @@ public struct ShowLineup: Hashable, Sendable {
     /// Shows for a separately ticketed event, such as a holiday party.
     public var ticketed: [ShowTimes]
     /// False when the park has shows but no times for the day yet. Universal's parks post
-    /// the day's times in the morning, and drop each one once it has played.
+    /// the day's times in the morning, and drop each one once it has played (see
+    /// `ShowtimeLog`).
     public var hasPostedTimes: Bool
 
     public init(regular: [ShowTimes] = [], ticketed: [ShowTimes] = [], hasPostedTimes: Bool = true) {
@@ -99,11 +100,24 @@ public enum ShowSchedule {
 
     /// A park's parades and fireworks on `day`, with the shows of its ticketed events
     /// (see `ParkSchedule.ticketedEvents(on:)`) kept apart from the regular day.
-    public static func lineup(in attractions: [LiveAttraction], parkID: String, on day: LocalDay, timeZone: TimeZone, ticketedEvents: [ParkHours] = []) -> ShowLineup {
+    ///
+    /// - Parameters:
+    ///   - opens: When the park opens on `day`. Once it has opened by `now`, a park with
+    ///     no times left has played them all, rather than not posted them yet.
+    public static func lineup(
+        in attractions: [LiveAttraction],
+        parkID: String,
+        on day: LocalDay,
+        timeZone: TimeZone,
+        ticketedEvents: [ParkHours] = [],
+        opens: Date? = nil,
+        now: Date? = nil
+    ) -> ShowLineup {
         let performances = headliners(in: attractions, parkID: parkID, on: day, timeZone: timeZone)
         let ticketed = { (performance: Performance) in isTicketed(performance, events: ticketedEvents) }
         let shows = attractions.filter { $0.kind == .show && $0.parkID == parkID }
-        let hasPostedTimes = shows.isEmpty || shows.contains { show in
+        let hasOpened = if let opens, let now { now >= opens } else { false }
+        let hasPostedTimes = shows.isEmpty || hasOpened || shows.contains { show in
             show.showtimes.contains { ($0.label ?? "").lowercased() != "operating" && LocalDay($0.start, in: timeZone) == day }
         }
         return ShowLineup(
@@ -111,5 +125,47 @@ public enum ShowSchedule {
             ticketed: grouped(performances.filter(ticketed)),
             hasPostedTimes: hasPostedTimes
         )
+    }
+}
+
+/// Show times seen in the feed, kept after the feed drops them. Universal drops each time
+/// once it has played, so without them a show that plays all day looks like an evening
+/// show once only its evening times are left.
+public struct ShowtimeLog: Hashable, Sendable {
+    /// Every time seen in the last day, by show identifier, earliest first.
+    public private(set) var times: [String: [TimeSpan]] = [:]
+
+    public init() {}
+
+    /// Adds the times the shows list now, and forgets those more than a day old.
+    public mutating func record(_ attractions: [LiveAttraction], at now: Date) {
+        for show in attractions where show.kind == .show && !show.showtimes.isEmpty {
+            var spans = Dictionary((times[show.id] ?? []).map { ($0.start, $0) }, uniquingKeysWith: { $1 })
+            for span in show.showtimes {
+                spans[span.start] = span
+            }
+            times[show.id] = spans.values.sorted { $0.start < $1.start }
+        }
+        let cutoff = now.addingTimeInterval(-86_400)
+        times = times.compactMapValues { spans in
+            let kept = spans.filter { $0.start >= cutoff }
+            return kept.isEmpty ? nil : kept
+        }
+    }
+
+    /// `attractions` with the times already played that the feed no longer lists put
+    /// back. Times still to come are the feed's own, so a show that is moved or cancelled
+    /// isn't listed twice.
+    public func restoring(_ attractions: [LiveAttraction], at now: Date) -> [LiveAttraction] {
+        guard !times.isEmpty else { return attractions }
+        return attractions.map { attraction in
+            guard attraction.kind == .show, let seen = times[attraction.id] else { return attraction }
+            let listed = Set(attraction.showtimes.map(\.start))
+            let played = seen.filter { $0.start < now && !listed.contains($0.start) }
+            guard !played.isEmpty else { return attraction }
+            var restored = attraction
+            restored.showtimes = (played + attraction.showtimes).sorted { $0.start < $1.start }
+            return restored
+        }
     }
 }

@@ -4,10 +4,32 @@ import UIKit
 
 // MARK: Event row and chip
 
+extension AgendaEvent {
+    /// "3:00 PM to 5:00 PM" for a timed event listed under `day`. One that runs over several
+    /// days reads "3:00 PM to Sun 5:00 PM" on its first day, "Until 5:00 PM" on its last,
+    /// and "All day" in between.
+    func times(on day: LocalDay, style: TimeStyle) -> String {
+        let startText = ClockText.time(start, style: style)
+        let endText = ClockText.time(end, style: style)
+        switch Agenda.part(of: self, on: day, timeZone: .current) {
+        case .whole:
+            return "\(startText) to \(endText)"
+        case .starts:
+            return "\(startText) to \(DayText.weekday(LocalDay(end, in: .current), abbreviated: true)) \(endText)"
+        case .ends:
+            return "Until \(endText)"
+        case .continues:
+            return "All day"
+        }
+    }
+}
+
 /// One event on a list: color bar, title, time, and whose it is.
 struct EventRow: View {
     @Environment(HubModel.self) private var hub
     let event: AgendaEvent
+    /// The day the event is listed under.
+    let day: LocalDay
     let member: FamilyMember?
     let now: Date
     var isCompact = false
@@ -51,9 +73,7 @@ struct EventRow: View {
     }
 
     private var timeText: String {
-        var text = event.isAllDay
-            ? "All day"
-            : "\(ClockText.time(event.start, style: hub.settings.timeStyle)) to \(ClockText.time(event.end, style: hub.settings.timeStyle))"
+        var text = event.isAllDay ? "All day" : event.times(on: day, style: hub.settings.timeStyle)
         if let location = event.location, !location.isEmpty {
             text += "  ·  \(location)"
         }
@@ -66,6 +86,8 @@ struct EventChip: View {
     let event: AgendaEvent
     let timeStyle: TimeStyle
     var showsTime = true
+    /// The day the chip sits on, so a longer event's later days don't repeat its start time.
+    var day: LocalDay?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -73,7 +95,7 @@ struct EventChip: View {
                 .font(.caption.weight(.semibold))
                 .lineLimit(showsTime ? 2 : 1)
             if showsTime, !event.isAllDay {
-                Text(ClockText.time(event.start, style: timeStyle))
+                Text(timeText)
                     .font(.caption2)
             }
         }
@@ -82,6 +104,15 @@ struct EventChip: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(event.color), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .foregroundStyle(event.color.prefersDarkText ? Color.black.opacity(0.85) : Color.white)
+    }
+
+    private var timeText: String {
+        guard let day else { return ClockText.time(event.start, style: timeStyle) }
+        return switch Agenda.part(of: event, on: day, timeZone: .current) {
+        case .whole, .starts: ClockText.time(event.start, style: timeStyle)
+        case .ends: "Until \(ClockText.time(event.end, style: timeStyle))"
+        case .continues: "All day"
+        }
     }
 }
 
@@ -102,22 +133,23 @@ struct CalendarTile: View {
                 CalendarAccessView(service: store.service, isCompact: true)
             }
         }
-        .onChange(of: hub.settings.calendar) { store.reload() }
-        .onChange(of: hub.settings.family) { store.reload() }
     }
 
     private func agenda(now: Date) -> some View {
         let today = LocalDay(now, in: .current)
-        let days = store.days(from: today, count: hub.settings.calendar.daysOnBoard)
+        // Tomorrow stays on the board while the parks' crowds are shown, so a glance says
+        // whether it is a good day to go.
+        let days = store.days(from: today, count: hub.settings.calendar.daysOnBoard).filter { day in
+            day.day == today || !day.events.isEmpty
+                || (day.day == today.adding(days: 1) && hub.parkCrowds(on: day.day, today: today) != nil)
+        }
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(days) { day in
-                    // Tomorrow stays on the board while the parks' crowds are shown, so a
-                    // glance says whether it is a good day to go.
-                    if day.day == today || !day.events.isEmpty
-                        || (day.day == today.adding(days: 1) && hub.parkCrowds(on: day.day, today: today) != nil) {
-                        daySection(day, today: today, now: now)
-                    }
+                    daySection(day, today: today, now: now)
+                }
+                if hub.crowdsUseQueueTimes(on: days.map(\.day), today: today) {
+                    QueueTimesCredit()
                 }
             }
             .padding(.bottom, 20)
@@ -143,7 +175,7 @@ struct CalendarTile: View {
                     .foregroundStyle(.subdued)
             }
             ForEach(day.events) { event in
-                EventRow(event: event, member: store.member(for: event), now: now, isCompact: true)
+                EventRow(event: event, day: day.day, member: store.member(for: event), now: now, isCompact: true)
             }
         }
     }
@@ -237,7 +269,23 @@ struct CalendarDetailView: View {
         }
         .eventEditor($editor, service: store.service)
         .onChange(of: visibleDay) { store.focus(on: visibleDay) }
-        .onAppear { store.reload() }
+        .onChange(of: mode) {
+            if mode == .month { keepSelectionInMonth() }
+        }
+        .onAppear {
+            // The screen opens on today, so the months around it are read afresh.
+            store.clearFocus()
+            store.focus(on: visibleDay)
+        }
+        .onDisappear { store.clearFocus() }
+    }
+
+    /// Moves the day picked on the month grid into the month on display, after paging in
+    /// another view, so the panel and the Add button use a day that can be seen.
+    private func keepSelectionInMonth() {
+        let grid = MonthGrid(containing: visibleDay, firstWeekday: firstWeekday)
+        guard !grid.weeks.joined().contains(selectedDay) else { return }
+        selectedDay = grid.isInMonth(.today) ? .today : visibleDay
     }
 
     private var viewPicker: some View {
@@ -330,30 +378,35 @@ struct CalendarDetailView: View {
         let today = LocalDay(now, in: .current)
         let start = MonthGrid.startOfWeek(containing: visibleDay, firstWeekday: firstWeekday)
         let days = store.days(from: start, count: 7)
-        return HStack(alignment: .top, spacing: 10) {
-            ForEach(days) { day in
-                VStack(spacing: 10) {
-                    dayHeading(day.day, isToday: day.day == today)
-                    if let crowds = hub.parkCrowds(on: day.day, today: today) {
-                        CrowdBadge(level: crowds.overall)
-                    }
-                    ScrollView {
-                        VStack(spacing: 6) {
-                            ForEach(day.events) { event in
-                                Button {
-                                    edit(event)
-                                } label: {
-                                    EventChip(event: event, timeStyle: hub.settings.timeStyle)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(days) { day in
+                    VStack(spacing: 10) {
+                        dayHeading(day.day, isToday: day.day == today)
+                        if let crowds = hub.parkCrowds(on: day.day, today: today) {
+                            CrowdBadge(level: crowds.overall)
+                        }
+                        ScrollView {
+                            VStack(spacing: 6) {
+                                ForEach(day.events) { event in
+                                    Button {
+                                        edit(event)
+                                    } label: {
+                                        EventChip(event: event, timeStyle: hub.settings.timeStyle, day: day.day)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
+                        .scrollIndicators(.hidden)
                     }
-                    .scrollIndicators(.hidden)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .hubCard(cornerRadius: 20)
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .hubCard(cornerRadius: 20)
+            }
+            if hub.crowdsUseQueueTimes(on: days.map(\.day), today: today) {
+                QueueTimesCredit()
             }
         }
     }
@@ -429,6 +482,11 @@ struct CalendarDetailView: View {
                     }
                 }
             }
+            // Covers the day panel too, since the day picked is always on the grid.
+            if hub.crowdsUseQueueTimes(on: Array(grid.weeks.joined()), today: today) {
+                QueueTimesCredit()
+                    .padding(.top, 4)
+            }
         }
         .padding(isCompact ? 8 : 14)
         .hubCard(cornerRadius: 24)
@@ -449,7 +507,7 @@ struct CalendarDetailView: View {
                     Button {
                         edit(event)
                     } label: {
-                        EventRow(event: event, member: store.member(for: event), now: now, isCompact: true)
+                        EventRow(event: event, day: selectedDay, member: store.member(for: event), now: now, isCompact: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -501,7 +559,7 @@ struct CalendarDetailView: View {
                             Button {
                                 edit(event)
                             } label: {
-                                EventRow(event: event, member: store.member(for: event), now: now, isCompact: true)
+                                EventRow(event: event, day: day.day, member: store.member(for: event), now: now, isCompact: true)
                             }
                             .buttonStyle(.plain)
                         }
@@ -509,6 +567,9 @@ struct CalendarDetailView: View {
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .hubCard(cornerRadius: 20)
+                }
+                if hub.crowdsUseQueueTimes(on: days.map(\.day), today: today) {
+                    QueueTimesCredit()
                 }
             }
         }
@@ -543,11 +604,14 @@ struct CalendarDetailView: View {
                             Button {
                                 edit(event)
                             } label: {
-                                EventRow(event: event, member: store.member(for: event), now: now)
+                                EventRow(event: event, day: day.day, member: store.member(for: event), now: now)
                             }
                             .buttonStyle(.plain)
                         }
                     }
+                }
+                if hub.crowdsUseQueueTimes(on: days.map(\.day), today: today) {
+                    QueueTimesCredit()
                 }
             }
             .adaptivePadding(24)
@@ -685,7 +749,7 @@ struct CalendarSettingsView: View {
                         settings.calendar.hiddenCalendarIDs.insert(calendar.id)
                     }
                 }
-                store.reload()
+                // HubModel.update reloads every tile that shows these events.
             }
         )
     }

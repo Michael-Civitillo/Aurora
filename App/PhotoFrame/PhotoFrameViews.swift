@@ -24,6 +24,8 @@ struct PhotoFrameView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.displayScale) private var displayScale
     @State private var photo: ShownPhoto?
+    /// The frame's size now, so photos asked for after a rotation still fill it sharply.
+    @State private var frameSize = CGSize.zero
 
     private struct ShownPhoto: Equatable {
         let image: UIImage
@@ -33,7 +35,8 @@ struct PhotoFrameView: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                AuroraBackground(theme: hub.theme)
+                // A photo fills the frame, so the sky holds still under it.
+                AuroraBackground(theme: hub.theme, isPaused: photo != nil)
                 if let photo {
                     KenBurnsImage(
                         image: photo.image,
@@ -51,6 +54,9 @@ struct PhotoFrameView: View {
             .task(id: hub.settings.photoFrame) {
                 await showPhotos(filling: proxy.size)
             }
+            .onChange(of: proxy.size, initial: true) { _, newSize in
+                frameSize = newSize
+            }
         }
         .ignoresSafeArea()
         .contentShape(Rectangle())
@@ -62,6 +68,9 @@ struct PhotoFrameView: View {
 
     /// Shows the album's photos one after another until the frame closes.
     private func showPhotos(filling size: CGSize) async {
+        if frameSize == .zero {
+            frameSize = size
+        }
         let settings = hub.settings.photoFrame
         hub.photoLibrary.refreshAccess()
         guard let albumID = settings.albumID else {
@@ -73,22 +82,27 @@ struct PhotoFrameView: View {
             photo = nil
             return
         }
+        var position = 0
         if settings.shuffles {
             ids.shuffle()
+        } else if let last = hub.photoLibrary.lastShownPhotoIDs[albumID], let index = ids.firstIndex(of: last) {
+            // In order, the slideshow carries on after the photo it showed last time.
+            position = (index + 1) % ids.count
         }
-        var position = 0
         var number = 0
-        var next = await hub.photoLibrary.image(for: ids[position], filling: size, scale: displayScale)
+        var next = await hub.photoLibrary.image(for: ids[position], filling: frameSize, scale: displayScale)
         while !Task.isCancelled {
             if let image = next {
                 number += 1
                 withAnimation(.easeInOut(duration: 1.5)) {
                     photo = ShownPhoto(image: image, number: number)
                 }
+                hub.photoLibrary.lastShownPhotoIDs[albumID] = ids[position]
             }
             position = (position + 1) % ids.count
             let nextID = ids[position]
-            async let upcoming = hub.photoLibrary.image(for: nextID, filling: size, scale: displayScale)
+            let target = frameSize
+            async let upcoming = hub.photoLibrary.image(for: nextID, filling: target, scale: displayScale)
             try? await Task.sleep(for: .seconds(settings.secondsPerPhoto))
             next = await upcoming
         }
@@ -175,15 +189,17 @@ struct NightClockView: View {
                         .font(.system(size: 110, weight: .bold))
                         .monospacedDigit()
                         .lineLimit(1)
-                        .fixedSize()
+                        .minimumScaleFactor(0.5)
                     Text(timeline.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                         .font(.title3.weight(.medium))
                 }
                 .foregroundStyle(Color(white: 0.42))
-                .position(
-                    x: proxy.size.width * (0.22 + 0.56 * spot.x),
-                    y: proxy.size.height * (0.22 + 0.56 * spot.y)
-                )
+                .padding(40)
+                // The spot picks a place in the room the clock leaves free, so all of it
+                // stays on screen, however wide the time is.
+                .alignmentGuide(.leading) { clock in -CGFloat(spot.x) * max(0, proxy.size.width - clock.width) }
+                .alignmentGuide(.top) { clock in -CGFloat(spot.y) * max(0, proxy.size.height - clock.height) }
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                 .animation(.easeInOut(duration: 2), value: spot.x)
             }
         }

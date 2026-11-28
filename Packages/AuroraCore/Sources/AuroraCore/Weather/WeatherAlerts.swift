@@ -70,6 +70,9 @@ public struct WeatherAlert: Identifiable, Hashable, Codable, Sendable {
     public var ends: Date?
     /// When this message lapses, which can be before the hazard ends.
     public var expires: Date?
+    /// True when the weather service gives no end for the hazard, as with a river flood
+    /// "until further notice". `expires` is then only when the next update is due.
+    public var isUntilFurtherNotice: Bool
     public var details: String?
     public var instruction: String?
     public var sender: String?
@@ -84,6 +87,7 @@ public struct WeatherAlert: Identifiable, Hashable, Codable, Sendable {
         onset: Date? = nil,
         ends: Date? = nil,
         expires: Date? = nil,
+        isUntilFurtherNotice: Bool = false,
         details: String? = nil,
         instruction: String? = nil,
         sender: String? = nil
@@ -97,6 +101,7 @@ public struct WeatherAlert: Identifiable, Hashable, Codable, Sendable {
         self.onset = onset
         self.ends = ends
         self.expires = expires
+        self.isUntilFurtherNotice = isUntilFurtherNotice
         self.details = details
         self.instruction = instruction
         self.sender = sender
@@ -106,7 +111,8 @@ public struct WeatherAlert: Identifiable, Hashable, Codable, Sendable {
         Kind(event: event)
     }
 
-    /// The end of the hazard, or failing that, of this message.
+    /// The end of the hazard, or failing that, of this message: how long the alert is kept.
+    /// `timing(at:)` gives the end to show, which is not always this.
     public var lastsUntil: Date? {
         ends ?? expires
     }
@@ -119,13 +125,17 @@ public struct WeatherAlert: Identifiable, Hashable, Codable, Sendable {
         onset.map { $0 <= now } ?? true
     }
 
-    /// When the alert applies, relative to `now`.
+    /// When the alert applies, relative to `now`. A hazard "until further notice" has no
+    /// end to give, so its message's lapse is not shown as one.
     public func timing(at now: Date) -> AlertTiming {
         if let onset, onset > now {
             return .starts(onset)
         }
-        if let lastsUntil {
-            return .until(lastsUntil)
+        if let ends {
+            return .until(ends)
+        }
+        if let expires, !isUntilFurtherNotice {
+            return .until(expires)
         }
         return .ongoing
     }
@@ -172,11 +182,19 @@ public enum NWSAlerts {
                 onset: (properties.onset ?? properties.effective).flatMap(ISO8601.date(from:)),
                 ends: properties.ends.flatMap(ISO8601.date(from:)),
                 expires: properties.expires.flatMap(ISO8601.date(from:)),
+                isUntilFurtherNotice: properties.ends == nil
+                    && (properties.parameters?.value?.vtec ?? []).contains(where: hasNoEnd),
                 details: properties.description,
                 instruction: properties.instruction,
                 sender: properties.senderName
             )
         }
+    }
+
+    /// True for a VTEC code whose end time is all zeros, the weather service's way of
+    /// saying "until further notice", as in "/O.CON.KMLB.FL.W.0003.000000T0000Z-000000T0000Z/".
+    static func hasNoEnd(_ vtec: String) -> Bool {
+        vtec.contains("-000000T0000Z")
     }
 
     /// Alerts still in effect or still to come: most severe first, then those already
@@ -255,5 +273,15 @@ private struct AlertsDTO: Decodable {
         let description: String?
         let instruction: String?
         let senderName: String?
+        /// Lossy, so odd extra details never cost the alert itself.
+        let parameters: Lossy<Parameters>?
+    }
+
+    struct Parameters: Decodable {
+        let vtec: [String]?
+
+        enum CodingKeys: String, CodingKey {
+            case vtec = "VTEC"
+        }
     }
 }

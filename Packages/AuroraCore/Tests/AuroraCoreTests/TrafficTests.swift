@@ -61,6 +61,12 @@ private func drive(_ parkID: String = "mk", minutes: Double, meters: Double = 30
         #expect(DriveText.delay(seconds: 27 * 60, usual: nil) == nil)
         #expect(DriveText.distance(29_000, in: .us) == "18 mi")
         #expect(DriveText.distance(29_000, in: .metric) == "29 km")
+        // A short drive keeps a decimal rather than showing as none.
+        #expect(DriveText.distance(643.7, in: .us) == "0.4 mi")
+        #expect(DriveText.distance(400, in: .metric) == "0.4 km")
+        #expect(DriveText.distance(6_300, in: .metric) == "6.3 km")
+        #expect(DriveText.distance(15, in: .metric) == "0.1 km")
+        #expect(DriveText.distance(9_960, in: .metric) == "10 km")
         #expect(drive(minutes: 0.2).minutes == 1)
         #expect(drive(minutes: 24.4).minutes == 24)
     }

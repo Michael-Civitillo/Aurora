@@ -289,7 +289,7 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
     }
 
     @Test func aQuietDay() {
-        let briefing = Briefing(now: sevenFifteen, timeZone: newYork)
+        let briefing = Briefing(now: sevenFifteen, timeZone: newYork, events: [])
         #expect(SpokenAnswers.briefing(briefing) == "Good morning! It's Thursday, November 26. There's nothing else on the calendar today.")
     }
 

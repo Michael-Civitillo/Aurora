@@ -167,6 +167,7 @@ struct ParkPickerView: View {
     }
 
     private func toggle(_ park: ParkReference, in destination: ParkDestination) {
+        let isAdding = !isFollowed(park)
         hub.update { settings in
             if let index = settings.parks.parks.firstIndex(where: { $0.id == park.id }) {
                 settings.parks.parks.remove(at: index)
@@ -174,6 +175,11 @@ struct ParkPickerView: View {
                 settings.parks.parks.append(FollowedPark(id: park.id, name: park.name, destinationID: destination.id))
             }
         }
-        Task { await store.refresh() }
+        // A newly followed park is fetched through the refresh loop, so quick taps don't
+        // pile up requests, and nothing is fetched while the service asks Aurora to wait
+        // or the tile is off.
+        if isAdding {
+            Task { await store.refreshSoon() }
+        }
     }
 }

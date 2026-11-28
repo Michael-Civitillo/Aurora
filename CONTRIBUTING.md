@@ -48,6 +48,8 @@ struct CountdownTile: View {
 CountdownModule(hub: hub),
 ```
 
+Then add its `id` to `ModuleRegistry.ids` just above, in the same place in the list. Siri reads that list to know which tiles are switched on while the app is closed.
+
 That is all. Xcode picks up new files in `App` on its own. The home board, the tile list in Settings, and each family's saved tile order include the new module automatically.
 
 For a module that loads data, read `App/Modules/Parks`. It shows the pattern the built-in modules share:

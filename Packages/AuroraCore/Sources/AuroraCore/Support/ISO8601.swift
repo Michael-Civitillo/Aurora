@@ -110,8 +110,9 @@ struct LenientNumber: Decodable {
         }
     }
 
+    /// The nearest whole number, or nil when there is none or it is too big for an Int.
     var rounded: Int? {
         guard let value, value.isFinite else { return nil }
-        return Int(value.rounded())
+        return Int(exactly: value.rounded())
     }
 }

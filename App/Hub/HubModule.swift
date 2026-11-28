@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// To add a feature:
 /// 1. Create a folder under `App/Modules` with a class that conforms to `HubModule`.
-/// 2. Add it to `ModuleRegistry.makeModules(hub:)` below.
+/// 2. Add it to `ModuleRegistry.makeModules(hub:)` below, and its `id` to `ModuleRegistry.ids`.
 ///
 /// The home board, the Settings list, and saved tile order pick it up from there.
 /// See CONTRIBUTING.md for a walkthrough.
@@ -59,6 +59,10 @@ extension HubModule {
 
 @MainActor
 enum ModuleRegistry {
+    /// The identifiers of the modules `makeModules(hub:)` makes, in the same order, for
+    /// Siri, which reads the settings without making the modules. Keep the two in step.
+    nonisolated static let ids = ["calendar", "weather", "meals", "parks", "traffic", "countdowns"]
+
     /// Every module in the app, in the order a new install shows them.
     static func makeModules(hub: HubModel) -> [any HubModule] {
         [
@@ -98,6 +102,8 @@ final class RefreshLoop {
     private var generation = 0
     /// Until when the service has asked Aurora to slow down.
     private var pausedUntil: Date?
+    /// Set when a refresh is asked for while one is running, so another follows it.
+    private var rerunRequested = false
 
     nonisolated init() {}
 
@@ -106,8 +112,11 @@ final class RefreshLoop {
         generation += 1
         self.interval = interval
         self.work = work
-        failures = 0
-        schedule(after: 0)
+        // A pause the service asked for still holds after a restart. It is capped at the
+        // pause's own length, in case the clock was moved back.
+        let paused = min(max(0, pausedUntil?.timeIntervalSinceNow ?? 0), max(interval, 900))
+        if paused == 0 { failures = 0 }
+        schedule(after: paused)
     }
 
     func stop() {
@@ -131,6 +140,18 @@ final class RefreshLoop {
         schedule(after: delay)
     }
 
+    /// Refreshes now, or straight after the refresh already running, as when a setting
+    /// changes what to fetch. Like `refreshNow()`, it does nothing while the service has
+    /// asked Aurora to slow down, or when the loop isn't running.
+    func refreshSoon() async {
+        guard task != nil else { return }
+        if running > 0 {
+            rerunRequested = true
+        } else {
+            await refreshNow()
+        }
+    }
+
     private func schedule(after delay: TimeInterval) {
         task?.cancel()
         task = Task { @MainActor [weak self] in
@@ -149,20 +170,30 @@ final class RefreshLoop {
     private func run(_ work: @MainActor () async -> RefreshOutcome) async -> TimeInterval {
         running += 1
         defer { running -= 1 }
+        // This run reads the settings afresh, so it covers any request made before it.
+        rerunRequested = false
+        let started = generation
+        let delay: TimeInterval
         switch await work() {
         case .ok:
             failures = 0
             pausedUntil = nil
-            return interval
+            delay = interval
         case .failed:
             failures += 1
-            return min(RetryDelay.seconds(afterFailures: failures), max(interval, 60))
+            delay = min(RetryDelay.seconds(afterFailures: failures), max(interval, 60))
         case .rateLimited:
             failures += 1
-            let delay = max(interval, 900)
+            delay = max(interval, 900)
             pausedUntil = Date().addingTimeInterval(delay)
-            return delay
         }
+        // Asked for while this ran: go again at once, unless the service asked Aurora to
+        // slow down. A loop stopped or restarted meanwhile leaves it to its next run.
+        if rerunRequested, generation == started {
+            rerunRequested = false
+            if pausedUntil.map({ $0 <= Date() }) ?? true { return 0 }
+        }
+        return delay
     }
 }
 

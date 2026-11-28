@@ -84,7 +84,8 @@ public enum FamilyDay {
             Double(NightSchedule.minuteOfDay(for: date, in: timeZone)) / 60
         }
         var placed = events
-            .filter { !$0.isAllDay && $0.end > dayStart && $0.start < nextDay }
+            // An event with no length at midnight belongs to this day, as Agenda.daySpan says.
+            .filter { !$0.isAllDay && $0.start < nextDay && ($0.end > dayStart || $0.start >= dayStart) }
             .sorted { ($0.start, $0.end, $0.id) < ($1.start, $1.end, $1.id) }
             .map { event in
                 let start = event.start <= dayStart ? 0 : hour(event.start)
