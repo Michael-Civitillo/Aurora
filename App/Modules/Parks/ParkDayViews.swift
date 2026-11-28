@@ -28,9 +28,23 @@ enum ParkDayText {
         return "Rain likely \(clock(window.start)) to \(clock(window.end))"
     }
 
-    /// Everything above in one line, with the drive there and the next parade or fireworks.
+    /// "Busy day", from the crowd estimate.
+    static func crowd(_ level: CrowdLevel) -> String {
+        switch level {
+        case .quiet: "Quiet day"
+        case .moderate: "Moderate crowds"
+        case .busy: "Busy day"
+        case .veryBusy: "Very busy day"
+        }
+    }
+
+    /// Everything above in one line, with the crowds, the drive there and the next parade
+    /// or fireworks.
     static func summary(_ plan: Briefing.ParkPlan, now: Date, hasForecast: Bool, style: TimeStyle) -> String {
         var parts = [hours(plan, now: now, style: style)]
+        if let crowd = plan.crowd {
+            parts.append(Self.crowd(crowd))
+        }
         if let drive = plan.drive, !plan.isTomorrow {
             parts.append("\(DriveText.duration(drive)) drive")
         }
@@ -167,6 +181,9 @@ struct ParkDayPlanView: View {
         }
         if let early = plan.earlyEntry {
             pills.append(PillContent(text: "Early entry \(clock(early.opens))", symbol: "sunrise.fill", color: Color(PaletteColor.tangerine)))
+        }
+        if let crowd = plan.crowd {
+            pills.append(PillContent(text: ParkDayText.crowd(crowd), symbol: crowd.symbol, color: crowd.color))
         }
         if let drive = plan.drive, !plan.isTomorrow {
             pills.append(PillContent(text: "\(DriveText.duration(drive)) drive now", symbol: "car.fill", color: Color(PaletteColor.sky)))

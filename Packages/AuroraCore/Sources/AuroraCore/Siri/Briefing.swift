@@ -30,6 +30,8 @@ public struct Briefing: Sendable {
         public var timeZone: TimeZone
         /// The drive there right now, with traffic, in seconds. Only for today's visit.
         public var drive: TimeInterval?
+        /// How busy the park is expected to be.
+        public var crowd: CrowdLevel?
 
         public init(
             parkName: String,
@@ -39,7 +41,8 @@ public struct Briefing: Sendable {
             rain: [RainWindow] = [],
             headliners: [Performance] = [],
             timeZone: TimeZone,
-            drive: TimeInterval? = nil
+            drive: TimeInterval? = nil,
+            crowd: CrowdLevel? = nil
         ) {
             self.parkName = parkName
             self.isTomorrow = isTomorrow
@@ -49,6 +52,7 @@ public struct Briefing: Sendable {
             self.headliners = headliners
             self.timeZone = timeZone
             self.drive = drive
+            self.crowd = crowd
         }
     }
 
@@ -126,7 +130,8 @@ extension Briefing.ParkPlan {
             earlyEntry: schedule?.earlyEntry(on: day),
             rain: RainOutlook.windows(in: forecast, from: max(opens, now), to: closes),
             headliners: shows,
-            timeZone: zone
+            timeZone: zone,
+            crowd: CrowdForecast.estimates(parkID: featured.parkDay.park.id, schedule: schedule, days: [day]).first?.level
         )
     }
 }
@@ -191,6 +196,9 @@ extension SpokenAnswers {
         } else {
             parts.append("There are no hours posted yet.")
         }
+        if let crowd = plan.crowd {
+            parts.append(crowdSentence(crowd))
+        }
         if let drive = plan.drive, !plan.isTomorrow {
             parts.append("It's about a \(DriveText.spokenLength(drive)) drive right now.")
         }
@@ -201,6 +209,16 @@ extension SpokenAnswers {
             parts.append(shows)
         }
         return parts.joined(separator: " ")
+    }
+
+    /// What Aurora expects of the crowds, in one short sentence: "Expect a busy day."
+    static func crowdSentence(_ level: CrowdLevel) -> String {
+        switch level {
+        case .quiet: "Crowds should be light."
+        case .moderate: "Expect moderate crowds."
+        case .busy: "Expect a busy day."
+        case .veryBusy: "Expect a very busy day."
+        }
     }
 
     /// "Festival of Fantasy Parade is at noon and 3 PM, and Happily Ever After is at 8 PM."

@@ -21,9 +21,9 @@ The screenshots show demo mode: a made-up family, with live weather and waits.
 ## What it does
 
 - **Home board.** A clock, the date, and one tile per feature, each washed in its own color, on a slowly shifting northern-lights sky. Tiles stay quiet about when they last updated unless the data is old or something went wrong.
-- **Calendar.** Family, week, month and agenda views of the calendars already on the iPad, so Google, iCloud and Outlook all work. Each family member has a color and an emoji, and their events take on that color. The family view gives each person a column for the day, so it is clear from across the room who is where. Tap to add or change an event.
-- **Parks.** Live ride waits and today's hours. It starts with the Walt Disney World and Universal Orlando parks, and can follow any park the feed covers. Star rides to pin them to the home board. A ride's screen charts its predicted waits for the rest of the day where the park publishes them (Disney's, so far), and its typical waits by the hour, which Aurora learns by noting every wait each quarter hour. Both give a better time to ride when waiting would save real time, so Universal's rides get one too. The Shows tab lists today's parades and fireworks in every park you follow, with the shows of a holiday party or other ticketed event kept apart.
-- **Park days.** When the calendar has a park visit, such as "Magic Kingdom day", the board switches to that park: its hours and early entry, when rain is likely from the park's own forecast, the parades and fireworks, and your rides with the best time to ride each. The evening before, it shows a preview: "Tomorrow: Magic Kingdom. Opens 8:00 AM, rain likely 3:00 PM to 5:00 PM."
+- **Calendar.** Family, week, month and agenda views of the calendars already on the iPad, so Google, iCloud and Outlook all work. Each family member has a color and an emoji, and their events take on that color. The family view gives each person a column for the day, so it is clear from across the room who is where. Tap to add or change an event. Each day says whether the parks should be quiet, moderate, busy or very busy, so a glance at tomorrow says whether it is a good day to go.
+- **Parks.** Live ride waits and today's hours. It starts with the Walt Disney World and Universal Orlando parks, and can follow any park the feed covers. Star rides to pin them to the home board. A ride's screen charts its predicted waits for the rest of the day where the park publishes them (Disney's, so far), and its typical waits by the hour, which Aurora learns by noting every wait each quarter hour. Both give a better time to ride when waiting would save real time, so Universal's rides get one too. The Shows tab lists today's parades and fireworks in every park you follow, with the shows of a holiday party or other ticketed event kept apart. The Crowds tab shows how busy each park should be over the next two weeks, and why.
+- **Park days.** When the calendar has a park visit, such as "Magic Kingdom day", the board switches to that park: its hours and early entry, how busy it should be, when rain is likely from the park's own forecast, the parades and fireworks, and your rides with the best time to ride each. The evening before, it shows a preview: "Tomorrow: Magic Kingdom. Opens 8:00 AM, rain likely 3:00 PM to 5:00 PM."
 - **Traffic.** Live drive times from home to each park you follow, with traffic from Apple Maps. Each drive is green, yellow or red by how much slower than usual it is, and the full screen draws the route. On a park day, the banner and the morning briefing mention the drive.
 - **Countdowns.** "12 sleeps until Epic Universe!" Every event in a calendar you choose becomes a countdown, so anyone can add one from their phone.
 - **Meals.** Tonight's dinner and the week's plan, from a meals calendar the whole family can edit.
@@ -77,6 +77,7 @@ To see a full board before setting anything up, launch with the demo family: in 
 | Weather warnings | [National Weather Service](https://www.weather.gov/documentation/services-web-api) | Free and public, for the United States and its territories. |
 | Drive times | Apple Maps, through MapKit | Live traffic. The start of each drive, this iPad's location or an address you choose, goes only to Apple Maps. |
 | Rain radar | [RainViewer](https://www.rainviewer.com/api.html) | Free for personal and educational use, with credit. The free maps cover the last two hours and stop at a regional zoom, so Aurora enlarges them for closer views. |
+| Expected crowds | Worked out on the iPad | Aurora's own estimate, not an official forecast: each park's hours and party nights and Disney's daily Lightning Lane Multi Pass price, all from ThemeParks.wiki, with US holidays, school breaks and the day of the week. Days beyond the parks' published schedules (about three weeks) use the time of year alone. |
 | Typical waits | Learned on the iPad from the ride waits | About a kilobyte per ride, kept on the iPad. Settings → Parks can switch learning off or forget what was learned. |
 | Photos | The Photos library on the iPad | Read only, from the album you choose. Photos never leave the device. |
 | Calendar | The calendars on the iPad | Read through EventKit. Events never leave the device. |
@@ -108,6 +109,7 @@ Check the live feeds from a terminal:
 swift run --package-path Packages/AuroraCore aurora waits "Magic Kingdom"
 swift run --package-path Packages/AuroraCore aurora hours
 swift run --package-path Packages/AuroraCore aurora shows "Magic Kingdom"
+swift run --package-path Packages/AuroraCore aurora crowds "Magic Kingdom"
 swift run --package-path Packages/AuroraCore aurora weather Orlando
 swift run --package-path Packages/AuroraCore aurora alerts Orlando
 ```

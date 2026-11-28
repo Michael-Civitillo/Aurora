@@ -105,6 +105,32 @@ final class ParksStore {
         ParkBoard.pulse(for: parkID, in: attractions)
     }
 
+    // MARK: Crowds
+
+    /// How far ahead crowds are estimated. The parks publish about a month of hours.
+    static let crowdDays = 30
+
+    /// Aurora's crowd estimate for each followed park on `day`, in the family's order.
+    func crowds(on day: LocalDay) -> ParkCrowds {
+        let entries = followedParks.compactMap { park in
+            CrowdForecast.estimates(parkID: park.id, schedule: schedules[park.id], days: [day]).first
+                .map { ParkCrowds.Entry(park: park, estimate: $0) }
+        }
+        return ParkCrowds(day: day, entries: entries)
+    }
+
+    /// One park's estimate on `day`.
+    func crowdEstimate(for parkID: String, on day: LocalDay) -> CrowdEstimate? {
+        CrowdForecast.estimates(parkID: parkID, schedule: schedules[parkID], days: [day]).first
+    }
+
+    /// Estimates for every followed park over `days`, by park, for the crowd calendar.
+    func crowdCalendar(days: [LocalDay]) -> [ParkCrowdRow] {
+        followedParks.map { park in
+            ParkCrowdRow(park: park, estimates: CrowdForecast.estimates(parkID: park.id, schedule: schedules[park.id], days: days))
+        }
+    }
+
     func parkName(for attraction: LiveAttraction) -> String? {
         followedParks.first { $0.id == attraction.parkID }?.name
     }

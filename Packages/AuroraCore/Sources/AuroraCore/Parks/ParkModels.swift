@@ -193,13 +193,32 @@ public struct ParkHours: Hashable, Codable, Sendable {
     public var closes: Date
     /// The feed's own description, such as "Early Entry".
     public var label: String?
+    /// The day's price of the pass for skipping lines, such as Disney's Lightning Lane
+    /// Multi Pass. Parks charge more on the days they expect crowds.
+    public var passPrice: PassPrice?
 
-    public init(day: LocalDay, kind: Kind, opens: Date, closes: Date, label: String? = nil) {
+    public init(day: LocalDay, kind: Kind, opens: Date, closes: Date, label: String? = nil, passPrice: PassPrice? = nil) {
         self.day = day
         self.kind = kind
         self.opens = opens
         self.closes = closes
         self.label = label
+        self.passPrice = passPrice
+    }
+}
+
+/// What a park charges on one day for its pass to skip lines.
+public struct PassPrice: Hashable, Codable, Sendable {
+    /// The pass's name, such as "Lightning Lane Multi Pass".
+    public var name: String
+    /// The price in cents, or the smallest unit of `currencyCode`.
+    public var minorUnits: Int
+    public var currencyCode: String?
+
+    public init(name: String, minorUnits: Int, currencyCode: String? = nil) {
+        self.name = name
+        self.minorUnits = minorUnits
+        self.currencyCode = currencyCode
     }
 }
 

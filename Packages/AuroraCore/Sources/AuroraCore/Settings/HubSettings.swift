@@ -229,6 +229,8 @@ public struct ParksSettings: Hashable, Codable, Sendable {
     public var sort: RideSort
     /// Learn typical waits by recording the posted waits every fifteen minutes.
     public var recordsHistory: Bool
+    /// Show how busy the parks are expected to be on each day of the calendar.
+    public var showsCrowdsOnCalendar: Bool
 
     public init(
         parks: [FollowedPark] = ParksSettings.orlandoParks,
@@ -236,7 +238,8 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         thresholds: WaitBandThresholds = WaitBandThresholds(),
         includeShowsWithWaits: Bool = true,
         sort: RideSort = .longestWait,
-        recordsHistory: Bool = true
+        recordsHistory: Bool = true,
+        showsCrowdsOnCalendar: Bool = true
     ) {
         self.parks = parks
         self.favoriteAttractionIDs = favoriteAttractionIDs
@@ -244,10 +247,11 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         self.includeShowsWithWaits = includeShowsWithWaits
         self.sort = sort
         self.recordsHistory = recordsHistory
+        self.showsCrowdsOnCalendar = showsCrowdsOnCalendar
     }
 
     enum CodingKeys: String, CodingKey {
-        case parks, favoriteAttractionIDs, thresholds, includeShowsWithWaits, sort, recordsHistory
+        case parks, favoriteAttractionIDs, thresholds, includeShowsWithWaits, sort, recordsHistory, showsCrowdsOnCalendar
     }
 
     public init(from decoder: any Decoder) throws {
@@ -258,6 +262,7 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         includeShowsWithWaits = container.value(.includeShowsWithWaits, default: true)
         sort = container.value(.sort, default: .longestWait)
         recordsHistory = container.value(.recordsHistory, default: true)
+        showsCrowdsOnCalendar = container.value(.showsCrowdsOnCalendar, default: true)
     }
 
     /// Destinations that need fetching, each listed once, in the order parks were added.

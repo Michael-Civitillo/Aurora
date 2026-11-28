@@ -302,6 +302,7 @@ struct ParksDetailView: View {
     private static let favoritesID = "favorites"
     private static let parkDayID = "park-day"
     private static let showsID = "shows"
+    private static let crowdsID = "crowds"
 
     var body: some View {
         VStack(spacing: 16) {
@@ -312,6 +313,8 @@ struct ParksDetailView: View {
                         ParkDayPlanView(store: store, featured: featured) { openRide = $0 }
                     } else if selection == Self.showsID {
                         ParkShowsOverview(store: store)
+                    } else if selection == Self.crowdsID {
+                        CrowdCalendarView(store: store, now: Date())
                     } else if selection == Self.favoritesID || selection == Self.parkDayID {
                         favoritesSection
                     } else {
@@ -370,6 +373,7 @@ struct ParksDetailView: View {
                 }
                 chip(id: Self.favoritesID, title: "Favorites", symbol: "star.fill")
                 chip(id: Self.showsID, title: "Shows", symbol: "theatermasks.fill")
+                chip(id: Self.crowdsID, title: "Crowds", symbol: "person.3.fill")
                 ForEach(store.followedParks) { park in
                     chip(id: park.id, title: park.name, symbol: nil)
                 }

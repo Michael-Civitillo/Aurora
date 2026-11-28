@@ -112,7 +112,10 @@ struct CalendarTile: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(days) { day in
-                    if day.day == today || !day.events.isEmpty {
+                    // Tomorrow stays on the board while the parks' crowds are shown, so a
+                    // glance says whether it is a good day to go.
+                    if day.day == today || !day.events.isEmpty
+                        || (day.day == today.adding(days: 1) && hub.parkCrowds(on: day.day, today: today) != nil) {
                         daySection(day, today: today, now: now)
                     }
                 }
@@ -125,9 +128,15 @@ struct CalendarTile: View {
 
     private func daySection(_ day: AgendaDay, today: LocalDay, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(DayText.title(for: day.day, today: today))
-                .font(.headline)
-                .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.coral.ink) : AnyShapeStyle(.subdued))
+            HStack(spacing: 10) {
+                Text(DayText.title(for: day.day, today: today))
+                    .font(.headline)
+                    .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.coral.ink) : AnyShapeStyle(.subdued))
+                Spacer(minLength: 0)
+                if let crowds = hub.parkCrowds(on: day.day, today: today) {
+                    CrowdPill(crowds: crowds)
+                }
+            }
             if day.events.isEmpty {
                 Text("Nothing planned. Enjoy the free day!")
                     .font(.subheadline)
@@ -304,6 +313,9 @@ struct CalendarDetailView: View {
             ForEach(days) { day in
                 VStack(spacing: 10) {
                     dayHeading(day.day, isToday: day.day == today)
+                    if let crowds = hub.parkCrowds(on: day.day, today: today) {
+                        CrowdBadge(level: crowds.overall)
+                    }
                     ScrollView {
                         VStack(spacing: 6) {
                             ForEach(day.events) { event in
@@ -364,7 +376,8 @@ struct CalendarDetailView: View {
                                 isInMonth: grid.isInMonth(day),
                                 isToday: day == today,
                                 isSelected: day == selectedDay,
-                                timeStyle: hub.settings.timeStyle
+                                timeStyle: hub.settings.timeStyle,
+                                crowd: hub.parkCrowds(on: day, today: today)?.overall
                             )
                             .onTapGesture { selectedDay = day }
                         }
@@ -391,6 +404,10 @@ struct CalendarDetailView: View {
                                 EventRow(event: event, member: store.member(for: event), now: now, isCompact: true)
                             }
                             .buttonStyle(.plain)
+                        }
+                        if let crowds = hub.parkCrowds(on: selectedDay, today: today) {
+                            CrowdDayList(crowds: crowds)
+                                .padding(.top, events.isEmpty ? 0 : 8)
                         }
                     }
                 }
@@ -419,9 +436,14 @@ struct CalendarDetailView: View {
                 }
                 ForEach(days) { day in
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("\(DayText.title(for: day.day, today: today)), \(DayText.monthDay(day.day))")
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(day.day == today ? PaletteColor.coral.ink : Color.primary)
+                        HStack(spacing: 12) {
+                            Text("\(DayText.title(for: day.day, today: today)), \(DayText.monthDay(day.day))")
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(day.day == today ? PaletteColor.coral.ink : Color.primary)
+                            if let crowds = hub.parkCrowds(on: day.day, today: today) {
+                                CrowdPill(crowds: crowds)
+                            }
+                        }
                         ForEach(day.events) { event in
                             Button {
                                 edit(event)
@@ -453,14 +475,22 @@ struct MonthCell: View {
     let isToday: Bool
     let isSelected: Bool
     let timeStyle: TimeStyle
+    /// The parks' expected crowds, when they are shown on the calendar.
+    var crowd: CrowdLevel?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("\(day.day)")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(isToday ? Color.white : Color.primary)
-                .frame(width: 28, height: 28)
-                .background(isToday ? Color(PaletteColor.coral) : Color.clear, in: Circle())
+            HStack(spacing: 4) {
+                Text("\(day.day)")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(isToday ? Color.white : Color.primary)
+                    .frame(width: 28, height: 28)
+                    .background(isToday ? Color(PaletteColor.coral) : Color.clear, in: Circle())
+                Spacer(minLength: 0)
+                if let crowd {
+                    CrowdDot(level: crowd)
+                }
+            }
             ForEach(events.prefix(2)) { event in
                 EventChip(event: event, timeStyle: timeStyle, showsTime: false)
             }
