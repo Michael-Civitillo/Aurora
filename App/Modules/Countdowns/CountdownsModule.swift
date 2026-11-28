@@ -23,7 +23,7 @@ final class CountdownsModule: HubModule {
     func detail() -> AnyView { AnyView(CountdownsDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(CountdownsSettingsView(store: store)) }
     func start() { store.reload() }
-    func refresh() async { store.reload() }
+    func refresh() async { await store.service.refreshNow() }
 
     func ambient() -> AnyView? {
         guard let next = store.countdowns.first else { return nil }

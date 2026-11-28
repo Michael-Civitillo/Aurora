@@ -91,18 +91,63 @@ private func universalFeed(at now: Date) throws -> [LiveAttraction] {
     }
 
     @Test func timesStillToComeAreTheFeeds() {
-        func show(_ hours: [Double]) -> LiveAttraction {
-            LiveAttraction(id: "night", name: "Night Show", kind: .show, parkID: "park", status: .operating,
-                           showtimes: hours.map { TimeSpan(start: instant(nov26Orlando + $0 * 3600), label: "Performance Time") })
-        }
         var log = ShowtimeLog()
-        log.record([show([12, 20, 21])], at: instant(nov26Orlando + 11 * 3600))
+        log.record([show("night", [12, 20, 21])], at: hour(11))
         // By 6 PM, the noon show has played and the 8 PM one has been cancelled.
-        let restored = log.restoring([show([21])], at: instant(nov26Orlando + 18 * 3600))
-        #expect(restored.map { $0.showtimes.map(\.start) } == [[12, 21].map { instant(nov26Orlando + $0 * 3600) }])
+        let evening = [show("night", [21])]
+        #expect(log.restoring(evening, at: hour(18)).map { $0.showtimes.map(\.start) } == [[hour(12), hour(21)]])
+        log.record(evening, at: hour(18))
+        // Once 8 PM has passed, the cancelled show still doesn't count as played.
+        #expect(log.restoring(evening, at: hour(20.5)).map { $0.showtimes.map(\.start) } == [[hour(12), hour(21)]])
         // Times more than a day old are forgotten.
-        log.record([], at: instant(nov26Orlando + 46 * 3600))
+        log.record([], at: hour(46))
         #expect(log.times.isEmpty)
+    }
+
+    @Test func aMovedOrCancelledShowIsNotTakenAsPlayed() {
+        var log = ShowtimeLog()
+        log.record([show("night", [20, 21.5]), show("fireworks", [21], name: "Fireworks")], at: hour(19))
+        // The 8 PM show moves to 8:15, and the fireworks are called off.
+        let moved = [show("night", [20.25, 21.5]), show("fireworks", [], name: "Fireworks")]
+        log.record(moved, at: hour(19.5))
+        let atEightOhFive = ShowSchedule.headliners(in: log.restoring(moved, at: hour(20 + 5 / 60)), parkID: "park", on: thanksgiving, timeZone: newYork)
+        #expect(atEightOhFive.map(\.time) == [hour(20.25), hour(21.5)])
+        // Later, the feed has dropped the 8:15 show as played. The fireworks don't come back.
+        let late = [show("night", [21.5]), show("fireworks", [], name: "Fireworks")]
+        log.record(late, at: hour(20.5))
+        let atNineFifteen = ShowSchedule.headliners(in: log.restoring(late, at: hour(21.25)), parkID: "park", on: thanksgiving, timeZone: newYork)
+        #expect(atNineFifteen.map(\.time) == [hour(20.25), hour(21.5)])
+        #expect(log.times["fireworks"] == nil)
+    }
+
+    @Test func aTimeDroppedJustBeforeItStartsCountsAsPlayed() {
+        var log = ShowtimeLog()
+        log.record([show("night", [20, 21.5])], at: hour(19))
+        log.record([show("night", [21.5])], at: hour(20 - 5 / 60))
+        #expect(log.restoring([show("night", [21.5])], at: hour(20.5)).map { $0.showtimes.map(\.start) } == [[hour(20), hour(21.5)]])
+    }
+
+    @Test func theLogSurvivesASave() throws {
+        let afternoon = wallClock(thanksgiving, 15, 17)
+        var log = ShowtimeLog()
+        log.record(try universalFeed(at: afternoon), at: afternoon)
+        let file = JSONFile<ShowtimeLog>(url: FileManager.default.temporaryDirectory
+            .appendingPathComponent("aurora-tests-\(UUID().uuidString)")
+            .appendingPathComponent("showtimes.json"))
+        try file.save(log)
+        #expect(!log.times.isEmpty)
+        #expect(file.load() == log)
+    }
+
+    /// A show in a park on Thanksgiving, playing at `hours` past midnight in Orlando.
+    private func show(_ id: String, _ hours: [Double], name: String = "Night Show") -> LiveAttraction {
+        LiveAttraction(id: id, name: name, kind: .show, parkID: "park", status: .operating,
+                       showtimes: hours.map { TimeSpan(start: hour($0), label: "Performance Time") })
+    }
+
+    /// `hours` past midnight in Orlando on Thanksgiving.
+    private func hour(_ hours: Double) -> Date {
+        instant(nov26Orlando + hours * 3600)
     }
 }
 

@@ -85,7 +85,8 @@ final class ParksStore {
     /// hours and Queue-Times' calendar, so a park's are cleared when either changes.
     @ObservationIgnored private var crowdCache: [String: [LocalDay: CrowdEstimate]] = [:]
     /// Show times seen today, kept once the feed drops them, so a show that plays all day
-    /// isn't taken for an evening show. It changes only along with `live`.
+    /// isn't taken for an evening show. It changes only along with `live`, and is kept on
+    /// disk for Siri and the next launch.
     @ObservationIgnored private var showtimeLog = ShowtimeLog()
 
     /// The feed caches for a minute and waits change every few minutes, so two minutes is plenty.
@@ -108,6 +109,8 @@ final class ParksStore {
         }
         if !hub.isDemo {
             queueTimesFailedAt = UserDefaults.standard.object(forKey: Self.queueTimesFailedKey) as? Date
+            // The show times seen earlier today, so a launch in the evening still knows them.
+            showtimeLog = SiriData.showtimeLogFile.load() ?? ShowtimeLog()
         }
         hub.calendarService.onChange(module: "parks") { [weak self] in self?.reloadEvents() }
     }
@@ -520,8 +523,12 @@ final class ParksStore {
             updatedAt = Date()
             saveRideDirectory()
             recordHistory(for: updated)
+            let logged = showtimeLog
             for id in updated {
                 showtimeLog.record(live[id]?.attractions ?? [], at: Date())
+            }
+            if !hub.isDemo, showtimeLog != logged {
+                try? SiriData.showtimeLogFile.save(showtimeLog)
             }
         }
         // Cut short, as when the app leaves the screen. That isn't a failure, and the rest

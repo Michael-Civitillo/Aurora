@@ -227,8 +227,10 @@ public enum PhoneNumber {
         let trimmed = visible.trimmingCharacters(in: .whitespacesAndNewlines)
         let international = trimmed.hasPrefix("+")
         var number = String(beforeExtension(international ? trimmed.dropFirst() : Substring(trimmed)))
-        // "+44 (0)20" leaves out the 0, which is only dialed from inside the country.
-        if international, let trunk = number.range(of: "(0)") {
+        // The 0 in "+44 (0)20" or "0044 (0)20" is only dialed from inside the country,
+        // so it is left out after a country code. A number that starts "(0)20" keeps it.
+        if let trunk = number.range(of: "(0)"),
+           number[..<trunk.lowerBound].contains(where: { $0.isASCII && $0.isNumber }) {
             number.removeSubrange(trunk)
         }
         var digits = ""

@@ -2,6 +2,7 @@ import AuroraCore
 import EventKit
 import MapKit
 import Foundation
+import UIKit
 
 /// What Siri's questions need. Siri can ask while Aurora is closed, so everything is
 /// read fresh from the saved settings, the feeds, and the iPad's calendars.
@@ -29,6 +30,11 @@ enum SiriData {
     /// Queue-Times' crowd calendars for the followed parks, by park, kept by the parks tile.
     static var crowdCalendarFile: JSONFile<[String: [QueueTimesDay]]> {
         JSONFile(url: folder.appendingPathComponent("crowd-calendar.json"))
+    }
+
+    /// Show times the parks tile has seen in the last day, kept after the feed drops them.
+    static var showtimeLogFile: JSONFile<ShowtimeLog> {
+        JSONFile(url: folder.appendingPathComponent("showtimes.json"))
     }
 
     /// The saved settings, with the tile list lined up with this build's tiles as the hub
@@ -171,7 +177,10 @@ enum SiriData {
             }) {
                 let park = featured.parkDay.park
                 // As on the hub, the drive is mentioned on the day itself when the traffic tile is on.
-                let home = enabled.contains("traffic") && !featured.isTomorrow ? settings.traffic.home : nil
+                // A phone that starts drives from where it is leaves the drive out, as Siri can't tell where that is.
+                let isPhone = await MainActor.run { UIDevice.current.userInterfaceIdiom == .phone }
+                let startsAtHome = !(isPhone && settings.traffic.usesDeviceLocation)
+                let home = enabled.contains("traffic") && !featured.isTomorrow && startsAtHome ? settings.traffic.home : nil
                 async let drive = driveSeconds(from: home, toPark: park.id, named: park.name)
                 var plan = await parkPlan(for: featured, schedule: schedules[park.id], now: now)
                 plan.drive = await drive
@@ -226,7 +235,7 @@ enum SiriData {
     private static func parkPlan(for featured: FeaturedParkDay, schedule: ParkSchedule?, now: Date) async -> Briefing.ParkPlan {
         let park = featured.parkDay.park
         async let forecast = parkForecast(parkID: park.id)
-        async let attractions = showAttractions(destinationID: park.destinationID, wanted: !featured.isTomorrow)
+        async let attractions = showAttractions(destinationID: park.destinationID, wanted: !featured.isTomorrow, now: now)
         return Briefing.ParkPlan(
             featured: featured,
             schedule: schedule,
@@ -245,9 +254,11 @@ enum SiriData {
         return report.hourly
     }
 
-    private static func showAttractions(destinationID: String, wanted: Bool) async -> [LiveAttraction] {
-        guard wanted else { return [] }
-        return (try? await ThemeParksWikiClient().live(destinationID: destinationID))?.attractions ?? []
+    /// Today's live data, with the show times already played that the parks tile has seen
+    /// put back, so a show that plays all day isn't taken for an evening show.
+    private static func showAttractions(destinationID: String, wanted: Bool, now: Date) async -> [LiveAttraction] {
+        guard wanted, let live = try? await ThemeParksWikiClient().live(destinationID: destinationID) else { return [] }
+        return showtimeLogFile.load()?.restoring(live.attractions, at: now) ?? live.attractions
     }
 
     // MARK: Parades and fireworks
@@ -261,8 +272,11 @@ enum SiriData {
             let zone = schedule?.timeZone ?? live.timeZone
             let now = Date()
             let day = LocalDay(now, in: zone)
+            // The times already played that the parks tile has seen are put back, so a show
+            // that plays all day isn't taken for an evening show.
+            let attractions = showtimeLogFile.load()?.restoring(live.attractions, at: now) ?? live.attractions
             let lineup = ShowSchedule.lineup(
-                in: live.attractions,
+                in: attractions,
                 parkID: parkID,
                 on: day,
                 timeZone: zone,
@@ -354,7 +368,12 @@ enum SiriData {
         guard hasCalendarAccess else {
             return "Aurora needs calendar access for that. Open Aurora and connect the calendar."
         }
-        let all = countdowns(settings: settings, store: EKEventStore())
+        // The chosen calendars can be gone, for instance after their account was removed and added again.
+        let store = EKEventStore()
+        guard settings.countdowns.calendarIDs.contains(where: { store.calendar(withIdentifier: $0) != nil }) else {
+            return "Your countdowns calendar is no longer on this device. Open Aurora and choose it again in Settings."
+        }
+        let all = countdowns(settings: settings, store: store)
         let chosen = id.flatMap { id in all.first { $0.id == id } } ?? all.first
         return SpokenAnswers.countdown(chosen, today: LocalDay(Date(), in: .current), unit: settings.countdowns.unit)
     }
@@ -367,8 +386,13 @@ enum SiriData {
         guard hasCalendarAccess else {
             return "Aurora needs calendar access for that. Open Aurora and connect the calendar."
         }
+        // The calendar can be gone, for instance after its account was removed and added again.
+        let store = EKEventStore()
+        guard store.calendar(withIdentifier: calendarID) != nil else {
+            return "Your meals calendar is no longer on this device. Open Aurora and choose it again in Settings."
+        }
         let today = LocalDay(Date(), in: .current)
-        let events = calendarEvents(in: [calendarID], from: today, days: 1, store: EKEventStore())
+        let events = calendarEvents(in: [calendarID], from: today, days: 1, store: store)
         let day = Agenda.days(events: events, from: today, count: 1, timeZone: .current).first
         return SpokenAnswers.dinner(day.flatMap { MealPlan.dinner(for: $0, timeZone: .current) })
     }

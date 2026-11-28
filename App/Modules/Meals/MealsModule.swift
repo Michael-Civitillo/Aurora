@@ -22,7 +22,7 @@ final class MealsModule: HubModule {
     func detail() -> AnyView { AnyView(MealsDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(MealsSettingsView(store: store)) }
     func start() { store.reload() }
-    func refresh() async { store.reload() }
+    func refresh() async { await store.service.refreshNow() }
 
     func ambient() -> AnyView? {
         guard let tonight = store.tonight else { return nil }
