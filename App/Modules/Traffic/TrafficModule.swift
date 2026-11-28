@@ -74,14 +74,14 @@ final class TrafficStore {
     }
 
     /// Where drives start now: a phone's own location, or else home.
-    var start: Place? {
+    var driveStart: Place? {
         if hub.isPhone, usesDeviceLocation, let liveStart { return liveStart }
         return home
     }
 
     /// Whether drives start at home, so they say something about the usual drive from there.
     private var startsAtHome: Bool {
-        guard let start, let home else { return false }
+        guard let start = driveStart, let home else { return false }
         return CLLocation(latitude: start.latitude, longitude: start.longitude)
             .distance(from: CLLocation(latitude: home.latitude, longitude: home.longitude)) < 300
     }
@@ -150,7 +150,7 @@ final class TrafficStore {
     @discardableResult
     func refresh() async -> RefreshOutcome {
         await findStartIfNeeded()
-        guard let start, !parks.isEmpty else {
+        guard let start = driveStart, !parks.isEmpty else {
             estimates = [:]
             problem = nil
             return .ok
@@ -194,7 +194,7 @@ final class TrafficStore {
 
     /// The route to a park, for the map.
     func route(to park: FollowedPark) async -> MKRoute? {
-        guard let start else { return nil }
+        guard let start = driveStart else { return nil }
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: start.latitude, longitude: start.longitude)))
         guard let destination = try? await destination(for: park) else { return nil }
@@ -241,7 +241,7 @@ final class TrafficStore {
         locationStatus = finder.status
         guard locationStatus == .authorizedWhenInUse || locationStatus == .authorizedAlways else { return }
         let maxAge: TimeInterval = hub.isPhone ? 600 : 86_400
-        if let foundAt = homeFoundAt, start != nil, Date().timeIntervalSince(foundAt) < maxAge { return }
+        if let foundAt = homeFoundAt, driveStart != nil, Date().timeIntervalSince(foundAt) < maxAge { return }
         guard let location = try? await finder.location() else { return }
         homeFoundAt = Date()
         func place(id: String, name: String) -> Place {
