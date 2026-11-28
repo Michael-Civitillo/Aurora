@@ -29,6 +29,8 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(text("Traffic").exists, "The traffic tile is missing")
         XCTAssertTrue(text("Soccer practice").waitForExistence(timeout: 10), "The demo family's events are missing")
         XCTAssertTrue(text("Taco night").exists, "Tonight's dinner is missing from the meals tile")
+        let crowds = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Expected crowds at the parks'")).firstMatch
+        XCTAssertTrue(crowds.exists, "The calendar tile does not show the parks' expected crowds")
         let hasLiveData = liveTemperature.waitForExistence(timeout: 45)
         record("01-home", note: hasLiveData ? "live data arrived" : "no live data within 45 seconds")
 
@@ -47,6 +49,9 @@ final class SmokeTests: XCTestCase {
         tap("Shows")
         XCTAssertTrue(text("Disney's Hollywood Studios").waitForExistence(timeout: 10), "The shows tab did not list every park")
         record("03c-parks-shows")
+        tap("Crowds")
+        XCTAssertTrue(text("Expected crowds").waitForExistence(timeout: 10), "The crowds tab did not open")
+        record("03d-parks-crowds")
         tap("Home")
 
         // Weather

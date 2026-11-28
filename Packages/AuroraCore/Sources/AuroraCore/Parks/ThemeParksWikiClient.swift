@@ -162,8 +162,29 @@ public enum ThemeParksWiki {
             case "INFO": .info
             default: .other
             }
-            return ParkHours(day: day, kind: kind, opens: opens, closes: closes, label: entry.description)
+            return ParkHours(
+                day: day,
+                kind: kind,
+                opens: opens,
+                closes: closes,
+                label: entry.description,
+                passPrice: kind == .operating ? passPrice(from: entry.purchases) : nil
+            )
         }
+    }
+
+    /// The day's price of the park-wide pass for skipping lines: Disney's Lightning Lane
+    /// Multi Pass, or a Universal Express pass if the feed lists one. Single-ride passes
+    /// and premium passes are left out, since their prices say less about the crowd.
+    private static func passPrice(from purchases: [Lossy<ScheduleDTO.Purchase>]?) -> PassPrice? {
+        let packages = (purchases ?? []).compactMap(\.value).filter { $0.type?.uppercased() == "PACKAGE" }
+        let pass = packages.first { ($0.name ?? "").localizedCaseInsensitiveContains("Multi Pass") }
+            ?? packages.first { purchase in
+                let name = purchase.name ?? ""
+                return name.localizedCaseInsensitiveContains("Express") && !name.localizedCaseInsensitiveContains("Unlimited")
+            }
+        guard let pass, let name = pass.name, let amount = pass.price?.amount?.rounded, amount > 0 else { return nil }
+        return PassPrice(name: name, minorUnits: amount, currencyCode: pass.price?.currency)
     }
 }
 
@@ -265,5 +286,17 @@ private struct ScheduleDTO: Decodable {
         let openingTime: String?
         let closingTime: String?
         let description: String?
+        let purchases: [Lossy<Purchase>]?
+    }
+
+    struct Purchase: Decodable {
+        let name: String?
+        let type: String?
+        let price: Price?
+    }
+
+    struct Price: Decodable {
+        let amount: LenientNumber?
+        let currency: String?
     }
 }

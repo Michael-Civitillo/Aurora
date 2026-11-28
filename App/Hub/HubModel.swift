@@ -128,6 +128,19 @@ final class HubModel {
         return plan
     }
 
+    /// Expected crowds at the family's parks on `day`, for the calendar: only when the parks
+    /// tile is on, crowds are wanted on the calendar, and the day is from today to a month out.
+    func parkCrowds(on day: LocalDay, today: LocalDay = LocalDay(Date(), in: .current)) -> ParkCrowds? {
+        guard settings.enabledModuleIDs.contains("parks"),
+              settings.parks.showsCrowdsOnCalendar,
+              day >= today,
+              day <= today.adding(days: ParksStore.crowdDays),
+              let store = module(of: ParksModule.self)?.store
+        else { return nil }
+        let crowds = store.crowds(on: day)
+        return crowds.entries.isEmpty ? nil : crowds
+    }
+
     /// Modules switched on in Settings, in the family's order.
     var enabledModules: [any HubModule] {
         settings.enabledModuleIDs.compactMap { module($0) }

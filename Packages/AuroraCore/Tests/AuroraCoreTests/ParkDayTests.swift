@@ -414,7 +414,9 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
         // Rain at 6 AM is before the park opens.
         #expect(plan.rain == [RainWindow(start: instant(nov26Orlando + 15 * 3600), end: instant(nov26Orlando + 17 * 3600), peakChance: 60)])
         #expect(plan.headliners.map(\.name) == ["Frozen Holiday Surprise", "Happily Ever After"])
-        #expect(SpokenAnswers.parkPlan(plan) == "It's Magic Kingdom day! It's open from 8 AM to 11 PM, with early entry at 7:30 AM. Rain is likely from 3 PM to 5 PM. Frozen Holiday Surprise is at 6:15 PM, and Happily Ever After is at 8 PM.")
+        // Thanksgiving, with longer hours than the park's other day in the schedule.
+        #expect(plan.crowd == .busy)
+        #expect(SpokenAnswers.parkPlan(plan) == "It's Magic Kingdom day! It's open from 8 AM to 11 PM, with early entry at 7:30 AM. Expect a busy day. Rain is likely from 3 PM to 5 PM. Frozen Holiday Surprise is at 6:15 PM, and Happily Ever After is at 8 PM.")
 
         // Later on, shows that have started drop off.
         let evening = Briefing.ParkPlan(featured: today, schedule: kingdom, forecast: rainy, attractions: live.attractions,
@@ -428,7 +430,9 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
                                          now: instant(nov26Orlando + 19 * 3600), fallbackTimeZone: newYork)
         #expect(tomorrow.headliners.isEmpty)
         #expect(tomorrow.hours == nil)
-        #expect(SpokenAnswers.parkPlan(tomorrow) == "Tomorrow is Magic Kingdom day! There are no hours posted yet.")
+        // The crowd still comes from the time of year: the Friday after Thanksgiving.
+        #expect(tomorrow.crowd == .moderate)
+        #expect(SpokenAnswers.parkPlan(tomorrow) == "Tomorrow is Magic Kingdom day! There are no hours posted yet. Expect moderate crowds.")
     }
 }
 

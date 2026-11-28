@@ -51,6 +51,14 @@ struct ParksSettingsView: View {
             }
 
             Section {
+                Toggle("Show expected crowds on the calendar", isOn: hub.binding(\.parks.showsCrowdsOnCalendar))
+            } header: {
+                Text("Crowds")
+            } footer: {
+                Text("Each day on the calendar, a month ahead, says whether the parks should be quiet, moderate, busy or very busy. It is Aurora's own estimate from each park's hours and party nights, Disney's Lightning Lane prices, holidays, school breaks and the day of the week. The Crowds tab on the parks screen shows each park, and why.")
+            }
+
+            Section {
                 Text("On days your calendar has a park visit, such as \"Magic Kingdom day\" or \"🎢 Epic Universe\", the home board shows the plan for that park: hours, rain, parades and fireworks, and your rides. The evening before, it shows a preview.")
                     .font(.callout)
                     .foregroundStyle(.subdued)

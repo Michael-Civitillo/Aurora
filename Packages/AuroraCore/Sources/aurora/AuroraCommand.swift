@@ -11,6 +11,7 @@ struct AuroraCommand {
       aurora waits [park name]      Live waits for the Orlando parks, longest first
       aurora hours                  Today's hours for the Orlando parks
       aurora shows [park name]      Today's parades and fireworks in the Orlando parks
+      aurora crowds [park name]     Expected crowds at the Orlando parks for the next two weeks
       aurora destinations [text]    Resorts the wait-time feed covers
       aurora weather [place]        Forecast for Orlando, or for the first place matching the text
       aurora places <text>          Places matching the text
@@ -32,6 +33,7 @@ struct AuroraCommand {
             case "waits": try await waits(parkFilter: text, provider: parks)
             case "hours": try await hours(provider: parks)
             case "shows": try await shows(parkFilter: text, provider: parks)
+            case "crowds": try await crowds(parkFilter: text, provider: parks)
             case "destinations": try await destinations(matching: text, provider: parks)
             case "weather": try await forecast(placeQuery: text, client: weather)
             case "places": try await places(matching: text, client: weather)
@@ -131,6 +133,24 @@ struct AuroraCommand {
                     let event = events.first.map { "\($0.label ?? "Ticketed event"), \(clock($0.opens, zone)) to \(clock($0.closes, zone))" }
                     print("  \(event ?? "Separately ticketed event"):")
                     lineup.ticketed.forEach { print(line($0)) }
+                }
+            }
+        }
+    }
+
+    static func crowds(parkFilter: String, provider: any ParksProvider) async throws {
+        for destination in ParkCatalog.orlando {
+            let schedules = (try? await provider.schedules(destinationID: destination.id)) ?? []
+            for park in destination.parks where parkFilter.isEmpty || park.name.localizedCaseInsensitiveContains(parkFilter) {
+                let schedule = schedules.first { $0.id == park.id }
+                let today = LocalDay(Date(), in: schedule?.timeZone ?? .current)
+                let days = (0..<14).map { today.adding(days: $0) }
+                print("\n\(park.name)")
+                for estimate in CrowdForecast.estimates(parkID: park.id, schedule: schedule, days: days) {
+                    let price = schedule?.operatingHours(on: estimate.day)?.passPrice
+                        .map { "$" + String(format: "%.0f", Double($0.minorUnits) / 100) } ?? ""
+                    let reasons = estimate.reasons.joined(separator: "; ")
+                    print("  \(estimate.day)  \(pad(estimate.level.label, 10)) \(pad(String(estimate.score), 4)) \(pad(price, 5)) \(reasons)")
                 }
             }
         }
