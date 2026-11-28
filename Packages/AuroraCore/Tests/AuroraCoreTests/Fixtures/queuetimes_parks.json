@@ -1,0 +1,95 @@
+[
+ {
+  "id": 12,
+  "name": "Universal Parks & Resorts",
+  "parks": [
+   {
+    "id": 334,
+    "name": "Epic Universe",
+    "country": "United States",
+    "continent": "North America",
+    "latitude": "28.44144545",
+    "longitude": "81.44867409",
+    "timezone": "America/New_York"
+   },
+   {
+    "id": 64,
+    "name": "Islands Of Adventure At Universal Orlando",
+    "country": "United States",
+    "continent": "North America",
+    "latitude": "28.472243",
+    "longitude": "-81.4678556",
+    "timezone": "America/New_York"
+   },
+   {
+    "id": 65,
+    "name": "Universal Studios At Universal Orlando",
+    "country": "United States",
+    "continent": "North America",
+    "latitude": "28.4749822",
+    "longitude": "-81.466497",
+    "timezone": "America/New_York"
+   },
+   {
+    "id": 66,
+    "name": "Universal Studios Hollywood",
+    "country": "United States",
+    "continent": "North America",
+    "latitude": "34.137261",
+    "longitude": "-118.355516",
+    "timezone": "America/Los_Angeles"
+   },
+   {
+    "id": 67,
+    "name": "Universal Volcano Bay",
+    "country": "United States",
+    "continent": "North America",
+    "latitude": "28.4623",
+    "longitude": "-81.4707",
+    "timezone": "America/New_York"
+   }
+  ]
+ },
+ {
+  "id": 2,
+  "name": "Walt Disney Attractions",
+  "parks": [
+   {
+    "id": 8,
+    "name": "Animal Kingdom",
+    "country": "United States",
+    "continent": "North America",
+    "latitude": "28.3530666",
+    "longitude": "-81.5911943",
+    "timezone": "America/New_York"
+   },
+   {
+    "id": 7,
+    "name": "Disney Hollywood Studios",
+    "country": "United States",
+    "continent": "North America",
+    "latitude": "28.3575294",
+    "longitude": "-81.5582714",
+    "timezone": "America/New_York"
+   },
+   {
+    "id": 6,
+    "name": "Disney Magic Kingdom",
+    "country": "United States",
+    "continent": "North America",
+    "latitude": "28.417663",
+    "longitude": "-81.581212",
+    "timezone": "America/New_York"
+   },
+   {
+    "id": 5,
+    "name": "Epcot",
+    "country": "United States",
+    "continent": "North America",
+    "latitude": "28.374694",
+    "longitude": "-81.549404",
+    "timezone": "America/New_York"
+   }
+  ]
+ }
+]

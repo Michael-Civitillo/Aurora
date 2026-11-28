@@ -453,6 +453,11 @@ struct AboutView: View {
                     link: "https://open-meteo.com"
                 )
                 credit(
+                    "Crowd levels",
+                    detail: "Queue-Times.com's crowd calendar, read from its pages twice a day. The levels are its predictions, not the parks' own.",
+                    link: "https://queue-times.com"
+                )
+                credit(
                     "Rain radar",
                     detail: "RainViewer. Free for personal use.",
                     link: "https://www.rainviewer.com"

@@ -4,9 +4,9 @@ import Testing
 
 /// Loads a recorded response from the Fixtures folder.
 enum Fixture {
-    static func data(_ name: String) throws -> Data {
+    static func data(_ name: String, kind: String = "json") throws -> Data {
         let base = Bundle.module.resourceURL ?? Bundle.module.bundleURL
-        return try Data(contentsOf: base.appendingPathComponent("Fixtures").appendingPathComponent(name + ".json"))
+        return try Data(contentsOf: base.appendingPathComponent("Fixtures").appendingPathComponent(name + "." + kind))
     }
 }
 

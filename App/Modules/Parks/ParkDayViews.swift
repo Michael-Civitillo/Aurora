@@ -31,8 +31,8 @@ enum ParkDayText {
     /// "Busy day", from the crowd estimate.
     static func crowd(_ level: CrowdLevel) -> String {
         switch level {
+        case .veryQuiet: "Very quiet day"
         case .quiet: "Quiet day"
-        case .moderate: "Moderate crowds"
         case .busy: "Busy day"
         case .veryBusy: "Very busy day"
         }

@@ -11,7 +11,7 @@ struct AuroraCommand {
       aurora waits [park name]      Live waits for the Orlando parks, longest first
       aurora hours                  Today's hours for the Orlando parks
       aurora shows [park name]      Today's parades and fireworks in the Orlando parks
-      aurora crowds [park name]     Expected crowds at the Orlando parks for the next two weeks
+      aurora crowds [park name]     Crowd levels at the Orlando parks for the next two weeks, from Queue-Times.com
       aurora destinations [text]    Resorts the wait-time feed covers
       aurora weather [place]        Forecast for Orlando, or for the first place matching the text
       aurora places <text>          Places matching the text
@@ -33,7 +33,7 @@ struct AuroraCommand {
             case "waits": try await waits(parkFilter: text, provider: parks)
             case "hours": try await hours(provider: parks)
             case "shows": try await shows(parkFilter: text, provider: parks)
-            case "crowds": try await crowds(parkFilter: text, provider: parks)
+            case "crowds": try await crowds(parkFilter: text, provider: parks, queueTimes: QueueTimesClient(http: URLSessionHTTPClient(userAgent: userAgent, accept: "text/html")))
             case "destinations": try await destinations(matching: text, provider: parks)
             case "weather": try await forecast(placeQuery: text, client: weather)
             case "places": try await places(matching: text, client: weather)
@@ -138,22 +138,34 @@ struct AuroraCommand {
         }
     }
 
-    static func crowds(parkFilter: String, provider: any ParksProvider) async throws {
+    static func crowds(parkFilter: String, provider: any ParksProvider, queueTimes: QueueTimesClient) async throws {
         for destination in ParkCatalog.orlando {
             let schedules = (try? await provider.schedules(destinationID: destination.id)) ?? []
             for park in destination.parks where parkFilter.isEmpty || park.name.localizedCaseInsensitiveContains(parkFilter) {
                 let schedule = schedules.first { $0.id == park.id }
-                let today = LocalDay(Date(), in: schedule?.timeZone ?? .current)
+                let zone = schedule?.timeZone ?? TimeZone(identifier: "America/New_York")!
+                let today = LocalDay(Date(), in: zone)
                 let days = (0..<14).map { today.adding(days: $0) }
+                // This month's and next month's pages from Queue-Times, which cover the two weeks.
+                var measured: [LocalDay: QueueTimesDay] = [:]
+                if let number = QueueTimes.knownParks[park.id] {
+                    for month in [today, today.adding(days: 14)].map({ ($0.year, $0.month) }).uniqued() {
+                        for item in (try? await queueTimes.calendar(park: number, year: month.0, month: month.1)) ?? [] {
+                            measured[item.day] = item
+                        }
+                    }
+                }
                 print("\n\(park.name)")
-                for estimate in CrowdForecast.estimates(parkID: park.id, schedule: schedule, days: days) {
-                    let price = schedule?.operatingHours(on: estimate.day)?.passPrice
-                        .map { "$" + String(format: "%.0f", Double($0.minorUnits) / 100) } ?? ""
-                    let reasons = estimate.reasons.joined(separator: "; ")
-                    print("  \(estimate.day)  \(pad(estimate.level.label, 10)) \(pad(String(estimate.score), 4)) \(pad(price, 5)) \(reasons)")
+                for estimate in CrowdForecast.estimates(parkID: park.id, schedule: schedule, days: days, queueTimes: measured) {
+                    let source = switch estimate.source {
+                    case .queueTimes(let isForecast): isForecast ? "Queue-Times forecast" : "Queue-Times"
+                    case .aurora: "Aurora: " + estimate.reasons.joined(separator: "; ")
+                    }
+                    print("  \(estimate.day)  \(pad(estimate.level.label, 11)) \(pad(String(estimate.score) + "%", 5)) \(source)")
                 }
             }
         }
+        print("\nCrowd levels from Queue-Times.com: \(QueueTimes.siteURL.absoluteString)")
     }
 
     static func destinations(matching text: String, provider: any ParksProvider) async throws {
@@ -246,5 +258,16 @@ struct AuroraCommand {
 
     static func pad(_ text: String, _ width: Int) -> String {
         text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
+    }
+}
+
+private extension Array where Element == (Int, Int) {
+    /// The pairs in order, each once.
+    func uniqued() -> [(Int, Int)] {
+        var seen: [(Int, Int)] = []
+        for pair in self where !seen.contains(where: { $0 == pair }) {
+            seen.append(pair)
+        }
+        return seen
     }
 }

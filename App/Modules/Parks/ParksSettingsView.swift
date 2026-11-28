@@ -55,7 +55,7 @@ struct ParksSettingsView: View {
             } header: {
                 Text("Crowds")
             } footer: {
-                Text("Each day on the calendar, a month ahead, says whether the parks should be quiet, moderate, busy or very busy. It is Aurora's own estimate from each park's hours and party nights, Disney's Lightning Lane prices, holidays, school breaks and the day of the week. The Crowds tab on the parks screen shows each park, and why.")
+                Text("Each day on the calendar, a month ahead, says whether the parks should be very quiet, quiet, busy or very busy. The levels come from Queue-Times.com's crowd calendar, which Aurora reads twice a day. For days it hasn't covered, Aurora makes its own estimate from each park's hours and party nights, Disney's Lightning Lane prices, holidays and the day of the week. The Crowds tab on the parks screen shows each park.")
             }
 
             Section {

@@ -95,11 +95,16 @@ private func earlyDecemberWeek() -> ParkSchedule {
 
 @Suite struct CrowdForecastTests {
     @Test func scoresBecomeLevels() {
-        #expect(CrowdLevel(score: 0) == .quiet)
-        #expect(CrowdLevel(score: 34) == .quiet)
-        #expect(CrowdLevel(score: 35) == .moderate)
-        #expect(CrowdLevel(score: 55) == .busy)
+        // Queue-Times' boundaries: very quiet below 25, quiet below 50, busy below 75.
+        #expect(CrowdLevel(score: 0) == .veryQuiet)
+        #expect(CrowdLevel(score: 24) == .veryQuiet)
+        #expect(CrowdLevel(score: 25) == .quiet)
+        #expect(CrowdLevel(score: 49) == .quiet)
+        #expect(CrowdLevel(score: 50) == .busy)
         #expect(CrowdLevel(score: 75) == .veryBusy)
+        #expect(CrowdLevel(queueTimesLabel: " Very quiet\n") == .veryQuiet)
+        #expect(CrowdLevel(queueTimesLabel: "busy") == .busy)
+        #expect(CrowdLevel(queueTimesLabel: "Packed") == nil)
         #expect(CrowdLevel.veryBusy > .busy)
         #expect(CrowdLevel.veryBusy.label == "Very busy")
         let clamped = CrowdEstimate(parkID: "mk", day: day(2026, 12, 28), score: 130, reasons: [], usesSchedule: false)
@@ -114,7 +119,7 @@ private func earlyDecemberWeek() -> ParkSchedule {
         let wednesday = try #require(estimates.first { $0.day == day(2026, 12, 9) })
         #expect(tuesday.reasons.first == "Party night: the park closes early")
         #expect(tuesday.score < wednesday.score)
-        #expect(tuesday.level == .quiet)
+        #expect(tuesday.level == .veryQuiet)
         let quietest = estimates.min { $0.score < $1.score }
         #expect(quietest?.day == tuesday.day)
         let allUseSchedule = estimates.allSatisfy(\.usesSchedule)
@@ -128,7 +133,7 @@ private func earlyDecemberWeek() -> ParkSchedule {
         #expect(saturday.reasons.contains("Longer hours than usual"))
         #expect(saturday.reasons.contains("Lightning Lane Multi Pass costs more than usual"))
         #expect(saturday.reasons.contains("Saturday"))
-        #expect(saturday.level >= .moderate)
+        #expect(saturday.level >= .quiet)
         // The busiest day of the week is the long, dear Saturday.
         let busiest = estimates.max { $0.score < $1.score }
         #expect(busiest?.day == saturday.day)
@@ -173,7 +178,7 @@ private func earlyDecemberWeek() -> ParkSchedule {
         let septemberWednesday = CrowdForecast.estimates(parkID: "mk", schedule: nil, days: [day(2027, 9, 15)])[0]
         #expect(thanksgivingMonday.level == .busy)
         #expect(christmasWeek.level == .veryBusy)
-        #expect(septemberWednesday.level == .quiet)
+        #expect(septemberWednesday.level == .veryQuiet)
         #expect(christmasWeek.reasons.first == "Christmas to New Year")
     }
 
@@ -194,7 +199,7 @@ private func earlyDecemberWeek() -> ParkSchedule {
     @Test func theParksTogether() {
         let quiet = CrowdEstimate(parkID: "a", day: day(2026, 12, 9), score: 20, reasons: [], usesSchedule: true)
         let busy = CrowdEstimate(parkID: "b", day: day(2026, 12, 9), score: 60, reasons: [], usesSchedule: true)
-        #expect(CrowdForecast.overall([quiet, busy]) == .moderate)
+        #expect(CrowdForecast.overall([quiet, busy]) == .quiet)
         #expect(CrowdForecast.overall([busy]) == .busy)
         #expect(CrowdForecast.overall([]) == nil)
     }
@@ -236,5 +241,91 @@ private func earlyDecemberWeek() -> ParkSchedule {
         let hours = open(day(2026, 12, 9), 9, 21, price: 3500)
         let data = try JSONEncoder().encode(hours)
         #expect(try JSONDecoder().decode(ParkHours.self, from: data) == hours)
+    }
+}
+
+@Suite struct QueueTimesTests {
+    private func calendar() throws -> [QueueTimesDay] {
+        QueueTimes.parseCalendar(String(decoding: try Fixture.data("queuetimes_calendar", kind: "html"), as: UTF8.self))
+    }
+
+    @Test func readsEveryDayOffTheCalendar() throws {
+        let days = try calendar()
+        #expect(days.map(\.day) == (24...29).map { day(2026, 11, $0) })
+        #expect(days.map(\.percent) == [38, 6, 72, 18, 26, 12])
+        #expect(days.map(\.label) == ["Quiet", "Very quiet", "Busy", "Very quiet", "Quiet", "Very quiet"])
+        // Measured days up to today, then predictions.
+        #expect(days.map(\.isForecast) == [false, false, false, false, true, true])
+    }
+
+    @Test func pagesWithoutACalendarGiveNoDays() {
+        #expect(QueueTimes.parseCalendar("<html><body>Not found</body></html>").isEmpty)
+        // A cell for a day with no level yet is skipped.
+        let empty = #"<a class="box calendar-day" href="/en-US/parks/6/calendar/2027/03/02"><span class='calendar-day-number'>2</span></a>"#
+        #expect(QueueTimes.parseCalendar(empty).isEmpty)
+    }
+
+    @Test func calendarAddresses() {
+        #expect(QueueTimes.calendarURL(park: 6, year: 2026, month: 12).absoluteString == "https://queue-times.com/en-US/parks/6/calendar/2026/12")
+        #expect(QueueTimes.calendarURL(park: 334, year: 2027, month: 3).absoluteString == "https://queue-times.com/en-US/parks/334/calendar/2027/03")
+        #expect(QueueTimes.calendarPage(park: 6).absoluteString == "https://queue-times.com/en-US/parks/6/calendar")
+    }
+
+    @Test func parksMatchByNameAndTimeZone() throws {
+        let parks = try QueueTimes.parseParks(Fixture.data("queuetimes_parks"))
+        #expect(parks.contains(QueueTimesPark(id: 6, name: "Disney Magic Kingdom", timeZoneID: "America/New_York")))
+        // The Orlando parks Aurora follows from the start are known by number.
+        for park in ParksSettings.orlandoParks {
+            #expect(QueueTimes.park(for: park.id, name: park.name, timeZoneID: "America/New_York", in: []) != nil, "\(park.name)")
+        }
+        #expect(QueueTimes.park(for: "75ea578a-adc8-4116-a54d-dccb60765ef9", name: "Magic Kingdom Park", timeZoneID: nil, in: []) == 6)
+        // Other parks are matched by the words of their names, in the same time zone.
+        #expect(QueueTimes.park(for: "x", name: "Universal Studios Hollywood", timeZoneID: "America/Los_Angeles", in: parks) == 66)
+        #expect(QueueTimes.park(for: "x", name: "Universal's Volcano Bay", timeZoneID: "America/New_York", in: parks) == 67)
+        #expect(QueueTimes.park(for: "x", name: "Disney's Animal Kingdom Theme Park", timeZoneID: "America/New_York", in: parks) == 8)
+        // Two parks matching equally well is no match.
+        #expect(QueueTimes.park(for: "x", name: "The Kingdom", timeZoneID: "America/New_York", in: parks) == nil)
+        // The time zone keeps Orlando's studio park apart from Hollywood's.
+        #expect(QueueTimes.park(for: "x", name: "Universal Studios Florida", timeZoneID: "America/New_York", in: parks) == 65)
+        #expect(QueueTimes.park(for: "x", name: "Dollywood", timeZoneID: "America/New_York", in: parks) == nil)
+    }
+
+    @Test func queueTimesWinsWhereItHasTheDay() throws {
+        let days = try calendar()
+        let byDay = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0) })
+        let schedule = earlyDecemberWeek()
+        let wanted = [day(2026, 11, 26), day(2026, 11, 28), day(2026, 12, 8)]
+        let estimates = CrowdForecast.estimates(parkID: "mk", schedule: schedule, days: wanted, queueTimes: byDay)
+        let thanksgiving = estimates[0]
+        #expect(thanksgiving.score == 72)
+        #expect(thanksgiving.level == .busy)
+        #expect(thanksgiving.source == .queueTimes(isForecast: false))
+        #expect(thanksgiving.reasons.isEmpty)
+        #expect(estimates[1].source == .queueTimes(isForecast: true))
+        #expect(estimates[1].level == .quiet)
+        // A day past the pages Aurora has falls back on its own estimate.
+        #expect(estimates[2].source == .aurora)
+        #expect(!estimates[2].isFromQueueTimes)
+        #expect(estimates[2].reasons.first == "Party night: the park closes early")
+    }
+
+    @Test func theSitesOwnWordSetsTheLevel() {
+        // Queue-Times calls 50% busy; were it to call it quiet, Aurora would agree.
+        let day = QueueTimesDay(day: LocalDay(year: 2026, month: 12, day: 23), percent: 50, label: "Quiet", isForecast: true)
+        #expect(CrowdEstimate(parkID: "mk", queueTimes: day).level == .quiet)
+        let unlabelled = QueueTimesDay(day: day.day, percent: 50, label: nil, isForecast: true)
+        #expect(CrowdEstimate(parkID: "mk", queueTimes: unlabelled).level == .busy)
+    }
+
+    @Test func theParkPlanTakesQueueTimesDay() throws {
+        let days = try calendar()
+        let park = FollowedPark(id: "75ea578a-adc8-4116-a54d-dccb60765ef9", name: "Magic Kingdom Park", destinationID: "wdw")
+        let featured = FeaturedParkDay(parkDay: ParkDay(park: park, day: day(2026, 11, 28), eventTitle: "Magic Kingdom day"), isTomorrow: true)
+        let plan = Briefing.ParkPlan(
+            featured: featured, schedule: nil, forecast: [], attractions: [], now: Date(timeIntervalSince1970: 0),
+            fallbackTimeZone: orlando, queueTimes: days.first { $0.day == day(2026, 11, 28) }
+        )
+        #expect(plan.crowd == .quiet)
+        #expect(SpokenAnswers.parkPlan(plan).contains("Crowds should be light."))
     }
 }

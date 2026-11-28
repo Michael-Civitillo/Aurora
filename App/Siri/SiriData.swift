@@ -26,6 +26,11 @@ enum SiriData {
         JSONFile(url: folder.appendingPathComponent("wait-history.json"))
     }
 
+    /// Queue-Times' crowd calendars for the followed parks, by park, kept by the parks tile.
+    static var crowdCalendarFile: JSONFile<[String: [QueueTimesDay]]> {
+        JSONFile(url: folder.appendingPathComponent("crowd-calendar.json"))
+    }
+
     static func settings() -> HubSettings {
         HubModel.defaultStore.load()
     }
@@ -206,7 +211,8 @@ enum SiriData {
             forecast: await forecast,
             attractions: await attractions,
             now: now,
-            fallbackTimeZone: .current
+            fallbackTimeZone: .current,
+            queueTimes: crowdCalendarFile.load()?[park.id]?.first { $0.day == featured.parkDay.day }
         )
     }
 

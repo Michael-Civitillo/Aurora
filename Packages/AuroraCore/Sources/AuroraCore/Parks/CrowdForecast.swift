@@ -1,25 +1,34 @@
 import Foundation
 
-// Aurora's own estimate of how busy a park will be on a day. No free feed publishes crowd
-// forecasts for apps to use, so Aurora works one out from what it can read: the time of
-// year, the day of the week, and the park's own schedule, which gives its hours, its
-// party nights, and the day's price for skipping lines. Parks set hours and prices from
-// the crowds they expect, so those carry the most information.
+// How busy a park will be on a day. Queue-Times.com's crowd calendar gives a level for
+// each day, measured or predicted, and Aurora uses it wherever it has it (see
+// QueueTimes.swift). For days and parks Queue-Times doesn't cover, or while it can't be
+// reached, Aurora works out its own estimate from the time of year, the day of the week,
+// and the park's own schedule: its hours, party nights, and the day's price for skipping
+// lines, which parks set from the crowds they expect.
 
-/// How busy a park is expected to be.
+/// How busy a park is expected to be, on Queue-Times' scale.
 public enum CrowdLevel: Int, CaseIterable, Comparable, Codable, Sendable {
+    case veryQuiet
     case quiet
-    case moderate
     case busy
     case veryBusy
 
+    /// The level for a crowd score from 0 to 100, with Queue-Times' boundaries.
     public init(score: Int) {
         switch score {
-        case ..<35: self = .quiet
-        case ..<55: self = .moderate
+        case ..<25: self = .veryQuiet
+        case ..<50: self = .quiet
         case ..<75: self = .busy
         default: self = .veryBusy
         }
+    }
+
+    /// The level for one of Queue-Times' words, such as "Very quiet".
+    public init?(queueTimesLabel label: String) {
+        let match = Self.allCases.first { $0.label.caseInsensitiveCompare(label.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame }
+        guard let match else { return nil }
+        self = match
     }
 
     public static func < (lhs: CrowdLevel, rhs: CrowdLevel) -> Bool {
@@ -28,8 +37,8 @@ public enum CrowdLevel: Int, CaseIterable, Comparable, Codable, Sendable {
 
     public var label: String {
         switch self {
+        case .veryQuiet: "Very quiet"
         case .quiet: "Quiet"
-        case .moderate: "Moderate"
         case .busy: "Busy"
         case .veryBusy: "Very busy"
         }
@@ -134,26 +143,56 @@ public enum CrowdCalendar {
     }
 }
 
-/// What Aurora expects at one park on one day, and why.
+/// How busy one park should be on one day, and where that comes from.
 public struct CrowdEstimate: Hashable, Sendable {
+    public enum Source: Hashable, Sendable {
+        /// Queue-Times.com's crowd calendar: a prediction, or a day it has measured.
+        case queueTimes(isForecast: Bool)
+        /// Aurora's own estimate, for days Queue-Times doesn't cover.
+        case aurora
+    }
+
     public let parkID: String
     public let day: LocalDay
-    /// From 0 for the quietest days to 100 for the busiest.
+    /// From 0 for the quietest days to 100 for the busiest. From Queue-Times, it is its
+    /// crowd level in percent.
     public let score: Int
     public let level: CrowdLevel
-    /// Why, the most telling first: "Thanksgiving week", "Party night: the park closes early".
+    /// For Aurora's own estimates, why, the most telling first: "Thanksgiving week",
+    /// "Party night: the park closes early". Queue-Times gives no reasons.
     public let reasons: [String]
-    /// True when the estimate drew on the park's published hours or prices, not only the
-    /// time of year. Days further ahead than the park has published are rougher.
+    /// True when Aurora's estimate drew on the park's published hours or prices, not only
+    /// the time of year. Always true for Queue-Times' levels.
     public let usesSchedule: Bool
+    public let source: Source
 
-    public init(parkID: String, day: LocalDay, score: Int, reasons: [String], usesSchedule: Bool) {
+    public init(parkID: String, day: LocalDay, score: Int, reasons: [String], usesSchedule: Bool, source: Source = .aurora, level: CrowdLevel? = nil) {
         self.parkID = parkID
         self.day = day
         self.score = min(max(score, 0), 100)
-        self.level = CrowdLevel(score: self.score)
+        self.level = level ?? CrowdLevel(score: self.score)
         self.reasons = reasons
         self.usesSchedule = usesSchedule
+        self.source = source
+    }
+
+    /// A day from Queue-Times' calendar. Its own word for the day sets the level, so
+    /// Aurora always agrees with the site.
+    public init(parkID: String, queueTimes day: QueueTimesDay) {
+        self.init(
+            parkID: parkID,
+            day: day.day,
+            score: day.percent,
+            reasons: [],
+            usesSchedule: true,
+            source: .queueTimes(isForecast: day.isForecast),
+            level: day.label.flatMap(CrowdLevel.init(queueTimesLabel:))
+        )
+    }
+
+    public var isFromQueueTimes: Bool {
+        if case .queueTimes = source { return true }
+        return false
     }
 }
 
@@ -165,11 +204,22 @@ public enum CrowdForecast {
     /// weekend trips make Saturdays the busiest.
     static let weekdayEffects = [1: 2, 2: 1, 3: -2, 4: -3, 5: -2, 6: 3, 7: 5]
 
-    /// Aurora's estimates for a park on each of `days`. With the park's schedule, its hours,
-    /// party nights and pass prices are compared with its own other days.
-    public static func estimates(parkID: String, schedule: ParkSchedule?, days: [LocalDay]) -> [CrowdEstimate] {
+    /// A park's crowds on each of `days`: Queue-Times' level where its calendar has the
+    /// day, and Aurora's own estimate otherwise. For the estimate, the park's hours, party
+    /// nights and pass prices are compared with its own other days.
+    public static func estimates(
+        parkID: String,
+        schedule: ParkSchedule?,
+        days: [LocalDay],
+        queueTimes: [LocalDay: QueueTimesDay] = [:]
+    ) -> [CrowdEstimate] {
         let context = ScheduleContext(schedule)
-        return days.map { estimate(parkID: parkID, day: $0, schedule: schedule, context: context) }
+        return days.map { day in
+            if let measured = queueTimes[day] {
+                return CrowdEstimate(parkID: parkID, queueTimes: measured)
+            }
+            return estimate(parkID: parkID, day: day, schedule: schedule, context: context)
+        }
     }
 
     /// The parks' crowds on one day taken together, as the level of their average score.

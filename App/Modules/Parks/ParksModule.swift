@@ -57,6 +57,10 @@ final class ParksStore {
     private(set) var parkWeatherFailed: Set<String> = []
     /// Typical waits, learned by watching the feed.
     private(set) var history: WaitHistory
+    /// Queue-Times' crowd calendars, by park identifier.
+    private(set) var queueTimesDays: [String: [LocalDay: QueueTimesDay]] = [:]
+    /// Set when Queue-Times' calendars could not be read last time they were tried.
+    private(set) var queueTimesProblem: String?
 
     private unowned let hub: HubModel
     private let provider: any ParksProvider
@@ -64,6 +68,11 @@ final class ParksStore {
     private let loop = RefreshLoop()
     private let clockLoop = RefreshLoop()
     @ObservationIgnored private var schedulesLoadedAt: Date?
+    @ObservationIgnored private var queueTimesLoadedAt: Date?
+    @ObservationIgnored private var queueTimesTriedAt: Date?
+    /// Queue-Times' list of parks, fetched only to match parks outside Orlando.
+    @ObservationIgnored private var queueTimesParks: [QueueTimesPark]?
+    @ObservationIgnored private let queueTimesClient = QueueTimesClient()
     /// Today's and tomorrow's events from the family's calendars, where park visits are found.
     @ObservationIgnored private var nearEvents: [AgendaEvent] = []
     @ObservationIgnored private var parkLocations: [String: ParkLocation] = [:]
@@ -77,6 +86,10 @@ final class ParksStore {
         self.provider = provider
         // Demo mode starts empty and makes up a history once it has rides to make one for.
         history = hub.isDemo ? WaitHistory() : (SiriData.waitHistoryFile.load() ?? WaitHistory())
+        // Last time's crowd calendars, so the calendar has them as soon as the app opens.
+        if !hub.isDemo, let saved = SiriData.crowdCalendarFile.load() {
+            queueTimesDays = saved.mapValues { days in Dictionary(days.map { ($0.day, $0) }, uniquingKeysWith: { $1 }) }
+        }
         hub.calendarService.onChange { [weak self] in self?.reloadEvents() }
     }
 
@@ -110,24 +123,84 @@ final class ParksStore {
     /// How far ahead crowds are estimated. The parks publish about a month of hours.
     static let crowdDays = 30
 
-    /// Aurora's crowd estimate for each followed park on `day`, in the family's order.
+    /// Each followed park's crowd on `day`, in the family's order: Queue-Times' level
+    /// where it has one, and Aurora's own estimate otherwise.
     func crowds(on day: LocalDay) -> ParkCrowds {
         let entries = followedParks.compactMap { park in
-            CrowdForecast.estimates(parkID: park.id, schedule: schedules[park.id], days: [day]).first
-                .map { ParkCrowds.Entry(park: park, estimate: $0) }
+            crowdEstimate(for: park.id, on: day).map { ParkCrowds.Entry(park: park, estimate: $0) }
         }
         return ParkCrowds(day: day, entries: entries)
     }
 
-    /// One park's estimate on `day`.
+    /// One park's crowd on `day`.
     func crowdEstimate(for parkID: String, on day: LocalDay) -> CrowdEstimate? {
-        CrowdForecast.estimates(parkID: parkID, schedule: schedules[parkID], days: [day]).first
+        CrowdForecast.estimates(parkID: parkID, schedule: schedules[parkID], days: [day], queueTimes: queueTimesDays[parkID] ?? [:]).first
     }
 
-    /// Estimates for every followed park over `days`, by park, for the crowd calendar.
+    /// Every followed park's crowds over `days`, by park, for the crowd calendar.
     func crowdCalendar(days: [LocalDay]) -> [ParkCrowdRow] {
         followedParks.map { park in
-            ParkCrowdRow(park: park, estimates: CrowdForecast.estimates(parkID: park.id, schedule: schedules[park.id], days: days))
+            ParkCrowdRow(
+                park: park,
+                estimates: CrowdForecast.estimates(parkID: park.id, schedule: schedules[park.id], days: days, queueTimes: queueTimesDays[park.id] ?? [:])
+            )
+        }
+    }
+
+    /// The park's Queue-Times number, for linking to its calendar.
+    func queueTimesNumber(for park: FollowedPark) -> Int? {
+        QueueTimes.park(for: park.id, name: park.name, timeZoneID: schedules[park.id]?.timeZoneID, in: queueTimesParks ?? [])
+    }
+
+    /// Queue-Times predicts a day's crowds once a day, so its calendars are read twice a
+    /// day at most: this month's page and next month's for each followed park, one page
+    /// at a time, a second apart. After a failure, it waits an hour before trying again.
+    private func refreshCrowdsIfNeeded() async {
+        let isOld = queueTimesLoadedAt.map { Date().timeIntervalSince($0) > 12 * 3600 } ?? true
+        let triedRecently = queueTimesTriedAt.map { Date().timeIntervalSince($0) < 3600 } ?? false
+        guard isOld, !triedRecently else { return }
+        queueTimesTriedAt = Date()
+
+        // Parks outside Orlando are matched by name, from Queue-Times' list of parks.
+        if queueTimesParks == nil, followedParks.contains(where: { QueueTimes.knownParks[$0.id] == nil }) {
+            queueTimesParks = try? await queueTimesClient.parks()
+        }
+        var found: [String: [LocalDay: QueueTimesDay]] = [:]
+        var readAny = false
+        var failure: (any Error)?
+        for park in followedParks {
+            guard let number = queueTimesNumber(for: park) else { continue }
+            let today = LocalDay(Date(), in: schedules[park.id]?.timeZone ?? .current)
+            let months = [today, today.adding(days: ParksStore.crowdDays)].map { MonthKey(year: $0.year, month: $0.month) }
+            var days: [LocalDay: QueueTimesDay] = [:]
+            for month in Set(months).sorted() {
+                do {
+                    for item in try await queueTimesClient.calendar(park: number, year: month.year, month: month.month) {
+                        days[item.day] = item
+                    }
+                    readAny = true
+                } catch {
+                    failure = failure ?? error
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+            // Keep what was read last time for a park whose pages failed this time.
+            if !days.isEmpty {
+                found[park.id] = days
+            } else if let previous = queueTimesDays[park.id] {
+                found[park.id] = previous
+            }
+        }
+        queueTimesDays = found
+        guard readAny else {
+            // Tried again in an hour. Until then, the last calendars or Aurora's estimate stand in.
+            queueTimesProblem = failure.map { "Queue-Times can't be reached right now. \($0.friendlyMessage)" }
+            return
+        }
+        queueTimesProblem = nil
+        queueTimesLoadedAt = Date()
+        if !hub.isDemo {
+            try? SiriData.crowdCalendarFile.save(queueTimesDays.mapValues { $0.values.sorted { $0.day < $1.day } })
         }
     }
 
@@ -193,7 +266,8 @@ final class ParksStore {
             forecast: parkWeather[park.id]?.hourly ?? [],
             attractions: attractions,
             now: now,
-            fallbackTimeZone: .current
+            fallbackTimeZone: .current,
+            queueTimes: queueTimesDays[park.id]?[featured.parkDay.day]
         )
     }
 
@@ -364,8 +438,10 @@ final class ParksStore {
             recordHistory()
             outcome = .ok
         }
-        // The park's forecast comes last, so a slow weather service never holds up the waits.
+        // The park's forecast and the crowd calendars come last, so a slow service never
+        // holds up the waits.
         await refreshParkWeatherIfNeeded()
+        await refreshCrowdsIfNeeded()
         return outcome
     }
 
@@ -405,5 +481,15 @@ final class ParksStore {
         } catch {
             destinationsProblem = error.friendlyMessage
         }
+    }
+}
+
+/// A month, for asking Queue-Times for its calendar pages.
+private struct MonthKey: Hashable, Comparable {
+    let year: Int
+    let month: Int
+
+    static func < (lhs: MonthKey, rhs: MonthKey) -> Bool {
+        (lhs.year, lhs.month) < (rhs.year, rhs.month)
     }
 }

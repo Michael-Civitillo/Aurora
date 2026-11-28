@@ -431,8 +431,8 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
         #expect(tomorrow.headliners.isEmpty)
         #expect(tomorrow.hours == nil)
         // The crowd still comes from the time of year: the Friday after Thanksgiving.
-        #expect(tomorrow.crowd == .moderate)
-        #expect(SpokenAnswers.parkPlan(tomorrow) == "Tomorrow is Magic Kingdom day! There are no hours posted yet. Expect moderate crowds.")
+        #expect(tomorrow.crowd == .quiet)
+        #expect(SpokenAnswers.parkPlan(tomorrow) == "Tomorrow is Magic Kingdom day! There are no hours posted yet. Crowds should be light.")
     }
 }
 
