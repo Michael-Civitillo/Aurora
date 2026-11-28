@@ -98,7 +98,7 @@ struct TrafficTile: View {
         VStack(alignment: .leading, spacing: 12) {
             if store.parks.isEmpty {
                 TileHint(text: "Follow some parks in Settings to see the drive to each.")
-            } else if store.home == nil {
+            } else if store.start == nil {
                 DriveStartPrompt(store: store, isCompact: true)
             } else {
                 ScrollView {
@@ -113,7 +113,7 @@ struct TrafficTile: View {
                 .fadesBottomEdge()
             }
             Spacer(minLength: 0)
-            if store.home != nil {
+            if store.start != nil {
                 FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 15 * 60)
             }
         }
@@ -173,7 +173,7 @@ struct TrafficDetailView: View {
 
     var body: some View {
         Group {
-            if let home = store.home, !store.parks.isEmpty {
+            if let home = store.start, !store.parks.isEmpty {
                 ScrollView {
                     VStack(spacing: 20) {
                         RouteMapView(home: home, route: route, destinationName: selectedPark.map { ParkDayFinder.shortName($0.name) })
@@ -327,7 +327,7 @@ struct TrafficSettingsView: View {
                             }
                         }
                     default:
-                        LabeledContent(hub.isPhone ? "Where you are" : "Home", value: store.home == nil ? "Finding…" : "Found")
+                        LabeledContent(hub.isPhone ? "Where you are" : "Home", value: store.start == nil ? "Finding…" : "Found")
                     }
                 }
             } header: {

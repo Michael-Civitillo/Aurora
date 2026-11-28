@@ -97,12 +97,31 @@ extension PaletteColor {
     /// How strongly a dark card may be washed with this color while white text on it
     /// keeps a contrast of 7. Bright colors such as sunshine get a lighter wash.
     public var darkWashOpacity: Double {
-        Self.strongestWash(of: rgb, on: CardSurface.dark, text: CardSurface.darkText, cap: 0.5)
+        Self.washes[self]?.dark ?? Self.darkWash(of: rgb)
     }
 
     /// The same for a light card and dark text.
     public var lightWashOpacity: Double {
-        Self.strongestWash(of: rgb, on: CardSurface.light, text: CardSurface.lightText, cap: 0.45)
+        Self.washes[self]?.light ?? Self.lightWash(of: rgb)
+    }
+
+    private struct Wash: Sendable {
+        let dark: Double
+        let light: Double
+    }
+
+    /// Every color's wash strengths, worked out once. Each is a search of up to 50 steps,
+    /// and cards ask for them every time they draw.
+    private static let washes: [PaletteColor: Wash] = Dictionary(uniqueKeysWithValues: allCases.map {
+        ($0, Wash(dark: darkWash(of: $0.rgb), light: lightWash(of: $0.rgb)))
+    })
+
+    private static func darkWash(of color: RGBColor) -> Double {
+        strongestWash(of: color, on: CardSurface.dark, text: CardSurface.darkText, cap: 0.5)
+    }
+
+    private static func lightWash(of color: RGBColor) -> Double {
+        strongestWash(of: color, on: CardSurface.light, text: CardSurface.lightText, cap: 0.45)
     }
 
     /// This color for text and symbols on a light card, deepened until it reads even

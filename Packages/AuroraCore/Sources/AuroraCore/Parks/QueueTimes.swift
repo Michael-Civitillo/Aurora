@@ -66,12 +66,7 @@ public enum QueueTimes {
     /// Reads the days off a crowd calendar page. Days without a level are left out. An
     /// empty result means the page is not a calendar, or its layout has changed.
     public static func parseCalendar(_ html: String) -> [QueueTimesDay] {
-        let cell = try! NSRegularExpression(
-            pattern: #"<a[^>]*?\bcalendar-day\b[^>]*?href="[^"]*/calendar/(\d{4})/(\d{1,2})/(\d{1,2})"[^>]*>(.*?)</a>"#,
-            options: [.dotMatchesLineSeparators, .caseInsensitive]
-        )
-        let percent = try! NSRegularExpression(pattern: #"calendar-day-percent['"][^>]*>\s*(\d{1,3})"#)
-        let level = try! NSRegularExpression(pattern: #"calendar-day-level['"][^>]*>\s*([^<]*?)\s*<"#)
+        let (cell, percent, level) = (CalendarPatterns.cell, CalendarPatterns.percent, CalendarPatterns.level)
         let text = html as NSString
         var days: [LocalDay: QueueTimesDay] = [:]
         for match in cell.matches(in: html, range: NSRange(location: 0, length: text.length)) {
@@ -98,6 +93,17 @@ public enum QueueTimes {
             )
         }
         return days.values.sorted { $0.day < $1.day }
+    }
+
+    /// The patterns that read a calendar page, built once.
+    private enum CalendarPatterns {
+        /// A day's square, with its date and what is inside it.
+        static let cell = try! NSRegularExpression(
+            pattern: #"<a[^>]*?\bcalendar-day\b[^>]*?href="[^"]*/calendar/(\d{4})/(\d{1,2})/(\d{1,2})"[^>]*>(.*?)</a>"#,
+            options: [.dotMatchesLineSeparators, .caseInsensitive]
+        )
+        static let percent = try! NSRegularExpression(pattern: #"calendar-day-percent['"][^>]*>\s*(\d{1,3})"#)
+        static let level = try! NSRegularExpression(pattern: #"calendar-day-level['"][^>]*>\s*([^<]*?)\s*<"#)
     }
 
     /// Reads Queue-Times' list of parks, from its API.

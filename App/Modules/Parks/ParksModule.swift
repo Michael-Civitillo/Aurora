@@ -23,7 +23,7 @@ final class ParksModule: HubModule {
     func detail() -> AnyView { AnyView(ParksDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(ParksSettingsView(store: store)) }
     func start() { store.start() }
-    func refresh() async { _ = await store.refresh() }
+    func refresh() async { await store.refreshNow() }
     func stop() { store.stop() }
 
     /// On a park day, and the evening before one, the plan sits across the top of the board.
@@ -78,6 +78,9 @@ final class ParksStore {
     @ObservationIgnored private var nearEvents: [AgendaEvent] = []
     @ObservationIgnored private var parkLocations: [String: ParkLocation] = [:]
     @ObservationIgnored private var parkWeatherLoadedAt: [String: Date] = [:]
+    /// Crowd estimates already worked out, by park and day. Each comes from the park's
+    /// hours and Queue-Times' calendar, so a park's are cleared when either changes.
+    @ObservationIgnored private var crowdCache: [String: [LocalDay: CrowdEstimate]] = [:]
 
     /// The feed caches for a minute and waits change every few minutes, so two minutes is plenty.
     static let refreshInterval: TimeInterval = 120
@@ -135,17 +138,36 @@ final class ParksStore {
 
     /// One park's crowd on `day`.
     func crowdEstimate(for parkID: String, on day: LocalDay) -> CrowdEstimate? {
-        CrowdForecast.estimates(parkID: parkID, schedule: schedules[parkID], days: [day], queueTimes: queueTimesDays[parkID] ?? [:]).first
+        crowdEstimates(for: parkID, on: [day]).first
     }
 
     /// Every followed park's crowds over `days`, by park, for the crowd calendar.
     func crowdCalendar(days: [LocalDay]) -> [ParkCrowdRow] {
         followedParks.map { park in
-            ParkCrowdRow(
-                park: park,
-                estimates: CrowdForecast.estimates(parkID: park.id, schedule: schedules[park.id], days: days, queueTimes: queueTimesDays[park.id] ?? [:])
-            )
+            ParkCrowdRow(park: park, estimates: crowdEstimates(for: park.id, on: days))
         }
+    }
+
+    /// A park's crowds on `days`, worked out once and kept. The month view asks for one
+    /// day at a time, dozens of times a draw, and each estimate first finds the park's
+    /// usual hours and prices across its whole schedule. So the month ahead is worked
+    /// out in one go, finding those once.
+    private func crowdEstimates(for parkID: String, on days: [LocalDay]) -> [CrowdEstimate] {
+        // Both are read every time, even when the answer is kept, so a view showing it
+        // still updates when either changes.
+        let schedule = schedules[parkID]
+        let measured = queueTimesDays[parkID] ?? [:]
+        var kept = crowdCache[parkID] ?? [:]
+        if days.contains(where: { kept[$0] == nil }) {
+            let today = LocalDay(Date(), in: .current)
+            let ahead = (0...Self.crowdDays).map { today.adding(days: $0) }
+            let missing = Set(ahead + days).filter { kept[$0] == nil }
+            for estimate in CrowdForecast.estimates(parkID: parkID, schedule: schedule, days: Array(missing), queueTimes: measured) {
+                kept[estimate.day] = estimate
+            }
+            crowdCache[parkID] = kept
+        }
+        return days.compactMap { kept[$0] }
     }
 
     /// The park's Queue-Times number, for linking to its calendar.
@@ -193,6 +215,7 @@ final class ParksStore {
             }
         }
         queueTimesDays = found
+        crowdCache = [:]
         guard readAny else {
             // Tried again in an hour. Until then, the last calendars or Aurora's estimate stand in.
             queueTimesProblem = failure.map { "Queue-Times can't be reached right now. \($0.friendlyMessage)" }
@@ -405,6 +428,11 @@ final class ParksStore {
         clockLoop.stop()
     }
 
+    /// For pull to refresh: through the loop, so its pause after a rate limit still holds.
+    func refreshNow() async {
+        await loop.refreshNow()
+    }
+
     @discardableResult
     func refresh() async -> RefreshOutcome {
         let destinationIDs = hub.settings.parks.destinationIDs
@@ -468,6 +496,7 @@ final class ParksStore {
             guard let list = try? await provider.schedules(destinationID: id) else { continue }
             for schedule in list {
                 schedules[schedule.id] = schedule
+                crowdCache[schedule.id] = nil
             }
             loadedAny = true
         }

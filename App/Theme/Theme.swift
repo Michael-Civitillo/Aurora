@@ -1,4 +1,5 @@
 import AuroraCore
+import os
 import SwiftUI
 import UIKit
 
@@ -160,11 +161,34 @@ struct InkStyle: ShapeStyle {
         var blue: CGFloat = 0
         var alpha: CGFloat = 0
         guard resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return color }
+        let key = InkKey(red: red, green: green, blue: blue, isDark: isDark)
+        if let kept = Self.inks.withLock({ $0[key] }) { return kept }
         let rgb = RGBColor(red: red, green: green, blue: blue)
         // A card washed with the same color sits a little closer to the text.
         let background = (isDark ? CardSurface.dark : CardSurface.light).mixed(with: rgb, amount: 0.2)
         let target = rgb.withLightness(isDark ? 0.94 : 0.12)
-        return Color(rgb.readable(on: background, movingToward: target))
+        let ink = Color(rgb.readable(on: background, movingToward: target))
+        Self.inks.withLock { $0[key] = ink }
+        return ink
+    }
+
+    /// Inks already worked out. The app draws text in only a few colors, so each is
+    /// worked out once for each theme rather than every time the text draws.
+    private static let inks = OSAllocatedUnfairLock(initialState: [InkKey: Color]())
+}
+
+/// A color, to the nearest of 256 steps a channel, on a light or dark theme.
+private struct InkKey: Hashable, Sendable {
+    let red: Int
+    let green: Int
+    let blue: Int
+    let isDark: Bool
+
+    init(red: CGFloat, green: CGFloat, blue: CGFloat, isDark: Bool) {
+        self.red = Int((red * 255).rounded())
+        self.green = Int((green * 255).rounded())
+        self.blue = Int((blue * 255).rounded())
+        self.isDark = isDark
     }
 }
 

@@ -23,7 +23,7 @@ final class TrafficModule: HubModule {
     func detail() -> AnyView { AnyView(TrafficDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(TrafficSettingsView(store: store)) }
     func start() { store.start() }
-    func refresh() async { _ = await store.refresh() }
+    func refresh() async { await store.refreshNow() }
     func stop() { store.stop() }
 }
 
@@ -37,8 +37,11 @@ final class TrafficStore {
     private(set) var baseline: DriveBaseline
     private(set) var updatedAt: Date?
     private(set) var problem: String?
-    /// Whether Aurora may use this iPad's location.
+    /// Whether Aurora may use this device's location.
     private(set) var locationStatus: CLAuthorizationStatus
+    /// On a phone, where it is now. Drives start here while the phone is out and about;
+    /// home, and the usual drives learned from it, stay as they are.
+    private(set) var liveStart: Place?
 
     private unowned let hub: HubModel
     @ObservationIgnored private let finder = LocationFinder()
@@ -70,6 +73,19 @@ final class TrafficStore {
         hub.settings.traffic.home
     }
 
+    /// Where drives start now: a phone's own location, or else home.
+    var start: Place? {
+        if hub.isPhone, usesDeviceLocation, let liveStart { return liveStart }
+        return home
+    }
+
+    /// Whether drives start at home, so they say something about the usual drive from there.
+    private var startsAtHome: Bool {
+        guard let start, let home else { return false }
+        return CLLocation(latitude: start.latitude, longitude: start.longitude)
+            .distance(from: CLLocation(latitude: home.latitude, longitude: home.longitude)) < 300
+    }
+
     var usesDeviceLocation: Bool {
         hub.settings.traffic.usesDeviceLocation
     }
@@ -78,9 +94,11 @@ final class TrafficStore {
         home.map { DriveBaseline.key(latitude: $0.latitude, longitude: $0.longitude) }
     }
 
-    /// The usual drive to a park from home, once one has been seen.
+    /// The usual drive to a park from home, once one has been seen. Away from home it
+    /// says nothing about the drive from here, so there is none.
     func usual(for parkID: String) -> TimeInterval? {
-        homeKey.flatMap { baseline.usual(for: parkID, homeKey: $0) }
+        guard startsAtHome else { return nil }
+        return homeKey.flatMap { baseline.usual(for: parkID, homeKey: $0) }
     }
 
     func level(for estimate: DriveEstimate) -> TrafficLevel {
@@ -97,6 +115,11 @@ final class TrafficStore {
 
     func stop() {
         loop.stop()
+    }
+
+    /// For pull to refresh: through the loop, so Apple Maps' pauses still hold.
+    func refreshNow() async {
+        await loop.refreshNow()
     }
 
     /// Asks for this iPad's location, then works out the drives.
@@ -120,18 +143,21 @@ final class TrafficStore {
     func useDeviceLocation() {
         hub.update { $0.traffic.usesDeviceLocation = true }
         homeFoundAt = nil
+        liveStart = nil
         Task { await refresh() }
     }
 
     @discardableResult
     func refresh() async -> RefreshOutcome {
-        await findHomeIfNeeded()
-        guard let home, let homeKey, !parks.isEmpty else {
+        await findStartIfNeeded()
+        guard let start, !parks.isEmpty else {
             estimates = [:]
             problem = nil
             return .ok
         }
-        let source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)))
+        let source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: start.latitude, longitude: start.longitude)))
+        // Only drives from home teach Aurora the usual drive from home.
+        let learningKey = startsAtHome ? homeKey : nil
         var failure: (any Error)?
         for park in parks {
             do {
@@ -143,7 +169,9 @@ final class TrafficStore {
                 let eta = try await MKDirections(request: request).calculateETA()
                 let estimate = DriveEstimate(parkID: park.id, seconds: eta.expectedTravelTime, meters: eta.distance, fetchedAt: Date())
                 estimates[park.id] = estimate
-                baseline.record(estimate, homeKey: homeKey)
+                if let learningKey {
+                    baseline.record(estimate, homeKey: learningKey)
+                }
             } catch {
                 failure = failure ?? error
                 // Apple Maps is asking for a pause; the rest can wait for the next round.
@@ -166,9 +194,9 @@ final class TrafficStore {
 
     /// The route to a park, for the map.
     func route(to park: FollowedPark) async -> MKRoute? {
-        guard let home else { return nil }
+        guard let start else { return nil }
         let request = MKDirections.Request()
-        request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)))
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: start.latitude, longitude: start.longitude)))
         guard let destination = try? await destination(for: park) else { return nil }
         request.destination = destination
         request.transportType = .automobile
@@ -204,26 +232,37 @@ final class TrafficStore {
         }
     }
 
-    /// Looks up where the device is: at most once a day on an iPad, since the hub does
-    /// not move, and every ten minutes on a phone, which goes where the family goes.
-    private func findHomeIfNeeded() async {
+    /// Looks up where the device is: at most once a day on an iPad, which stays at home,
+    /// and every ten minutes on a phone, which goes where the family goes. A phone's
+    /// location only moves the start of its drives; home is the first place it was found,
+    /// unless the family chose an address.
+    private func findStartIfNeeded() async {
         guard usesDeviceLocation, !hub.isDemo else { return }
         locationStatus = finder.status
         guard locationStatus == .authorizedWhenInUse || locationStatus == .authorizedAlways else { return }
         let maxAge: TimeInterval = hub.isPhone ? 600 : 86_400
-        if let foundAt = homeFoundAt, home != nil, Date().timeIntervalSince(foundAt) < maxAge { return }
+        if let foundAt = homeFoundAt, start != nil, Date().timeIntervalSince(foundAt) < maxAge { return }
         guard let location = try? await finder.location() else { return }
         homeFoundAt = Date()
+        func place(id: String, name: String) -> Place {
+            Place(
+                id: id,
+                name: name,
+                latitude: location.coordinate.latitude,
+                longitude: location.coordinate.longitude,
+                timeZoneID: TimeZone.current.identifier
+            )
+        }
+        if hub.isPhone {
+            liveStart = place(id: "this-phone", name: "You")
+            if home == nil {
+                hub.update { $0.traffic.home = place(id: "this-ipad", name: "Home") }
+            }
+            return
+        }
         let moved = home.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: location) > 200 } ?? true
         guard moved else { return }
-        let place = Place(
-            id: "this-ipad",
-            name: hub.isPhone ? "You" : "Home",
-            latitude: location.coordinate.latitude,
-            longitude: location.coordinate.longitude,
-            timeZoneID: TimeZone.current.identifier
-        )
-        hub.update { $0.traffic.home = place }
+        hub.update { $0.traffic.home = place(id: "this-ipad", name: "Home") }
     }
 
     /// Finds addresses and places for the start of every drive.
