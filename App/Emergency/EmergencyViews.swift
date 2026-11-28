@@ -58,7 +58,7 @@ struct EmergencyView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    EmergencyBanner(number: info.numberToCall, address: info.address)
+                    EmergencyBanner(number: info.numberToCall, address: info.address, canCall: hub.isPhone)
                     people
                     health
                     if !info.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -211,6 +211,8 @@ struct EmergencyView: View {
 private struct EmergencyBanner: View {
     let number: String
     let address: String
+    /// True on an iPhone, which can call the number itself.
+    var canCall = false
 
     var body: some View {
         let trimmedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -230,6 +232,18 @@ private struct EmergencyBanner: View {
                 Text(trimmedAddress.isEmpty ? "Not added yet. Tap Edit to add it." : trimmedAddress)
                     .font(.title2.weight(.bold))
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            // A phone can make the call itself; iOS asks before it dials.
+            if canCall, let url = PhoneNumber.callURL(number) {
+                Link(destination: url) {
+                    Label("Call \(number)", systemImage: "phone.fill")
+                        .font(.title3.weight(.heavy))
+                        .foregroundStyle(EmergencyStyle.red)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(.white, in: Capsule())
+                }
+                .accessibilityHint("Asks before calling.")
             }
         }
         .foregroundStyle(.white)

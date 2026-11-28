@@ -23,10 +23,7 @@ final class WeatherModule: HubModule {
     func detail() -> AnyView { AnyView(WeatherDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(WeatherSettingsView(store: store)) }
     func start() { store.start() }
-    func refresh() async {
-        _ = await store.refresh()
-        _ = await store.refreshAlerts()
-    }
+    func refresh() async { await store.refreshNow() }
     func stop() { store.stop() }
 
     func banner() -> AnyView? {
@@ -105,6 +102,12 @@ final class WeatherStore {
         alertsLoop.start(every: 300) { [weak self] in
             await self?.refreshAlerts() ?? .failed
         }
+    }
+
+    /// For pull to refresh: through the loops, so their pauses after errors still hold.
+    func refreshNow() async {
+        await loop.refreshNow()
+        await alertsLoop.refreshNow()
     }
 
     func stop() {

@@ -89,32 +89,80 @@ enum RefreshOutcome {
 @MainActor
 final class RefreshLoop {
     private var task: Task<Void, Never>?
+    private var work: (@MainActor () async -> RefreshOutcome)?
+    private var interval: TimeInterval = 60
+    private var failures = 0
+    /// Refreshes under way. Usually none or one, but a restart can briefly overlap two.
+    private var running = 0
+    /// Counts starts and stops, so a refresh that ends after either leaves the loop alone.
+    private var generation = 0
+    /// Until when the service has asked Aurora to slow down.
+    private var pausedUntil: Date?
+
+    nonisolated init() {}
 
     func start(every interval: TimeInterval, work: @escaping @MainActor () async -> RefreshOutcome) {
         stop()
-        task = Task { @MainActor in
-            var failures = 0
+        generation += 1
+        self.interval = interval
+        self.work = work
+        failures = 0
+        schedule(after: 0)
+    }
+
+    func stop() {
+        generation += 1
+        task?.cancel()
+        task = nil
+        work = nil
+    }
+
+    /// Refreshes now, as when the board is pulled down, and carries on the usual rhythm
+    /// from there. Does nothing while a refresh is already running, while the service
+    /// has asked Aurora to slow down, or when the loop isn't running.
+    func refreshNow() async {
+        guard let work, task != nil, running == 0 else { return }
+        if let pausedUntil, pausedUntil > Date() { return }
+        let started = generation
+        task?.cancel()
+        let delay = await run(work)
+        // The loop may have been stopped, or started afresh, while the refresh ran.
+        guard generation == started else { return }
+        schedule(after: delay)
+    }
+
+    private func schedule(after delay: TimeInterval) {
+        task?.cancel()
+        task = Task { @MainActor [weak self] in
+            var wait = delay
             while !Task.isCancelled {
-                let delay: TimeInterval
-                switch await work() {
-                case .ok:
-                    failures = 0
-                    delay = interval
-                case .failed:
-                    failures += 1
-                    delay = min(RetryDelay.seconds(afterFailures: failures), max(interval, 60))
-                case .rateLimited:
-                    failures += 1
-                    delay = max(interval, 900)
+                if wait > 0 {
+                    try? await Task.sleep(for: .seconds(wait))
                 }
-                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled, let self, let work = self.work else { return }
+                wait = await self.run(work)
             }
         }
     }
 
-    func stop() {
-        task?.cancel()
-        task = nil
+    /// Runs the work once and says how long to wait before the next time.
+    private func run(_ work: @MainActor () async -> RefreshOutcome) async -> TimeInterval {
+        running += 1
+        defer { running -= 1 }
+        switch await work() {
+        case .ok:
+            failures = 0
+            pausedUntil = nil
+            return interval
+        case .failed:
+            failures += 1
+            return min(RetryDelay.seconds(afterFailures: failures), max(interval, 60))
+        case .rateLimited:
+            failures += 1
+            let delay = max(interval, 900)
+            pausedUntil = Date().addingTimeInterval(delay)
+            return delay
+        }
     }
 }
 
