@@ -147,6 +147,17 @@ final class HubModel {
         return crowds.entries.isEmpty ? nil : crowds
     }
 
+    /// Fetches every tile's data again at once, for pull to refresh.
+    func refreshAll() async {
+        await withTaskGroup(of: Void.self) { group in
+            for module in enabledModules {
+                group.addTask { @MainActor in
+                    await module.refresh()
+                }
+            }
+        }
+    }
+
     /// Modules switched on in Settings, in the family's order.
     var enabledModules: [any HubModule] {
         settings.enabledModuleIDs.compactMap { module($0) }

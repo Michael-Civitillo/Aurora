@@ -22,6 +22,7 @@ final class MealsModule: HubModule {
     func detail() -> AnyView { AnyView(MealsDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(MealsSettingsView(store: store)) }
     func start() { store.reload() }
+    func refresh() async { store.reload() }
 
     func ambient() -> AnyView? {
         guard let tonight = store.tonight else { return nil }
@@ -169,7 +170,7 @@ struct MealsDetailView: View {
         Group {
             if store.service.access != .granted {
                 CalendarAccessView(service: store.service)
-                    .padding(28)
+                    .adaptivePadding(28)
                     .hubCard()
                     .adaptivePadding(24)
                     .frame(maxWidth: 640, maxHeight: .infinity)
@@ -177,7 +178,7 @@ struct MealsDetailView: View {
                 ContentUnavailableView {
                     Label("No meals calendar yet", systemImage: "fork.knife")
                 } description: {
-                    Text("Make a calendar called Meals in Google Calendar or iCloud, add it to this iPad, then choose it in Settings. Add one event per meal: all-day for dinner, or at a time for breakfast and lunch.")
+                    Text("Make a calendar called Meals in Google Calendar or iCloud, add it to this \(ThisDevice.name), then choose it in Settings. Add one event per meal: all-day for dinner, or at a time for breakfast and lunch.")
                 } actions: {
                     Button("Open Settings") { hub.openSettings() }
                         .buttonStyle(.borderedProminent)

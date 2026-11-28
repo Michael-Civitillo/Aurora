@@ -27,6 +27,7 @@ final class RadarModel {
 /// on show. RainViewer publishes a frame every ten minutes.
 struct RadarCard: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let place: Place
     @State private var model = RadarModel()
     @State private var frameIndex = 0
@@ -69,7 +70,7 @@ struct RadarCard: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 440)
+            .frame(height: sizeClass == .compact ? 320 : 440)
             .background(Color.primary.opacity(0.06))
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             HStack(spacing: 4) {

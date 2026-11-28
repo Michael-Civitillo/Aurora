@@ -22,6 +22,7 @@ final class CountdownsModule: HubModule {
     func detail() -> AnyView { AnyView(CountdownsDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(CountdownsSettingsView(store: store)) }
     func start() { store.reload() }
+    func refresh() async { store.reload() }
 
     func ambient() -> AnyView? {
         guard let next = store.countdowns.first else { return nil }
@@ -200,6 +201,7 @@ struct TileHint: View {
 
 struct CountdownsDetailView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let store: CountdownStore
     @State private var editor: EditorRequest?
 
@@ -207,7 +209,7 @@ struct CountdownsDetailView: View {
         Group {
             if store.service.access != .granted {
                 CalendarAccessView(service: store.service)
-                    .padding(28)
+                    .adaptivePadding(28)
                     .hubCard()
                     .adaptivePadding(24)
                     .frame(maxWidth: 640, maxHeight: .infinity)
@@ -215,7 +217,7 @@ struct CountdownsDetailView: View {
                 ContentUnavailableView {
                     Label("No countdown calendar yet", systemImage: "party.popper")
                 } description: {
-                    Text("Make a calendar called Countdowns in Google Calendar or iCloud, add it to this iPad, then choose it in Settings. Start an event's name with an emoji to give it a picture.")
+                    Text("Make a calendar called Countdowns in Google Calendar or iCloud, add it to this \(ThisDevice.name), then choose it in Settings. Start an event's name with an emoji to give it a picture.")
                 } actions: {
                     Button("Open Settings") { hub.openSettings() }
                         .buttonStyle(.borderedProminent)
@@ -252,7 +254,7 @@ struct CountdownsDetailView: View {
                 )
                 .hubCard()
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 20)], spacing: 20) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .compact ? 150 : 260), spacing: sizeClass == .compact ? 12 : 20)], spacing: sizeClass == .compact ? 12 : 20) {
                 ForEach(store.countdowns) { countdown in
                     Button {
                         if let source = store.sourceEvent(for: countdown) {

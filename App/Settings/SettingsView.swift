@@ -352,7 +352,7 @@ struct BoardSettingsView: View {
 
             Section("Clock and units") {
                 Picker("Clock", selection: hub.binding(\.timeStyle)) {
-                    Text("Match this iPad").tag(TimeStyle.system)
+                    Text("Match this \(ThisDevice.name)").tag(TimeStyle.system)
                     Text("12-hour").tag(TimeStyle.twelveHour)
                     Text("24-hour").tag(TimeStyle.twentyFourHour)
                 }
@@ -436,7 +436,7 @@ struct AboutView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Aurora")
                         .font(.title.weight(.heavy))
-                    Text("A family hub for the iPad. Open source under the MIT license.")
+                    Text("A family hub for the iPad and iPhone. Open source under the MIT license.")
                         .foregroundStyle(.subdued)
                     Text("Version \(Self.version)")
                         .font(.footnote)
@@ -468,7 +468,7 @@ struct AboutView: View {
                 )
                 credit(
                     "Calendar",
-                    detail: "Read from the calendars on this iPad. Events never leave the device.",
+                    detail: "Read from the calendars on this \(ThisDevice.name). Events never leave the device.",
                     link: nil
                 )
             }
@@ -477,7 +477,7 @@ struct AboutView: View {
                 Text("Aurora is not affiliated with, endorsed by, or sponsored by The Walt Disney Company, Universal Destinations & Experiences, or any park operator. Park and attraction names belong to their owners and are shown only to identify them.")
                     .font(.callout)
                     .foregroundStyle(.subdued)
-                Text("Aurora has no accounts and no analytics. Your settings stay on this iPad.")
+                Text("Aurora has no accounts and no analytics. Your settings stay on this \(ThisDevice.name).")
                     .font(.callout)
                     .foregroundStyle(.subdued)
             }

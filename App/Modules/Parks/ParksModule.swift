@@ -23,6 +23,7 @@ final class ParksModule: HubModule {
     func detail() -> AnyView { AnyView(ParksDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(ParksSettingsView(store: store)) }
     func start() { store.start() }
+    func refresh() async { _ = await store.refresh() }
     func stop() { store.stop() }
 
     /// On a park day, and the evening before one, the plan sits across the top of the board.

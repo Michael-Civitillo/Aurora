@@ -36,12 +36,17 @@ struct HomeBoardView: View {
                     if let module = hub.module(id) {
                         TileCard(module: module)
                             .frame(height: Self.compactHeight(forWeight: module.boardWeight))
+                            // A tile that scrolled inside the list would catch the thumb that
+                            // means to scroll the list. Its screen shows the rest.
+                            .scrollDisabled(true)
                     }
                 }
             }
             .padding(16)
         }
         .scrollIndicators(.hidden)
+        // A list on a phone is pulled down to fetch everything again.
+        .refreshable { await hub.refreshAll() }
     }
 
     /// A tile's height in the list: taller for the tiles that list more, such as the calendar.
@@ -194,7 +199,9 @@ private struct CompactHeader: View {
         TimelineView(.everyMinute) { timeline in
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(Greeting.text(hour: Calendar.current.component(.hour, from: timeline.date)))  ·  \(ClockText.time(timeline.date, style: hub.settings.timeStyle))")
+                    // A phone shows the time in its status bar; a narrow iPad window doesn't.
+                    let greeting = Greeting.text(hour: Calendar.current.component(.hour, from: timeline.date))
+                    Text(hub.isPhone ? greeting : "\(greeting)  ·  \(ClockText.time(timeline.date, style: hub.settings.timeStyle))")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.subdued)
                         .lineLimit(1)

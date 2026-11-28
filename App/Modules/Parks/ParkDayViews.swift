@@ -96,7 +96,7 @@ struct ParkDayBanner: View {
                         .font(.headline)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 22)
+                .padding(.horizontal, sizeClass == .compact ? 16 : 22)
                 .padding(.vertical, 14)
                 .background(
                     LinearGradient(colors: [Color(PaletteColor.grape), Color(PaletteColor.orchid)], startPoint: .leading, endPoint: .trailing),
@@ -201,13 +201,8 @@ struct ParkDayPlanView: View {
                 color: Color(PaletteColor.grape)
             ))
         }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                ForEach(pills, id: \.text) { Pill(text: $0.text, symbol: $0.symbol, color: $0.color) }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(pills, id: \.text) { Pill(text: $0.text, symbol: $0.symbol, color: $0.color) }
-            }
+        return FlowLayout(spacing: 10) {
+            ForEach(pills, id: \.text) { Pill(text: $0.text, symbol: $0.symbol, color: $0.color) }
         }
     }
 

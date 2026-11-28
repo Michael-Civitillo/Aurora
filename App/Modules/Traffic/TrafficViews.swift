@@ -51,6 +51,7 @@ struct DriveBadge: View {
 /// A park with the drive there.
 struct DriveRow: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let park: FollowedPark
     let store: TrafficStore
     var isCompact = false
@@ -67,8 +68,8 @@ struct DriveRow: View {
                 if let detail = detail(estimate) {
                     Text(detail)
                         .font(.subheadline)
-                        .foregroundStyle(level == .clear ? AnyShapeStyle(.subdued) : AnyShapeStyle(level.color))
-                        .lineLimit(1)
+                        .foregroundStyle(level == .clear ? AnyShapeStyle(.subdued) : AnyShapeStyle(.ink(level.color)))
+                        .lineLimit(sizeClass == .compact && !isCompact ? 2 : 1)
                 }
             }
             Spacer(minLength: 0)
@@ -135,22 +136,22 @@ struct DriveStartPrompt: View {
                 case .notDetermined:
                     Text("See the drive to each park, with traffic.")
                         .font(isCompact ? .headline : .title2.weight(.bold))
-                    Text("Aurora starts every drive from where this iPad is, or from an address you choose in Settings.")
+                    Text("Aurora starts every drive from where this \(ThisDevice.name) is, or from an address you choose in Settings.")
                         .font(.subheadline)
                         .foregroundStyle(.subdued)
-                    Button("Use This iPad's Location") {
+                    Button("Use This \(ThisDevice.name)'s Location") {
                         Task { await store.allowLocation() }
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(isCompact ? .regular : .large)
                 case .denied, .restricted:
-                    Text("Location is off for Aurora. Allow it in the iPad's Settings, or choose an address in Aurora's Settings, under Traffic.")
+                    Text("Location is off for Aurora. Allow it in the \(ThisDevice.name)'s Settings, or choose an address in Aurora's Settings, under Traffic.")
                         .font(.subheadline)
                         .foregroundStyle(.subdued)
                 default:
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text("Finding where this iPad is…")
+                        Text("Finding where this \(ThisDevice.name) is…")
                             .font(.subheadline)
                             .foregroundStyle(.subdued)
                     }
@@ -219,7 +220,7 @@ struct TrafficDetailView: View {
                 .adaptivePadding(24)
             } else {
                 DriveStartPrompt(store: store)
-                    .padding(28)
+                    .adaptivePadding(28)
                     .hubCard()
                     .adaptivePadding(24)
                     .frame(maxWidth: 640, maxHeight: .infinity)
@@ -312,7 +313,7 @@ struct TrafficSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Start from this iPad's location", isOn: usesDeviceLocation)
+                Toggle("Start from this \(ThisDevice.name)'s location", isOn: usesDeviceLocation)
                 if store.usesDeviceLocation {
                     switch store.locationStatus {
                     case .notDetermined:
@@ -326,13 +327,15 @@ struct TrafficSettingsView: View {
                             }
                         }
                     default:
-                        LabeledContent("Home", value: store.home == nil ? "Finding…" : "Found")
+                        LabeledContent(hub.isPhone ? "Where you are" : "Home", value: store.home == nil ? "Finding…" : "Found")
                     }
                 }
             } header: {
                 Text("Start of every drive")
             } footer: {
-                Text("The hub stays put, so Aurora looks up where it is once a day. The location stays on this iPad, apart from going to Apple Maps to work out the routes.")
+                Text(hub.isPhone
+                    ? "A phone goes where you go, so Aurora looks up where it is every ten minutes while it's open. The location stays on this iPhone, apart from going to Apple Maps to work out the routes."
+                    : "The hub stays put, so Aurora looks up where it is once a day. The location stays on this iPad, apart from going to Apple Maps to work out the routes.")
             }
 
             if !store.usesDeviceLocation {

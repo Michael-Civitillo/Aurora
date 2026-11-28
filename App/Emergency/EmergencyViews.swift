@@ -196,7 +196,7 @@ struct EmergencyView: View {
                     .font(.headline)
                     .multilineTextAlignment(.center)
             }
-            Label("Kept on this iPad only. Aurora never sends it anywhere.", systemImage: "lock.fill")
+            Label("Kept on this \(ThisDevice.name) only. Aurora never sends it anywhere.", systemImage: "lock.fill")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.subdued)
         }
@@ -292,11 +292,16 @@ private struct ContactsCard: View {
 
 private struct ContactRow: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let contact: EmergencyContact
     let onTap: () -> Void
 
     var body: some View {
         let canCall = PhoneNumber.dialable(contact.phone) != nil
+        let number = Text(canCall ? contact.phone : "No number")
+            .font(.title2.weight(.bold))
+            .monospacedDigit()
+            .foregroundStyle(canCall ? AnyShapeStyle(.primary) : AnyShapeStyle(.subdued))
         Button(action: onTap) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -307,14 +312,20 @@ private struct ContactRow: View {
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.subdued)
                     }
+                    // On a phone the number sits under the name, where it has room.
+                    if sizeClass == .compact {
+                        number
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .padding(.top, 2)
+                    }
                 }
                 Spacer(minLength: 12)
-                Text(canCall ? contact.phone : "No number")
-                    .font(.title2.weight(.bold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .foregroundStyle(canCall ? AnyShapeStyle(.primary) : AnyShapeStyle(.subdued))
+                if sizeClass != .compact {
+                    number
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
                 if canCall {
                     // A phone calls the number; an iPad shows a code for a phone to scan.
                     Image(systemName: hub.isPhone ? "phone.fill" : "qrcode")
@@ -483,7 +494,7 @@ private struct CallCard: View {
                     .multilineTextAlignment(.center)
             }
         }
-        .padding(32)
+        .adaptivePadding(32)
     }
 }
 

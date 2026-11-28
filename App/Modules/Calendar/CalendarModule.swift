@@ -24,6 +24,7 @@ final class CalendarModule: HubModule {
     func detail() -> AnyView { AnyView(CalendarDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(CalendarSettingsView(store: store)) }
     func start() { store.reload() }
+    func refresh() async { store.reload() }
 }
 
 /// The events the calendar tile and screen show.

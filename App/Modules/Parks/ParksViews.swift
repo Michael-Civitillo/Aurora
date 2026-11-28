@@ -76,6 +76,7 @@ struct WaitBadge: View {
 
 struct RideRow: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let attraction: LiveAttraction
     let store: ParksStore
     var showsPark = false
@@ -83,8 +84,13 @@ struct RideRow: View {
     /// Opens the ride's own screen. Nil on the tile, where a tap opens the parks screen.
     var onOpen: (() -> Void)?
 
+    /// The tile's smaller row, or any row on a phone.
+    private var isSmall: Bool {
+        isCompact || sizeClass == .compact
+    }
+
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: isSmall ? 10 : 14) {
             if let onOpen {
                 Button(action: onOpen) {
                     summary
@@ -98,9 +104,9 @@ struct RideRow: View {
                     store.toggleFavorite(attraction)
                 } label: {
                     Image(systemName: store.isFavorite(attraction) ? "star.fill" : "star")
-                        .font(.title2)
+                        .font(isSmall ? .title3 : .title2)
                         .foregroundStyle(store.isFavorite(attraction) ? AnyShapeStyle(Color(PaletteColor.sunshine)) : AnyShapeStyle(.subdued))
-                        .frame(width: 52, height: 52)
+                        .frame(width: isSmall ? 44 : 52, height: isSmall ? 44 : 52)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -111,11 +117,11 @@ struct RideRow: View {
 
     /// The badge, name, and what the feed says about the ride.
     private var summary: some View {
-        HStack(spacing: 14) {
-            WaitBadge(attraction: attraction, thresholds: hub.settings.parks.thresholds, isCompact: isCompact)
+        HStack(spacing: isSmall ? 12 : 14) {
+            WaitBadge(attraction: attraction, thresholds: hub.settings.parks.thresholds, isCompact: isSmall)
             VStack(alignment: .leading, spacing: 3) {
                 Text(attraction.name)
-                    .font(isCompact ? .headline : .title3.weight(.semibold))
+                    .font(isSmall ? .headline : .title3.weight(.semibold))
                     .lineLimit(2)
                 if let detail = detailLine {
                     Text(detail)
@@ -127,7 +133,7 @@ struct RideRow: View {
                     Label(suggestionText(suggestion), systemImage: "clock.arrow.circlepath")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(PaletteColor.mint.ink)
-                        .lineLimit(1)
+                        .lineLimit(sizeClass == .compact ? 2 : 1)
                 }
             }
             Spacer(minLength: 0)
@@ -295,6 +301,7 @@ struct ParkPulseRow: View {
 /// Every ride in a park, the family's favorites across parks, and on a park day, the plan.
 struct ParksDetailView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let store: ParksStore
     @State private var selection = ParksDetailView.favoritesID
     @State private var openRide: LiveAttraction?
@@ -328,8 +335,8 @@ struct ParksDetailView: View {
                 .adaptivePadding(22)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .hubCard()
-                .padding(.horizontal, 24)
-                .padding(.bottom, 24)
+                .padding(.horizontal, margin)
+                .padding(.bottom, margin)
             }
         }
         .padding(.top, 12)
@@ -378,9 +385,14 @@ struct ParksDetailView: View {
                     chip(id: park.id, title: park.name, symbol: nil)
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, margin)
         }
         .scrollIndicators(.hidden)
+    }
+
+    /// The screen's side margins: narrower on a phone.
+    private var margin: CGFloat {
+        sizeClass == .compact ? 12 : 24
     }
 
     private func chip(id: String, title: String, symbol: String?) -> some View {
@@ -460,7 +472,7 @@ struct ParkHoursHeader: View {
     var body: some View {
         TimelineView(.everyMinute) { timeline in
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
+                FlowLayout(spacing: 10) {
                     ForEach(pills(at: timeline.date), id: \.text) { pill in
                         Pill(text: pill.text, symbol: pill.symbol, color: pill.color)
                     }
