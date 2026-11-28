@@ -60,6 +60,7 @@ enum AlertText {
 /// where the full text and the weather service's advice are.
 struct AlertBanner: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let alert: WeatherAlert
     let timeZone: TimeZone
     let onTap: () -> Void
@@ -86,8 +87,10 @@ struct AlertBanner: View {
                         }
                     }
                     Spacer(minLength: 8)
-                    Text("Details")
-                        .font(.headline)
+                    if sizeClass != .compact {
+                        Text("Details")
+                            .font(.headline)
+                    }
                     Image(systemName: "chevron.right")
                         .font(.headline)
                 }
@@ -157,7 +160,7 @@ struct AlertList: View {
                     .font(.footnote)
                     .foregroundStyle(.subdued)
             }
-            .padding(24)
+            .adaptivePadding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background((alerts.first?.severity.color ?? .clear).opacity(0.14), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .hubCard()

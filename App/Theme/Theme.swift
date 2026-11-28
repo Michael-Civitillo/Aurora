@@ -261,6 +261,25 @@ extension View {
     }
 }
 
+// MARK: Narrow screens
+
+private struct AdaptivePadding: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    let regular: CGFloat
+
+    func body(content: Content) -> some View {
+        content.padding(sizeClass == .compact ? min(regular, 16) : regular)
+    }
+}
+
+extension View {
+    /// Padding that tightens on a phone: the given amount on an iPad, and at most 16
+    /// points where the screen is narrow, so content keeps its room.
+    func adaptivePadding(_ regular: CGFloat = 24) -> some View {
+        modifier(AdaptivePadding(regular: regular))
+    }
+}
+
 // MARK: Icons
 
 /// A symbol on a rounded square of color, like the icons in the iPad's Settings app.

@@ -1,8 +1,8 @@
 # Aurora
 
-A colorful family hub for the iPad. Aurora turns an iPad on a stand or a wall into an always-on board that shows the family's calendar, the weather, and live theme-park waits, and reads the day aloud each morning.
+A colorful family hub for the iPad, with a companion on the iPhone. Aurora turns an iPad on a stand or a wall into an always-on board that shows the family's calendar, the weather, and live theme-park waits, and reads the day aloud each morning. On an iPhone, the same board is a list to scroll, so the family has it in their pocket at the parks.
 
-Aurora is open source so that other families can run it and reshape it. Version 0.1 is a first build. Its logic is covered by unit tests, and every screen is opened in an iPad simulator on each change to the main branch, but it has not yet been tuned on a real iPad. Expect rough edges, and please report them.
+Aurora is open source so that other families can run it and reshape it. Version 0.1 is a first build. Its logic is covered by unit tests, and every screen is opened in an iPad simulator and an iPhone simulator on each change to the main branch, but it has not yet been tuned on a real iPad or iPhone. Expect rough edges, and please report them.
 
 ![The home board in landscape, with a made-up family's calendar, the Orlando weather and live ride waits](docs/home-landscape.jpg)
 
@@ -34,22 +34,23 @@ The screenshots show demo mode: a made-up family, with live weather and waits.
 - **Siri.** Ask "What's happening today in Aurora?", "How long is the drive to Magic Kingdom in Aurora?", "What's the wait for Slinky Dog Dash in Aurora?", "When does Magic Kingdom close in Aurora?", "When are the fireworks at EPCOT in Aurora?", "What's for dinner in Aurora?" or "How many sleeps until Christmas in Aurora?". Settings → Ask Siri lists every question.
 - **Hub mode.** Keeps the screen awake, dims it at night, and returns to the home board when nobody is using it.
 - **Yours to shape.** Switch tiles on and off, reorder them, pick a theme, choose units and a 12 or 24 hour clock.
+- **On iPhone too.** The tiles stack in a list to scroll, each screen fits a phone, and on the emergency page a number calls straight from the phone. The parts that make an iPad a wall display stay on the iPad: keeping the screen awake, dimming at night, the photo frame, and reading the briefing aloud by itself. Each device keeps its own settings.
 
-Aurora has no accounts, no server and no analytics. Settings stay on the iPad.
+Aurora has no accounts, no server and no analytics. Settings stay on the device.
 
-## Run it on your iPad
+## Run it on your iPad or iPhone
 
 You need:
 
 - A Mac with Xcode 16 or later.
-- An iPad on iPadOS 17 or later.
+- An iPad on iPadOS 17 or later, an iPhone on iOS 17 or later, or both.
 - An Apple ID. With a free one, the app runs for 7 days before it must be installed again. With the paid Apple Developer Program, it runs for a year.
 
 Steps:
 
 1. Clone this repository and open `Aurora.xcodeproj`.
 2. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`. Fill in your Apple team ID and a bundle prefix of your own, such as `com.yourname`. Git ignores this file, so your details stay on your Mac.
-3. Connect the iPad, choose it as the run destination, and press Run. To try it without an iPad, choose an iPad simulator instead.
+3. Connect the iPad or iPhone, choose it as the run destination, and press Run. To try it without one, choose an iPad or iPhone simulator instead.
 
 To see a full board before setting anything up, launch with the demo family: in Xcode choose Product → Scheme → Edit Scheme, select Run, and add `-AuroraDemo YES` under Arguments Passed On Launch. Demo mode uses made-up events, made-up typical waits and its own throwaway settings. Weather and waits stay live. Add `-AuroraDemoParkDay YES` as well to move the demo family's Magic Kingdom day to today.
 
@@ -89,7 +90,7 @@ Aurora is not affiliated with, endorsed by, or sponsored by The Walt Disney Comp
 
 | Path | Contents |
 |---|---|
-| `App/` | The iPad app, written in SwiftUI. Each feature lives in its own folder under `App/Modules`. |
+| `App/` | The app for iPad and iPhone, written in SwiftUI. Each feature lives in its own folder under `App/Modules`. |
 | `AppUITests/` | A smoke test that launches the app with the demo family and opens every screen. |
 | `Packages/AuroraCore/` | Models, feed clients and logic with no user interface. It builds on macOS, iOS and Linux, and holds the unit tests. |
 | `Config/` | Build settings as text. `Local.xcconfig` holds your signing details and is not committed. |
@@ -120,7 +121,7 @@ Open every screen in a simulator (press Command-U in Xcode, or):
 xcodebuild test -project Aurora.xcodeproj -scheme Aurora -destination 'platform=iOS Simulator,name=iPad (A16)'
 ```
 
-Use the name of any iPad simulator you have installed.
+Use the name of any iPad simulator you have installed. On an iPhone simulator, the iPad tests skip themselves and `testPhoneScreensOpen` runs instead.
 
 On GitHub, every push builds the app and runs the unit tests. The simulator smoke test runs on pushes to `main`; to run it on another branch, open the Actions tab, choose **UI smoke test**, then **Run workflow**. Each run uploads a screenshot of every screen.
 

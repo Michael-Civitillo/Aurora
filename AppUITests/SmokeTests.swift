@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Launches Aurora with the demo family and walks through every screen.
@@ -14,7 +15,8 @@ final class SmokeTests: XCTestCase {
     }
 
     @MainActor
-    func testEveryScreenOpens() {
+    func testEveryScreenOpens() throws {
+        try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication()
         app.launchArguments = ["-AuroraDemo", "YES"]
@@ -181,7 +183,8 @@ final class SmokeTests: XCTestCase {
 
     /// The storm-warning banner, using demo mode's clearly marked sample alert.
     @MainActor
-    func testWeatherAlertBanner() {
+    func testWeatherAlertBanner() throws {
+        try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoAlert", "YES"]
@@ -199,7 +202,8 @@ final class SmokeTests: XCTestCase {
     /// Park day mode, learned waits and the morning briefing. Demo mode moves the demo
     /// family's Magic Kingdom day to today.
     @MainActor
-    func testParkDayAndBriefing() {
+    func testParkDayAndBriefing() throws {
+        try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoParkDay", "YES"]
@@ -247,7 +251,8 @@ final class SmokeTests: XCTestCase {
 
     /// The real calendar path: grant access when iPadOS asks, then add an event with the system editor.
     @MainActor
-    func testConnectingTheCalendarAndAddingAnEvent() {
+    func testConnectingTheCalendarAndAddingAnEvent() throws {
+        try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication()
         app.resetAuthorizationStatus(for: .calendar)
@@ -282,7 +287,82 @@ final class SmokeTests: XCTestCase {
         record("53-calendar-with-event")
     }
 
+    /// The iPhone layout: the board as a list to scroll, each tile's screen, the
+    /// emergency page's call button, and Settings without the wall-display pages.
+    @MainActor
+    func testPhoneScreensOpen() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
+        app = XCUIApplication()
+        app.launchArguments = ["-AuroraDemo", "YES"]
+        app.launch()
+
+        // The board, top to bottom
+        XCTAssertTrue(text("Calendar").waitForExistence(timeout: 40), "The board did not appear")
+        XCTAssertTrue(app.buttons["Emergency page"].exists, "The board has no emergency button")
+        XCTAssertTrue(app.buttons["Settings"].exists, "The board has no settings button")
+        let hasLiveData = liveTemperature.waitForExistence(timeout: 45)
+        record("80-phone-home", note: hasLiveData ? "live data arrived" : "no live data within 45 seconds")
+        app.swipeUp()
+        record("81-phone-home-middle")
+        app.swipeUp()
+        app.swipeUp()
+        record("82-phone-home-bottom")
+
+        // Each tile's screen
+        for (index, tile) in ["Calendar", "Weather", "Meals", "Parks", "Traffic", "Countdowns"].enumerated() {
+            let title = text(tile)
+            scrollIntoView(title)
+            XCTAssertTrue(title.exists, "The \(tile) tile is missing")
+            guard title.exists else { continue }
+            title.tap()
+            XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The \(tile) screen did not open")
+            sleep(2)
+            record("\(83 + index)-phone-\(tile.lowercased())")
+            tap("Home")
+        }
+
+        // The emergency page, with a number to call
+        scrollIntoView(app.buttons["Emergency page"])
+        app.buttons["Emergency page"].tap()
+        let emergencyBanner = app.descendants(matching: .any)["emergency-banner"]
+        XCTAssertTrue(emergencyBanner.waitForExistence(timeout: 10), "The emergency page did not open")
+        record("90-phone-emergency")
+        let doctor = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Dr. Rivera")).firstMatch
+        scrollIntoView(doctor)
+        doctor.tap()
+        let call = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Call")).firstMatch
+        XCTAssertTrue(call.waitForExistence(timeout: 10), "The number has no call button on iPhone")
+        record("91-phone-emergency-call")
+        tap("Done")
+        tap("Home")
+
+        // Settings, without the pages for an iPad on the wall
+        scrollIntoView(app.buttons["Settings"])
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
+        XCTAssertFalse(app.buttons["Hub mode"].exists, "Hub mode is for an iPad, not a phone")
+        XCTAssertFalse(app.buttons["Photo frame"].exists, "The photo frame is for an iPad, not a phone")
+        record("92-phone-settings")
+    }
+
     // MARK: Helpers
+
+    /// The iPad tests turn the screen sideways and open the wall-display pages.
+    @MainActor
+    private func skipOnPhone() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPad; testPhoneScreensOpen covers the iPhone.")
+    }
+
+    /// Scrolls the board until the element can be touched: down the list first, then back up.
+    @MainActor
+    private func scrollIntoView(_ element: XCUIElement) {
+        for _ in 0..<6 where !(element.exists && element.isHittable) {
+            app.swipeUp()
+        }
+        for _ in 0..<12 where !(element.exists && element.isHittable) {
+            app.swipeDown()
+        }
+    }
 
     /// The weather tile's temperature, such as "62°", which appears once live weather
     /// arrives. Tiles no longer say "Updated just now", so this stands in for it.

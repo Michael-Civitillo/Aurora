@@ -325,7 +325,7 @@ struct ParksDetailView: View {
                 }
                 // A fresh list for each tab: rows never carry over from the one before.
                 .id(selection)
-                .padding(22)
+                .adaptivePadding(22)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .hubCard()
                 .padding(.horizontal, 24)

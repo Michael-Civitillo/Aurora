@@ -1,11 +1,57 @@
 import AuroraCore
 import SwiftUI
 
-/// The screen the hub rests on: the clock and date on top, tiles beneath.
+/// The screen the hub rests on: the clock and date on top, tiles beneath. On an iPad the
+/// tiles share the screen; on a phone, or any narrow window, they stack in a list to scroll.
 struct HomeBoardView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
+        Group {
+            if sizeClass == .compact {
+                compactBoard
+            } else {
+                regularBoard
+            }
+        }
+        .background(AuroraBackground(theme: hub.theme))
+    }
+
+    // MARK: Narrow screens
+
+    private var compactBoard: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                CompactHeader()
+                ForEach(Array(banners.enumerated()), id: \.offset) { _, banner in
+                    banner
+                }
+                let ids = hub.enabledModules.map { $0.id }
+                if ids.isEmpty {
+                    emptyBoard
+                        .frame(height: 320)
+                }
+                ForEach(ids, id: \.self) { id in
+                    if let module = hub.module(id) {
+                        TileCard(module: module)
+                            .frame(height: Self.compactHeight(forWeight: module.boardWeight))
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    /// A tile's height in the list: taller for the tiles that list more, such as the calendar.
+    static func compactHeight(forWeight weight: Double) -> CGFloat {
+        CGFloat(120 + 150 * min(max(weight, 1), 2))
+    }
+
+    // MARK: Wide screens
+
+    private var regularBoard: some View {
         GeometryReader { proxy in
             let modules = hub.enabledModules
             let columns = BoardLayout.columns(
@@ -28,9 +74,8 @@ struct HomeBoardView: View {
                     }
                 }
             }
-            .padding(24)
+            .adaptivePadding(24)
         }
-        .background(AuroraBackground(theme: hub.theme))
     }
 
     /// Urgent news from the tiles, such as a tornado warning.
@@ -119,19 +164,7 @@ private struct HeaderRow: View {
                 .contentTransition(.numericText())
                 .animation(.smooth(duration: 0.6), value: clock)
             EmergencyButton()
-            Button {
-                hub.isShowingSettings = true
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.title2)
-                    .frame(width: 52, height: 52)
-                    .background(.regularMaterial, in: Circle())
-                    .overlay {
-                        Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Settings")
+            SettingsButton()
         }
     }
 
@@ -149,6 +182,58 @@ private struct HeaderRow: View {
         case .smallerClock: 50
         case .compact: 34
         }
+    }
+}
+
+/// The header on a narrow screen: the greeting and time, the date, and the family on
+/// the left, and the buttons on the right.
+private struct CompactHeader: View {
+    @Environment(HubModel.self) private var hub
+
+    var body: some View {
+        TimelineView(.everyMinute) { timeline in
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(Greeting.text(hour: Calendar.current.component(.hour, from: timeline.date)))  ·  \(ClockText.time(timeline.date, style: hub.settings.timeStyle))")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.subdued)
+                        .lineLimit(1)
+                    Text(timeline.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                        .font(.title2.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if !hub.settings.family.isEmpty {
+                        FamilyStrip(size: 30)
+                            .padding(.top, 4)
+                    }
+                }
+                Spacer(minLength: 8)
+                EmergencyButton(size: 44)
+                SettingsButton(size: 44)
+            }
+        }
+    }
+}
+
+/// The round button that opens Settings.
+struct SettingsButton: View {
+    @Environment(HubModel.self) private var hub
+    var size: CGFloat = 52
+
+    var body: some View {
+        Button {
+            hub.isShowingSettings = true
+        } label: {
+            Image(systemName: "gearshape.fill")
+                .font(size < 52 ? Font.title3 : Font.title2)
+                .frame(width: size, height: size)
+                .background(.regularMaterial, in: Circle())
+                .overlay {
+                    Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Settings")
     }
 }
 
@@ -212,7 +297,7 @@ struct TileCard: View {
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
         }
-        .padding(22)
+        .adaptivePadding(22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Each tile is washed with its own color, so the board reads at a glance.
         .hubCard(tint: module.tint)

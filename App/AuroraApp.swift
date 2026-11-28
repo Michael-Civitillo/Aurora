@@ -101,14 +101,16 @@ struct ModuleScreen: View {
                     module.detail()
                         .navigationTitle(module.title)
                         .toolbar {
-                            ToolbarItem(placement: .principal) {
-                                HStack(spacing: 10) {
-                                    IconChip(symbol: module.symbol, tint: module.tint, size: 28)
-                                    Text(module.title)
-                                        .font(.headline)
+                            if !module.hasTitleBarControls {
+                                ToolbarItem(placement: .principal) {
+                                    HStack(spacing: 10) {
+                                        IconChip(symbol: module.symbol, tint: module.tint, size: 28)
+                                        Text(module.title)
+                                            .font(.headline)
+                                    }
+                                    .accessibilityElement(children: .combine)
+                                    .accessibilityAddTraits(.isHeader)
                                 }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityAddTraits(.isHeader)
                             }
                         }
                         // The screen's cards take on a soft wash of the tile's color.

@@ -361,6 +361,7 @@ struct TipList: View {
 
 struct WeatherDetailView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let store: WeatherStore
     @State private var selectedPlaceID: String?
 
@@ -397,7 +398,7 @@ struct WeatherDetailView: View {
                     .hubCard()
                 } else {
                     FreshnessLabel(updated: nil, problem: store.problem)
-                        .padding(22)
+                        .adaptivePadding(22)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .hubCard()
                 }
@@ -416,7 +417,7 @@ struct WeatherDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(.subdued)
             }
-            .padding(24)
+            .adaptivePadding(24)
         }
         .onAppear {
             if selectedPlaceID == nil { selectedPlaceID = store.places.first?.id }
@@ -440,13 +441,14 @@ struct WeatherDetailView: View {
     private func nearTerm(_ report: WeatherReport, now: Date) -> some View {
         VStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 18) {
-                CurrentConditions(report: report, now: now, isLarge: true)
+                // The large type needs an iPad's width.
+                CurrentConditions(report: report, now: now, isLarge: sizeClass != .compact)
                 if let today = report.today(at: now) {
                     TipList(tips: WeatherAdvice.tips(for: today))
                 }
                 FreshnessLabel(updated: store.updatedAt, problem: store.problem)
             }
-            .padding(24)
+            .adaptivePadding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
             .hubCard()
 
@@ -458,7 +460,7 @@ struct WeatherDetailView: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            .padding(24)
+            .adaptivePadding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
             .hubCard()
         }
@@ -473,39 +475,44 @@ struct WeatherDetailView: View {
                 DayRow(day: day, isToday: day.day == days.first?.day, timeZone: report.timeZone)
             }
         }
-        .padding(24)
+        .adaptivePadding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .hubCard()
     }
 }
 
-/// One day of the week: name, sky, rain chance, low and high, and daylight.
+/// One day of the week: name, sky, rain chance, low and high, and daylight. On a phone,
+/// the sky's name and the daylight are left out for room.
 struct DayRow: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let day: DailyWeather
     let isToday: Bool
     let timeZone: TimeZone
 
     var body: some View {
-        HStack(spacing: 14) {
-            Text(isToday ? "Today" : DayText.weekday(day.day))
+        let isCompact = sizeClass == .compact
+        HStack(spacing: isCompact ? 10 : 14) {
+            Text(isToday ? "Today" : DayText.weekday(day.day, abbreviated: isCompact))
                 .font(.title3.weight(.semibold))
-                .frame(width: 130, alignment: .leading)
+                .frame(width: isCompact ? 64 : 130, alignment: .leading)
             Image(systemName: day.condition.symbolName(isDay: true))
                 .symbolRenderingMode(.multicolor)
                 .font(.title2)
                 .frame(width: 44)
-            Text(day.condition.label)
-                .font(.body)
-                .foregroundStyle(.subdued)
-                .lineLimit(1)
+            if !isCompact {
+                Text(day.condition.label)
+                    .font(.body)
+                    .foregroundStyle(.subdued)
+                    .lineLimit(1)
+            }
             Spacer(minLength: 8)
             if let chance = day.precipitationChance, chance >= 20 {
                 Label(String(chance) + "%", systemImage: "drop.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(PaletteColor.sky.ink)
             }
-            if let sunrise = day.sunrise, let sunset = day.sunset {
+            if !isCompact, let sunrise = day.sunrise, let sunset = day.sunset {
                 Label("\(clock(sunrise)) to \(clock(sunset))", systemImage: "sunrise.fill")
                     .font(.subheadline)
                     .foregroundStyle(.subdued)

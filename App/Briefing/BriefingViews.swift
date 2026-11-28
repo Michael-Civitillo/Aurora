@@ -39,7 +39,7 @@ struct BriefingOverlay: View {
             .padding(30)
             .frame(maxWidth: 760)
             .hubCard(tint: .grape)
-            .padding(40)
+            .adaptivePadding(40)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("briefing")
         }
@@ -52,14 +52,17 @@ struct BriefingSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle("Read it aloud each morning", isOn: hub.binding(\.briefing.speaksAloud))
-                if hub.settings.briefing.speaksAloud {
-                    DatePicker("At", selection: hub.timeOfDay(\.briefing.minuteOfDay), displayedComponents: .hourAndMinute)
-                    Toggle("Weekdays only", isOn: hub.binding(\.briefing.weekdaysOnly))
+            // A phone in a pocket shouldn't start talking; there, the briefing plays on request.
+            if !hub.isPhone {
+                Section {
+                    Toggle("Read it aloud each morning", isOn: hub.binding(\.briefing.speaksAloud))
+                    if hub.settings.briefing.speaksAloud {
+                        DatePicker("At", selection: hub.timeOfDay(\.briefing.minuteOfDay), displayedComponents: .hourAndMinute)
+                        Toggle("Weekdays only", isOn: hub.binding(\.briefing.weekdaysOnly))
+                    }
+                } footer: {
+                    Text("While Aurora is on screen, it says good morning and reads the day: the weather, what's on the calendar, a park day, dinner, and the next countdown. Keep the iPad's volume up.")
                 }
-            } footer: {
-                Text("While Aurora is on screen, it says good morning and reads the day: the weather, what's on the calendar, a park day, dinner, and the next countdown. Keep the iPad's volume up.")
             }
 
             Section {
