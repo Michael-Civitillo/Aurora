@@ -42,6 +42,8 @@ protocol HubModule: AnyObject {
     func start()
     /// Called when the app leaves the screen or the tile is switched off.
     func stop()
+    /// Fetches the tile's data again now, for pull to refresh.
+    func refresh() async
 }
 
 extension HubModule {
@@ -52,6 +54,7 @@ extension HubModule {
     func ambient() -> AnyView? { nil }
     func start() {}
     func stop() {}
+    func refresh() async {}
 }
 
 @MainActor

@@ -95,7 +95,7 @@ struct AlertBanner: View {
                         .font(.headline)
                 }
                 .foregroundStyle(alert.severity.textColor)
-                .padding(.horizontal, 22)
+                .padding(.horizontal, sizeClass == .compact ? 16 : 22)
                 .padding(.vertical, 14)
                 .background {
                     let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)

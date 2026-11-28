@@ -23,6 +23,10 @@ final class WeatherModule: HubModule {
     func detail() -> AnyView { AnyView(WeatherDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(WeatherSettingsView(store: store)) }
     func start() { store.start() }
+    func refresh() async {
+        _ = await store.refresh()
+        _ = await store.refreshAlerts()
+    }
     func stop() { store.stop() }
 
     func banner() -> AnyView? {

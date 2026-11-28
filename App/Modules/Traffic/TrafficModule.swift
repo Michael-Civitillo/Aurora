@@ -23,6 +23,7 @@ final class TrafficModule: HubModule {
     func detail() -> AnyView { AnyView(TrafficDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(TrafficSettingsView(store: store)) }
     func start() { store.start() }
+    func refresh() async { _ = await store.refresh() }
     func stop() { store.stop() }
 }
 
@@ -203,19 +204,21 @@ final class TrafficStore {
         }
     }
 
-    /// Looks up where this iPad is, at most once a day: the hub does not move.
+    /// Looks up where the device is: at most once a day on an iPad, since the hub does
+    /// not move, and every ten minutes on a phone, which goes where the family goes.
     private func findHomeIfNeeded() async {
         guard usesDeviceLocation, !hub.isDemo else { return }
         locationStatus = finder.status
         guard locationStatus == .authorizedWhenInUse || locationStatus == .authorizedAlways else { return }
-        if let foundAt = homeFoundAt, home != nil, Date().timeIntervalSince(foundAt) < 86_400 { return }
+        let maxAge: TimeInterval = hub.isPhone ? 600 : 86_400
+        if let foundAt = homeFoundAt, home != nil, Date().timeIntervalSince(foundAt) < maxAge { return }
         guard let location = try? await finder.location() else { return }
         homeFoundAt = Date()
         let moved = home.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: location) > 200 } ?? true
         guard moved else { return }
         let place = Place(
             id: "this-ipad",
-            name: "Home",
+            name: hub.isPhone ? "You" : "Home",
             latitude: location.coordinate.latitude,
             longitude: location.coordinate.longitude,
             timeZoneID: TimeZone.current.identifier

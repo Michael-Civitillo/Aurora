@@ -184,12 +184,16 @@ struct CrowdDayList: View {
 /// crowd level. Tapping a square says more.
 struct CrowdCalendarView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let store: ParksStore
     let now: Date
     @State private var picked: CrowdEstimate?
 
     private static let dayCount = 14
-    private static let cellWidth: CGFloat = 66
+
+    private var isCompact: Bool { sizeClass == .compact }
+
+    private var cellWidth: CGFloat { isCompact ? 54 : 66 }
 
     var body: some View {
         let today = LocalDay(now, in: .current)
@@ -216,9 +220,10 @@ struct CrowdCalendarView: View {
                     ForEach(rows) { row in
                         GridRow {
                             Text(ParkDayFinder.shortName(row.park.name))
-                                .font(.headline)
+                                .font(isCompact ? .subheadline.weight(.semibold) : .headline)
                                 .lineLimit(2)
-                                .frame(width: 150, alignment: .leading)
+                                .minimumScaleFactor(0.85)
+                                .frame(width: isCompact ? 92 : 150, alignment: .leading)
                             ForEach(row.estimates, id: \.day) { estimate in
                                 cell(estimate, park: row.park)
                             }
@@ -245,7 +250,7 @@ struct CrowdCalendarView: View {
     }
 
     private var legend: some View {
-        HStack(spacing: 8) {
+        FlowLayout(spacing: 8) {
             ForEach(CrowdLevel.allCases, id: \.self) { level in
                 CrowdBadge(level: level)
             }
@@ -261,7 +266,7 @@ struct CrowdCalendarView: View {
                 .font(.headline)
                 .monospacedDigit()
         }
-        .frame(width: Self.cellWidth)
+        .frame(width: cellWidth)
     }
 
     private func cell(_ estimate: CrowdEstimate, park: FollowedPark) -> some View {
@@ -279,7 +284,7 @@ struct CrowdCalendarView: View {
                     .minimumScaleFactor(0.8)
             }
             .foregroundStyle(level.usesDarkContent ? Color.black.opacity(0.75) : Color.white)
-            .frame(width: Self.cellWidth, height: 54)
+            .frame(width: cellWidth, height: 54)
             .background {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(level.color.opacity(estimate.isFromQueueTimes ? 1 : 0.5))
@@ -297,6 +302,8 @@ struct CrowdCalendarView: View {
                 queueTimesPage: store.queueTimesNumber(for: park).map(QueueTimes.calendarPage(park:))
             )
             .hubAppearance(hub.theme)
+            // A phone would otherwise show these few lines on a sheet the height of the screen.
+            .presentationCompactAdaptation(.popover)
         }
     }
 }

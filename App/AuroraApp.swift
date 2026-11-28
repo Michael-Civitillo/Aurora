@@ -43,11 +43,13 @@ struct RootView: View {
                 }
                 .animation(.easeInOut(duration: 0.4), value: hub.speaker.text)
             }
-            .fullScreenCover(item: $bindableHub.openModule) { reference in
-                ModuleScreen(moduleID: reference.id)
-                    .environment(hub)
-                    .hubAppearance(hub.theme)
-                    .nightDimming()
+            // A tile's screen covers an iPad's board. On a phone it is a sheet, which a
+            // swipe down closes, as phone screens do.
+            .fullScreenCover(item: hub.isPhone ? .constant(nil) : $bindableHub.openModule) { reference in
+                moduleScreen(reference)
+            }
+            .sheet(item: hub.isPhone ? $bindableHub.openModule : .constant(nil)) { reference in
+                moduleScreen(reference)
             }
             .fullScreenCover(isPresented: emergencyBinding) {
                 // Never dimmed: it may be read during a phone call at night.
@@ -77,6 +79,13 @@ struct RootView: View {
                 default: break
                 }
             }
+    }
+
+    private func moduleScreen(_ reference: ModuleReference) -> some View {
+        ModuleScreen(moduleID: reference.id)
+            .environment(hub)
+            .hubAppearance(hub.theme)
+            .nightDimming()
     }
 
     private var emergencyBinding: Binding<Bool> {

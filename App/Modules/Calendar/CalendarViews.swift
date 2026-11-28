@@ -204,7 +204,7 @@ struct CalendarDetailView: View {
                 }
             } else {
                 CalendarAccessView(service: store.service)
-                    .padding(28)
+                    .adaptivePadding(28)
                     .hubCard()
                     .adaptivePadding(24)
                     .frame(maxWidth: 640, maxHeight: .infinity)
@@ -650,7 +650,7 @@ struct CalendarSettingsView: View {
                 } header: {
                     Text("Calendars to show")
                 } footer: {
-                    Text("Missing a calendar? Add its account in the iPad's Settings under Calendar. For shared Google calendars, also tick them at calendar.google.com/calendar/syncselect. Calendars used for Meals or Countdowns show on those tiles instead.")
+                    Text("Missing a calendar? Add its account in the \(ThisDevice.name)'s Settings under Calendar. For shared Google calendars, also tick them at calendar.google.com/calendar/syncselect. Calendars used for Meals or Countdowns show on those tiles instead.")
                 }
 
                 Section("Home board") {

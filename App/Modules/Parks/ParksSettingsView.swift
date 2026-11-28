@@ -47,7 +47,7 @@ struct ParksSettingsView: View {
             } header: {
                 Text("Typical waits")
             } footer: {
-                Text("While Aurora is on screen, it notes every ride's wait each quarter hour and learns the usual wait for each hour, keeping weekdays and weekends apart. Parks that don't publish predicted waits, such as Universal's, get their best times to ride from this. It stays on this iPad.")
+                Text("While Aurora is on screen, it notes every ride's wait each quarter hour and learns the usual wait for each hour, keeping weekdays and weekends apart. Parks that don't publish predicted waits, such as Universal's, get their best times to ride from this. It stays on this \(ThisDevice.name).")
             }
 
             Section {

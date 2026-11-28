@@ -34,7 +34,7 @@ The screenshots show demo mode: a made-up family, with live weather and waits.
 - **Siri.** Ask "What's happening today in Aurora?", "How long is the drive to Magic Kingdom in Aurora?", "What's the wait for Slinky Dog Dash in Aurora?", "When does Magic Kingdom close in Aurora?", "When are the fireworks at EPCOT in Aurora?", "What's for dinner in Aurora?" or "How many sleeps until Christmas in Aurora?". Settings → Ask Siri lists every question.
 - **Hub mode.** Keeps the screen awake, dims it at night, and returns to the home board when nobody is using it.
 - **Yours to shape.** Switch tiles on and off, reorder them, pick a theme, choose units and a 12 or 24 hour clock.
-- **On iPhone too.** The tiles stack in a list to scroll, each screen fits a phone, and on the emergency page a number calls straight from the phone. The parts that make an iPad a wall display stay on the iPad: keeping the screen awake, dimming at night, the photo frame, and reading the briefing aloud by itself. Each device keeps its own settings.
+- **On iPhone too.** The tiles stack in a list to scroll, pulled down to refresh. Each screen fits a phone and opens as a sheet that a swipe closes, drive times start from wherever the phone is, and on the emergency page a number calls straight from the phone. The parts that make an iPad a wall display stay on the iPad: keeping the screen awake, dimming at night, the photo frame, and reading the briefing aloud by itself. Each device keeps its own settings.
 
 Aurora has no accounts, no server and no analytics. Settings stay on the device.
 

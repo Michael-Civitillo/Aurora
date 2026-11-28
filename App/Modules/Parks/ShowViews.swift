@@ -5,6 +5,7 @@ import SwiftUI
 /// a separately ticketed event, such as a holiday party.
 struct ShowLineupView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let lineup: ShowLineup
     let timeZone: TimeZone
     let now: Date
@@ -36,15 +37,30 @@ struct ShowLineupView: View {
 
     /// A show's name with every time it plays. Shows that have finished for the day fade.
     private func row(_ show: ShowTimes) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(show.name)
-                .font(.title3.weight(.semibold))
-            Spacer(minLength: 12)
-            Text(show.times.map { ClockText.time($0, style: hub.settings.timeStyle, in: timeZone) }.joined(separator: ", "))
-                .font(.headline)
-                .monospacedDigit()
-                .foregroundStyle(.subdued)
-                .multilineTextAlignment(.trailing)
+        let times = show.times.map { ClockText.time($0, style: hub.settings.timeStyle, in: timeZone) }.joined(separator: ", ")
+        return Group {
+            // On a phone a long show name and its times don't fit side by side.
+            if sizeClass == .compact {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(show.name)
+                        .font(.headline)
+                    Text(times)
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.subdued)
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 14) {
+                    Text(show.name)
+                        .font(.title3.weight(.semibold))
+                    Spacer(minLength: 12)
+                    Text(times)
+                        .font(.headline)
+                        .monospacedDigit()
+                        .foregroundStyle(.subdued)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
         }
         .opacity(show.times.allSatisfy { $0 < now } ? 0.45 : 1)
     }

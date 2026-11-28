@@ -84,7 +84,7 @@ struct EmergencySettingsView: View {
             } header: {
                 Text("Notes for the sitter")
             } footer: {
-                Text("Emergency info is kept on this iPad only, and Aurora never sends it anywhere. Anyone at the iPad can see it.")
+                Text("Emergency info is kept on this \(ThisDevice.name) only, and Aurora never sends it anywhere. Anyone using the \(ThisDevice.name) can see it.")
             }
         }
         .navigationTitle("Emergency info")

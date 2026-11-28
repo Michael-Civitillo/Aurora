@@ -1,3 +1,4 @@
+import UIKit
 import AuroraCore
 import Foundation
 
@@ -69,5 +70,13 @@ extension LocalDay {
     /// Today on this iPad.
     static var today: LocalDay {
         LocalDay(Date(), in: .current)
+    }
+}
+
+/// The kind of device Aurora is on, for text that names it: "this iPad", "this iPhone".
+@MainActor
+enum ThisDevice {
+    static var name: String {
+        UIDevice.current.userInterfaceIdiom == .phone ? "iPhone" : "iPad"
     }
 }

@@ -303,7 +303,7 @@ struct CalendarAccessView: View {
             case .notAsked:
                 Text("See everyone's plans here.")
                     .font(isCompact ? .headline : .title2.weight(.bold))
-                Text("Aurora shows the calendars already on this iPad. Add your Google or iCloud account in the iPad's Settings, then connect.")
+                Text("Aurora shows the calendars already on this \(ThisDevice.name). Add your Google or iCloud account in the \(ThisDevice.name)'s Settings, then connect.")
                     .font(.subheadline)
                     .foregroundStyle(.subdued)
                 Button("Connect Calendar") {
@@ -314,7 +314,7 @@ struct CalendarAccessView: View {
             case .writeOnly, .denied:
                 Text("Calendar access is off.")
                     .font(isCompact ? .headline : .title2.weight(.bold))
-                Text("Allow full access for Aurora in the iPad's Settings to show events here.")
+                Text("Allow full access for Aurora in the \(ThisDevice.name)'s Settings to show events here.")
                     .font(.subheadline)
                     .foregroundStyle(.subdued)
                 Button("Open Settings") {

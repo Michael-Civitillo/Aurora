@@ -126,7 +126,7 @@ struct RideDetailView: View {
                     .hubCard()
                 }
 
-                Text("Predictions are unofficial and come from ThemeParks.wiki. Typical waits are learned on this iPad.")
+                Text("Predictions are unofficial and come from ThemeParks.wiki. Typical waits are learned on this \(ThisDevice.name).")
                     .font(.footnote)
                     .foregroundStyle(.subdued)
             }
@@ -176,7 +176,7 @@ struct RideDetailView: View {
             return "Sample waits for demo mode."
         }
         let days = store.history.dayCount
-        return "Learned on this iPad from \(days) \(days == 1 ? "day" : "days") of waits."
+        return "Learned on this \(ThisDevice.name) from \(days) \(days == 1 ? "day" : "days") of waits."
     }
 
     /// Single rider, return times, paid line-skipping, and show times.
