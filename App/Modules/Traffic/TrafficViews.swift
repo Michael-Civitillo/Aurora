@@ -25,10 +25,10 @@ extension TrafficLevel {
 // MARK: Badge and row
 
 /// The drive time in a colored block: green when the roads are clear, yellow when slow,
-/// red when heavy.
+/// red when heavy, and blue with no usual drive to compare against.
 struct DriveBadge: View {
     let estimate: DriveEstimate?
-    let level: TrafficLevel
+    let level: TrafficLevel?
     var isCompact = false
 
     var body: some View {
@@ -42,9 +42,16 @@ struct DriveBadge: View {
         }
         .foregroundStyle(estimate == nil ? AnyShapeStyle(.subdued) : AnyShapeStyle(Color.black.opacity(0.8)))
         .frame(width: isCompact ? 58 : 68, height: isCompact ? 46 : 54)
-        .background(estimate == nil ? Color.gray.opacity(0.28) : level.color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(estimate == nil ? Color.gray.opacity(0.28) : (level?.color ?? Color(PaletteColor.sky)), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(estimate.map { "\(DriveText.duration($0.seconds)) drive, \(level.label.lowercased()) traffic" } ?? "No drive time yet")
+        .accessibilityLabel(voiceOverLabel)
+    }
+
+    private var voiceOverLabel: String {
+        guard let estimate else { return "No drive time yet" }
+        let drive = "\(DriveText.duration(estimate.seconds)) drive"
+        guard let level else { return drive }
+        return "\(drive), \(level.label.lowercased()) traffic"
     }
 }
 
@@ -58,18 +65,22 @@ struct DriveRow: View {
 
     var body: some View {
         let estimate = store.estimates[park.id]
-        let level = estimate.map { store.level(for: $0) } ?? .clear
+        let level = estimate.flatMap { store.level(for: $0) }
         HStack(spacing: 14) {
             DriveBadge(estimate: estimate, level: level, isCompact: isCompact)
             VStack(alignment: .leading, spacing: 3) {
                 Text(ParkDayFinder.shortName(park.name))
                     .font(isCompact ? .headline : .title3.weight(.semibold))
                     .lineLimit(1)
-                if let detail = detail(estimate) {
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(level == .clear ? AnyShapeStyle(.subdued) : AnyShapeStyle(.ink(level.color)))
-                        .lineLimit(sizeClass == .compact && !isCompact ? 2 : 1)
+                if let estimate {
+                    if isCompact {
+                        detailText(estimate, level: level, now: Date())
+                    } else {
+                        // The arrival time moves on with the clock.
+                        TimelineView(.everyMinute) { timeline in
+                            detailText(estimate, level: level, now: timeline.date)
+                        }
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -77,12 +88,27 @@ struct DriveRow: View {
         .contentShape(Rectangle())
     }
 
+    @ViewBuilder
+    private func detailText(_ estimate: DriveEstimate, level: TrafficLevel?, now: Date) -> some View {
+        if let detail = detail(estimate, now: now) {
+            Text(detail)
+                .font(.subheadline)
+                .foregroundStyle(detailStyle(level))
+                .lineLimit(sizeClass == .compact && !isCompact ? 2 : 1)
+        }
+    }
+
+    /// Plain, unless the drive is slower than usual.
+    private func detailStyle(_ level: TrafficLevel?) -> AnyShapeStyle {
+        guard let level, level != .clear else { return AnyShapeStyle(.subdued) }
+        return AnyShapeStyle(.ink(level.color))
+    }
+
     /// How much slower than usual, and on the full screen the distance and arrival time.
-    private func detail(_ estimate: DriveEstimate?) -> String? {
-        guard let estimate else { return nil }
+    private func detail(_ estimate: DriveEstimate, now: Date) -> String? {
         let delay = DriveText.delay(seconds: estimate.seconds, usual: store.usual(for: park.id))
         guard !isCompact else { return delay }
-        let arrival = ClockText.time(Date().addingTimeInterval(estimate.seconds), style: hub.settings.timeStyle)
+        let arrival = ClockText.time(now.addingTimeInterval(estimate.seconds), style: hub.settings.timeStyle)
         return [DriveText.distance(estimate.meters, in: hub.settings.units), "arrive \(arrival) if you leave now", delay]
             .compactMap { $0 }
             .joined(separator: "  ·  ")
@@ -205,10 +231,13 @@ struct TrafficDetailView: View {
                     }
                     .adaptivePadding(24)
                 }
-                .refreshable { await store.refresh() }
-                .task(id: selectedPark?.id) {
+                .refreshable { await store.refreshNow() }
+                .task(id: RouteKey(parkID: selectedPark?.id, start: home)) {
                     guard let park = selectedPark else { return }
-                    route = await store.route(to: park)
+                    let found = await store.route(to: park)
+                    // Another park, or a new start, has taken over while this one ran.
+                    guard !Task.isCancelled else { return }
+                    route = found
                 }
             } else if store.parks.isEmpty {
                 ContentUnavailableView(
@@ -232,6 +261,12 @@ struct TrafficDetailView: View {
     private var selectedPark: FollowedPark? {
         store.parks.first { $0.id == selectedParkID } ?? store.parks.first
     }
+
+    /// What the route on the map is for: a new park or a new start needs a new route.
+    private struct RouteKey: Hashable {
+        let parkID: String?
+        let start: Place
+    }
 }
 
 /// Home and the route to a park.
@@ -254,16 +289,12 @@ struct RouteMapView: UIViewRepresentable {
         map.preferredConfiguration = configuration
         map.isRotateEnabled = false
         map.isPitchEnabled = false
-        let center = CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)
-        map.setRegion(MKCoordinateRegion(center: center, latitudinalMeters: 60_000, longitudinalMeters: 60_000), animated: false)
-        let pin = MKPointAnnotation()
-        pin.coordinate = center
-        pin.title = home.name
-        map.addAnnotation(pin)
+        context.coordinator.showStart(home, on: map)
         return map
     }
 
     func updateUIView(_ map: MKMapView, context: Context) {
+        context.coordinator.showStart(home, on: map)
         context.coordinator.show(route, destinationName: destinationName, on: map)
     }
 
@@ -271,6 +302,28 @@ struct RouteMapView: UIViewRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate {
         private var shown: MKRoute?
         private var destinationPin: MKPointAnnotation?
+        private var shownStart: Place?
+        private var startPin: MKPointAnnotation?
+
+        /// Pins where drives start, which moves with a phone, and centers on it while no
+        /// route shows.
+        func showStart(_ start: Place, on map: MKMapView) {
+            guard start != shownStart else { return }
+            let isFirst = shownStart == nil
+            shownStart = start
+            if let startPin {
+                map.removeAnnotation(startPin)
+            }
+            let center = CLLocationCoordinate2D(latitude: start.latitude, longitude: start.longitude)
+            let pin = MKPointAnnotation()
+            pin.coordinate = center
+            pin.title = start.name
+            map.addAnnotation(pin)
+            startPin = pin
+            if shown == nil {
+                map.setRegion(MKCoordinateRegion(center: center, latitudinalMeters: 60_000, longitudinalMeters: 60_000), animated: !isFirst)
+            }
+        }
 
         func show(_ route: MKRoute?, destinationName: String?, on map: MKMapView) {
             guard route !== shown else { return }
@@ -379,7 +432,11 @@ struct TrafficSettingsView: View {
             // Wait for a pause in typing before searching.
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            results = await store.searchAddresses(query)
+            let searched = query
+            let found = await store.searchAddresses(searched)
+            // The text changed, or a place was picked, while the search ran.
+            guard !Task.isCancelled, query == searched else { return }
+            results = found
         }
     }
 
@@ -390,7 +447,7 @@ struct TrafficSettingsView: View {
                 if isOn {
                     store.useDeviceLocation()
                 } else {
-                    hub.update { $0.traffic.usesDeviceLocation = false }
+                    store.stopUsingDeviceLocation()
                 }
             }
         )

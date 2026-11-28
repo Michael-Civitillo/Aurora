@@ -250,6 +250,14 @@ public struct ParkSchedule: Identifiable, Hashable, Codable, Sendable {
         entries.first { $0.day == day && $0.kind == .operating }
     }
 
+    /// The regular hours that count as today's at `date`: the ones the park is open in,
+    /// which belong to the day before when the park closes after midnight, otherwise the
+    /// hours of the park's own date.
+    public func currentOperatingHours(at date: Date) -> ParkHours? {
+        entries.first { $0.kind == .operating && $0.opens <= date && date < $0.closes }
+            ?? operatingHours(on: parkDay(at: date))
+    }
+
     /// Early entry, extended evenings and ticketed events on `day`, earliest first.
     public func extras(on day: LocalDay) -> [ParkHours] {
         entries.filter { $0.day == day && $0.kind != .operating }.sorted { $0.opens < $1.opens }

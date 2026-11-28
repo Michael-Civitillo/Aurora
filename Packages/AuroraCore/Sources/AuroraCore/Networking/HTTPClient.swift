@@ -66,28 +66,37 @@ public struct URLSessionHTTPClient: HTTPClient {
         self.accept = accept
     }
 
+    /// Throws `CancellationError` when the task is cancelled, as when the app leaves the
+    /// screen, so callers can tell that apart from a network failure.
     public func get(_ url: URL) async throws -> HTTPResponse {
+        try Task.checkCancellation()
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(accept, forHTTPHeaderField: "Accept")
 
         let running = RunningTask()
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<HTTPResponse, any Error>) in
-                let task = session.dataTask(with: request) { data, response, error in
-                    if let error {
-                        continuation.resume(throwing: FeedError.offline(error.localizedDescription))
-                    } else if let http = response as? HTTPURLResponse {
-                        continuation.resume(returning: HTTPResponse(statusCode: http.statusCode, data: data ?? Data()))
-                    } else {
-                        continuation.resume(throwing: FeedError.offline("No HTTP response"))
+        do {
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<HTTPResponse, any Error>) in
+                    let task = session.dataTask(with: request) { data, response, error in
+                        if let error {
+                            continuation.resume(throwing: FeedError.offline(error.localizedDescription))
+                        } else if let http = response as? HTTPURLResponse {
+                            continuation.resume(returning: HTTPResponse(statusCode: http.statusCode, data: data ?? Data()))
+                        } else {
+                            continuation.resume(throwing: FeedError.offline("No HTTP response"))
+                        }
                     }
+                    running.start(task)
                 }
-                running.start(task)
+            } onCancel: {
+                running.cancel()
             }
-        } onCancel: {
-            running.cancel()
+        } catch {
+            // A request cut short on purpose is not a network failure.
+            if Task.isCancelled { throw CancellationError() }
+            throw error
         }
     }
 }

@@ -46,9 +46,13 @@ extension CrowdLevel {
         Color(palette)
     }
 
-    /// Whether text and symbols on a square of this color should be dark.
-    var usesDarkContent: Bool {
-        palette.rgb.prefersDarkText
+    /// Whether text and symbols on a square of this color should be dark, judged on the
+    /// color as drawn: laid at `opacity` over a card of a dark or light theme.
+    func usesDarkContent(opacity: Double, isDark: Bool) -> Bool {
+        let card = isDark ? CardSurface.dark : CardSurface.light
+        let fill = card.mixed(with: palette.rgb, amount: opacity)
+        // Dark content is black at 0.75 opacity.
+        return fill.mixed(with: .black, amount: 0.75).contrast(with: fill) > RGBColor.white.contrast(with: fill)
     }
 
     /// More people as it gets busier: one walking figure when very quiet, a crowd when
@@ -86,6 +90,14 @@ struct QueueTimesCredit: View {
         .font(.footnote)
         .foregroundStyle(.subdued)
         .accessibilityLabel("Crowd levels from Queue-Times.com. Opens the site.")
+    }
+}
+
+extension HubModel {
+    /// Whether any of these days' crowd levels on the calendar came from Queue-Times, so
+    /// the screen showing them credits it.
+    func crowdsUseQueueTimes(on days: [LocalDay], today: LocalDay) -> Bool {
+        days.contains { parkCrowds(on: $0, today: today)?.usesQueueTimes == true }
     }
 }
 
@@ -139,7 +151,8 @@ struct CrowdDot: View {
     }
 }
 
-/// Each park's crowd on one day, for the month view's day panel.
+/// Each park's crowd on one day, for the month view's day panel. The month grid credits
+/// Queue-Times for every day it shows, this one included.
 struct CrowdDayList: View {
     let crowds: ParkCrowds
 
@@ -171,9 +184,6 @@ struct CrowdDayList: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            if crowds.usesQueueTimes {
-                QueueTimesCredit()
-            }
         }
     }
 }
@@ -185,6 +195,7 @@ struct CrowdDayList: View {
 struct CrowdCalendarView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.colorScheme) private var colorScheme
     let store: ParksStore
     let now: Date
     @State private var picked: CrowdEstimate?
@@ -249,12 +260,15 @@ struct CrowdCalendarView: View {
         }
     }
 
+    /// The key to the colors. VoiceOver reads it once as a key, not as four forecasts.
     private var legend: some View {
         FlowLayout(spacing: 8) {
             ForEach(CrowdLevel.allCases, id: \.self) { level in
                 CrowdBadge(level: level)
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Crowd levels, quietest to busiest: " + CrowdLevel.allCases.map(\.label).joined(separator: ", "))
     }
 
     private func dayHeader(_ day: LocalDay, today: LocalDay) -> some View {
@@ -271,6 +285,9 @@ struct CrowdCalendarView: View {
 
     private func cell(_ estimate: CrowdEstimate, park: FollowedPark) -> some View {
         let level = estimate.level
+        // Aurora's own estimates are paler, so their content is picked for the paler color.
+        let opacity = estimate.isFromQueueTimes ? 1.0 : 0.5
+        let isDarkContent = level.usesDarkContent(opacity: opacity, isDark: colorScheme == .dark)
         return Button {
             picked = estimate
         } label: {
@@ -283,11 +300,11 @@ struct CrowdCalendarView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(level.usesDarkContent ? Color.black.opacity(0.75) : Color.white)
+            .foregroundStyle(isDarkContent ? Color.black.opacity(0.75) : Color.white)
             .frame(width: cellWidth, height: 54)
             .background {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(level.color.opacity(estimate.isFromQueueTimes ? 1 : 0.5))
+                    .fill(level.color.opacity(opacity))
             }
         }
         .buttonStyle(.plain)
@@ -299,7 +316,10 @@ struct CrowdCalendarView: View {
             CrowdReasons(
                 estimate: estimate,
                 parkName: park.name,
-                queueTimesPage: store.queueTimesNumber(for: park).map(QueueTimes.calendarPage(park:))
+                // The month of the day tapped, which may be next month.
+                queueTimesPage: store.queueTimesNumber(for: park).map {
+                    QueueTimes.calendarURL(park: $0, year: estimate.day.year, month: estimate.day.month)
+                }
             )
             .hubAppearance(hub.theme)
             // A phone would otherwise show these few lines on a sheet the height of the screen.

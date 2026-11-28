@@ -107,10 +107,16 @@ public struct WaitHistory: Hashable, Codable, Sendable {
     public func typicalWaits(rideID: String, on day: LocalDay, timeZone: TimeZone, minimumSamples: Int = 3) -> [WaitForecastPoint] {
         guard let record = rides[rideID] else { return [] }
         let cells = Self.isWeekend(day) ? record.weekend : record.weekday
-        let start = day.start(in: timeZone)
+        // Hours are read off the clock, so a day when the clocks change still gets each
+        // hour at its own time. An hour the clocks skip that day is left out.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
         return cells.enumerated().compactMap { hour, cell in
-            guard cell.count >= max(1, minimumSamples), let average = cell.average else { return nil }
-            return WaitForecastPoint(time: start.addingTimeInterval(Double(hour) * 3600), waitMinutes: average)
+            guard cell.count >= max(1, minimumSamples), let average = cell.average,
+                  let time = calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: hour)),
+                  calendar.component(.hour, from: time) == hour
+            else { return nil }
+            return WaitForecastPoint(time: time, waitMinutes: average)
         }
     }
 

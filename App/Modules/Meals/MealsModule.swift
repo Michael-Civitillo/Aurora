@@ -45,7 +45,7 @@ final class MealStore {
 
     init(hub: HubModel) {
         self.hub = hub
-        hub.calendarService.onChange { [weak self] in self?.reload() }
+        hub.calendarService.onChange(module: "meals") { [weak self] in self?.reload() }
     }
 
     var service: CalendarService {
@@ -56,10 +56,17 @@ final class MealStore {
         hub.settings.meals.calendarID
     }
 
-    /// The meal to feature for today, usually dinner.
+    /// Tonight's dinner, if one is planned.
     var tonight: AgendaEvent? {
         guard let today = days.first, today.day == LocalDay.today else { return nil }
-        return MealPlan.headline(for: today, timeZone: .current)
+        return MealPlan.dinner(for: today, timeZone: .current)
+    }
+
+    /// True when the chosen calendar is no longer on this device, for instance after its
+    /// account was removed and added again.
+    var isCalendarMissing: Bool {
+        guard let calendarID, service.access == .granted, !service.isDemo else { return false }
+        return !service.calendars.contains { $0.id == calendarID }
     }
 
     func reload() {
@@ -90,6 +97,8 @@ struct MealsTile: View {
                 CalendarAccessHint(service: store.service, purpose: "meals")
             } else if store.calendarID == nil {
                 TileHint(text: "Pick your meals calendar in Settings. Each event in it is a meal.")
+            } else if store.isCalendarMissing {
+                TileHint(text: "Your meals calendar is no longer on this \(ThisDevice.name). Choose it again in Settings.")
             } else {
                 ViewThatFits(in: .vertical) {
                     summary(laterDays: 4)
@@ -185,6 +194,17 @@ struct MealsDetailView: View {
                 }
                 .hubCard()
                 .adaptivePadding(24)
+            } else if store.isCalendarMissing {
+                ContentUnavailableView {
+                    Label("Meals calendar not found", systemImage: "fork.knife")
+                } description: {
+                    Text("Your meals calendar is no longer on this \(ThisDevice.name). Choose it again in Settings.")
+                } actions: {
+                    Button("Open Settings") { hub.openSettings() }
+                        .buttonStyle(.borderedProminent)
+                }
+                .hubCard()
+                .adaptivePadding(24)
             } else {
                 TimelineView(.everyMinute) { timeline in
                     plan(today: LocalDay(timeline.date, in: .current))
@@ -198,7 +218,7 @@ struct MealsDetailView: View {
                 } label: {
                     Label("Add meal", systemImage: "plus")
                 }
-                .disabled(store.calendarID == nil || store.service.access != .granted || hub.isDemo)
+                .disabled(store.calendarID == nil || store.isCalendarMissing || store.service.access != .granted || hub.isDemo)
             }
         }
         .eventEditor($editor, service: store.service)
@@ -272,12 +292,19 @@ struct MealsSettingsView: View {
                 Section {
                     Picker("Meals calendar", selection: mealsCalendar) {
                         Text("None").tag(String?.none)
+                        if store.isCalendarMissing, let missingID = store.calendarID {
+                            Text("Missing calendar").tag(String?.some(missingID))
+                        }
                         ForEach(store.service.calendars) { calendar in
                             Text("\(calendar.title) (\(calendar.account))").tag(String?.some(calendar.id))
                         }
                     }
                 } footer: {
-                    Text("Each event in this calendar is a meal: all-day for the night's dinner, or at a time for breakfast and lunch. It stays off the Calendar tile. Start a meal's name with an emoji, such as 🌮 Taco night, to give it a picture.")
+                    if store.isCalendarMissing {
+                        Text("The meals calendar chosen before is no longer on this \(ThisDevice.name), perhaps because its account was removed and added again. Choose it again here.")
+                    } else {
+                        Text("Each event in this calendar is a meal: all-day for the night's dinner, or at a time for breakfast and lunch. It stays off the Calendar tile. Start a meal's name with an emoji, such as 🌮 Taco night, to give it a picture.")
+                    }
                 }
             } else {
                 Section {

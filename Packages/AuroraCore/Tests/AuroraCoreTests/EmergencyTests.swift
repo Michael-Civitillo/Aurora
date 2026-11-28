@@ -20,12 +20,48 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         #expect(PhoneNumber.callURL("none") == nil)
     }
 
+    @Test func extensionsAndPausesAreLeftForTheSitter() {
+        #expect(PhoneNumber.dialable("(407) 555-0142 ext. 12") == "4075550142")
+        #expect(PhoneNumber.dialable("407-555-0142 x12") == "4075550142")
+        #expect(PhoneNumber.dialable("407-555-0142X12") == "4075550142")
+        #expect(PhoneNumber.dialable("+1 407 555 0142 extension 12") == "+14075550142")
+        #expect(PhoneNumber.dialable("4075550142;12") == "4075550142")
+        #expect(PhoneNumber.dialable("407-555-0142, 3") == "4075550142")
+        #expect(PhoneNumber.callURL("(407) 555-0142 ext. 12")?.absoluteString == "tel:4075550142")
+        #expect(!PhoneNumber.dialsEveryDigit("(407) 555-0142 ext. 12"))
+        #expect(PhoneNumber.dialsEveryDigit("+1 (407) 555-0142"))
+        #expect(!PhoneNumber.dialsEveryDigit("Ask next door"))
+    }
+
+    @Test func textThatIsNotOneNumberIsNotDialed() {
+        #expect(PhoneNumber.dialable("1-800-FLOWERS") == nil)
+        #expect(PhoneNumber.dialable("*67 407 555 0142") == nil)
+        #expect(PhoneNumber.dialable("#31#") == nil)
+        #expect(PhoneNumber.dialable("911 or 112") == nil)
+        #expect(PhoneNumber.dialable("407-555-0142 / 407-555-0199") == nil)
+        #expect(PhoneNumber.dialable("407 555+0142") == nil)
+        #expect(PhoneNumber.dialable("help") == nil)
+        #expect(PhoneNumber.callURL("911 or 112") == nil)
+    }
+
+    @Test func aCountryCodeDropsTheTrunkZero() {
+        #expect(PhoneNumber.dialable("+44 (0)20 7946 0958") == "+442079460958")
+        #expect(!PhoneNumber.dialsEveryDigit("+44 (0)20 7946 0958"))
+        // Without a country code the 0 is part of the number.
+        #expect(PhoneNumber.dialable("(0)20 7946 0958") == "02079460958")
+    }
+
+    @Test func aNumberCopiedFromContactsStillDials() {
+        #expect(PhoneNumber.dialable("\u{202A}+1 (407) 555\u{2011}0142\u{202C}") == "+14075550142")
+        #expect(PhoneNumber.dialable("407\u{00A0}555\u{2013}0142") == "4075550142")
+    }
+
     @Test func aNewPageHasTheHelpLinesAndNothingElse() {
         let info = EmergencyInfo()
         #expect(info.emergencyNumber == "911")
         #expect(info.doctors == [.poisonControl])
         #expect(info.contacts.isEmpty)
-        #expect(!info.isFilledIn)
+        #expect(!info.isFilledIn(for: []))
         #expect(EmergencyContact.poisonControl.phone == "1-800-222-1222")
         #expect(HubSettings().emergency == EmergencyInfo())
     }
@@ -107,31 +143,35 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
     }
 
     @Test func thePageCountsAsFilledInOnceTheFamilyAddsSomething() {
+        let sam = FamilyMember(name: "Sam", emoji: "🚀", color: .ocean)
+        let family = [sam]
         var info = EmergencyInfo()
         info.notes = "   \n"
         info.address = " "
-        info.setHealthNote(HealthNote(memberID: UUID()))
-        #expect(!info.isFilledIn)
+        info.setHealthNote(HealthNote(memberID: sam.id))
+        #expect(!info.isFilledIn(for: family))
 
         var withAddress = info
         withAddress.address = "12 Lake Rd"
-        #expect(withAddress.isFilledIn)
+        #expect(withAddress.isFilledIn(for: family))
 
         var withContact = info
         withContact.contacts = [EmergencyContact(name: "Alex", phone: "407-555-0142")]
-        #expect(withContact.isFilledIn)
+        #expect(withContact.isFilledIn(for: family))
 
         var withDoctor = info
         withDoctor.doctors.append(EmergencyContact(name: "Dr. Lee", phone: "407-555-0110"))
-        #expect(withDoctor.isFilledIn)
+        #expect(withDoctor.isFilledIn(for: family))
 
         var withAllergy = info
-        withAllergy.setHealthNote(HealthNote(memberID: UUID(), allergies: "Peanuts"))
-        #expect(withAllergy.isFilledIn)
+        withAllergy.setHealthNote(HealthNote(memberID: sam.id, allergies: "Peanuts"))
+        #expect(withAllergy.isFilledIn(for: family))
+        // A note about someone no longer in the family does not count.
+        #expect(!withAllergy.isFilledIn(for: []))
 
         var withoutHelpLine = info
         withoutHelpLine.doctors = []
-        #expect(!withoutHelpLine.isFilledIn)
+        #expect(!withoutHelpLine.isFilledIn(for: family))
 
         // Someone added and left empty does not count.
         var withBlanks = info
@@ -139,8 +179,26 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         withBlanks.doctors.append(EmergencyContact(name: "", role: "\n", phone: " "))
         let allBlank = withBlanks.contacts.allSatisfy(\.isBlank)
         #expect(allBlank)
-        #expect(!withBlanks.isFilledIn)
+        #expect(!withBlanks.isFilledIn(for: family))
         #expect(!EmergencyContact(name: "", phone: "911").isBlank)
+    }
+
+    @Test func aDeletedPersonsHealthNoteGoesWithThem() {
+        let mia = FamilyMember(name: "Mia", emoji: "🦄", color: .orchid)
+        let sam = FamilyMember(name: "Sam", emoji: "🚀", color: .ocean)
+        var info = EmergencyInfo()
+        info.setHealthNote(HealthNote(memberID: mia.id, medications: "Inhaler"))
+        info.setHealthNote(HealthNote(memberID: sam.id, allergies: "Peanuts"))
+        // Left behind by someone deleted earlier.
+        info.setHealthNote(HealthNote(memberID: UUID(), allergies: "Cats"))
+
+        info.removeHealthNotes(notIn: [mia])
+        #expect(info.healthNotes.map(\.memberID) == [mia.id])
+        #expect(info.healthNote(for: mia.id)?.medications == "Inhaler")
+        #expect(info.isFilledIn(for: [mia]))
+
+        info.removeHealthNotes(notIn: [])
+        #expect(info.healthNotes.isEmpty)
     }
 
     @Test func clearingTheEmergencyNumberBringsBack911() {

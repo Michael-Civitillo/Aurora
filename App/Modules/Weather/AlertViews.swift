@@ -61,55 +61,71 @@ enum AlertText {
 struct AlertBanner: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
-    let alert: WeatherAlert
-    let timeZone: TimeZone
+    let store: WeatherStore
     let onTap: () -> Void
 
     var body: some View {
+        // The alert is picked again each minute, so one that has ended comes down on time,
+        // even when no refresh gets through.
         TimelineView(.everyMinute) { timeline in
-            Button(action: onTap) {
-                HStack(spacing: 16) {
-                    Image(systemName: alert.kind.symbol)
-                        .font(.system(size: 30, weight: .bold))
-                        .frame(width: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text([alert.event, AlertText.timing(of: alert, now: timeline.date, timeZone: timeZone, style: hub.settings.timeStyle)]
-                            .compactMap { $0 }
-                            .joined(separator: " "))
-                            .font(.title3.weight(.bold))
+            if let alert = store.bannerAlert(at: timeline.date) {
+                button(for: alert, timing: AlertText.timing(of: alert, now: timeline.date, timeZone: timeZone, style: hub.settings.timeStyle))
+            }
+        }
+    }
+
+    /// The board's place's own time.
+    private var timeZone: TimeZone {
+        store.primary?.timeZone ?? .current
+    }
+
+    private func button(for alert: WeatherAlert, timing: String?) -> some View {
+        Button(action: onTap) {
+            HStack(spacing: 16) {
+                Image(systemName: alert.kind.symbol)
+                    .font(.system(size: 30, weight: .bold))
+                    .frame(width: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text([alert.event, timing]
+                        .compactMap { $0 }
+                        .joined(separator: " "))
+                        .font(.title3.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if let area = alert.area {
+                        Text(area)
+                            .font(.subheadline.weight(.medium))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        if let area = alert.area {
-                            Text(area)
-                                .font(.subheadline.weight(.medium))
-                                .lineLimit(1)
-                                .opacity(0.9)
-                        }
+                            .opacity(0.9)
                     }
-                    Spacer(minLength: 8)
-                    if sizeClass != .compact {
-                        Text("Details")
-                            .font(.headline)
-                    }
-                    Image(systemName: "chevron.right")
+                }
+                Spacer(minLength: 8)
+                if sizeClass != .compact {
+                    Text("Details")
                         .font(.headline)
                 }
-                .foregroundStyle(alert.severity.textColor)
-                .padding(.horizontal, sizeClass == .compact ? 16 : 22)
-                .padding(.vertical, 14)
-                .background {
-                    let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    shape
-                        .fill(alert.severity.color)
-                        .overlay {
-                            shape.fill(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
-                        }
-                }
-                .shadow(color: alert.severity.color.opacity(0.4), radius: 14, y: 6)
+                Image(systemName: "chevron.right")
+                    .font(.headline)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Weather warning: \(alert.event). Opens the weather screen.")
+            .foregroundStyle(alert.severity.textColor)
+            .padding(.horizontal, sizeClass == .compact ? 16 : 22)
+            .padding(.vertical, 14)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+                shape
+                    .fill(alert.severity.color)
+                    .overlay {
+                        shape.fill(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    }
+            }
+            .shadow(color: alert.severity.color.opacity(0.4), radius: 14, y: 6)
         }
+        .buttonStyle(.plain)
+        // The same facts as on screen: what, when and where.
+        .accessibilityLabel(["Weather warning: \(alert.event)", timing, alert.area]
+            .compactMap { $0 }
+            .joined(separator: ", "))
+        .accessibilityHint("Opens the weather screen.")
     }
 }
 

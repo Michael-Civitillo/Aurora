@@ -24,7 +24,8 @@ final class CalendarModule: HubModule {
     func detail() -> AnyView { AnyView(CalendarDetailView(store: store)) }
     func settingsPane() -> AnyView? { AnyView(CalendarSettingsView(store: store)) }
     func start() { store.reload() }
-    func refresh() async { store.reload() }
+    /// Asks for a sync of the calendar accounts too, which reloads every tile that shows events.
+    func refresh() async { await store.service.refreshNow() }
 }
 
 /// The events the calendar tile and screen show.
@@ -36,11 +37,12 @@ final class CalendarStore {
 
     private unowned let hub: HubModel
     @ObservationIgnored private var sources: [String: EKEvent] = [:]
-    @ObservationIgnored private var focusDay = LocalDay.today
+    /// A day in the month the calendar screen shows, while it is open. Nil follows today.
+    @ObservationIgnored private var focusDay: LocalDay?
 
     init(hub: HubModel) {
         self.hub = hub
-        hub.calendarService.onChange { [weak self] in self?.reload() }
+        hub.calendarService.onChange(module: "calendar") { [weak self] in self?.reload() }
     }
 
     var service: CalendarService {
@@ -62,9 +64,15 @@ final class CalendarStore {
 
     /// Makes sure the months around `day` are loaded, as the family pages through the calendar.
     func focus(on day: LocalDay) {
-        guard day.firstOfMonth != focusDay.firstOfMonth else { return }
+        guard day.firstOfMonth != focusDay?.firstOfMonth else { return }
         focusDay = day
         reload()
+    }
+
+    /// Lets the loaded months follow today again, once the calendar screen closes. The next
+    /// reload drops the months that were paged to.
+    func clearFocus() {
+        focusDay = nil
     }
 
     func reload() {
@@ -73,8 +81,9 @@ final class CalendarStore {
 
         // Cover the month in focus with a month either side, and always the weeks around today.
         let today = LocalDay.today
-        let first = min(focusDay.firstOfMonth(adding: -1).adding(days: -7), today.adding(days: -7))
-        let last = max(focusDay.firstOfMonth(adding: 2).adding(days: 7), today.adding(days: 60))
+        let focused = focusDay ?? today
+        let first = min(focused.firstOfMonth(adding: -1).adding(days: -7), today.adding(days: -7))
+        let last = max(focused.firstOfMonth(adding: 2).adding(days: 7), today.adding(days: 60))
         let loaded = service.events(from: first, to: last, calendarIDs: shown, family: hub.settings.family)
         sources = loaded.sources
         events = loaded.events

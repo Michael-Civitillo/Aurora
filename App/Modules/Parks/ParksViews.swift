@@ -161,8 +161,9 @@ struct RideRow: View {
         return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
     }
 
+    /// In the park's own time, like the suggestion below it.
     private func clock(_ date: Date) -> String {
-        ClockText.time(date, style: hub.settings.timeStyle)
+        ClockText.time(date, style: hub.settings.timeStyle, in: store.timeZone(for: attraction))
     }
 
     private func suggestionText(_ point: WaitForecastPoint) -> String {
@@ -193,7 +194,10 @@ struct ParksTile: View {
                 favoriteRows
             }
             Spacer(minLength: 0)
-            FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 10 * 60)
+            // With no parks there is nothing to fetch, so no freshness to report.
+            if !store.followedParks.isEmpty {
+                FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 10 * 60)
+            }
         }
     }
 
@@ -327,8 +331,10 @@ struct ParksDetailView: View {
                     } else {
                         parkSection(parkID: selection)
                     }
-                    FreshnessLabel(updated: store.updatedAt, problem: store.problem)
-                        .padding(.top, 4)
+                    if !store.followedParks.isEmpty {
+                        FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+                            .padding(.top, 4)
+                    }
                 }
                 // A fresh list for each tab: rows never carry over from the one before.
                 .id(selection)
@@ -360,7 +366,7 @@ struct ParksDetailView: View {
                 selection = first.id
             }
         }
-        .refreshable { await store.refresh() }
+        .refreshable { await store.refreshNow() }
         .sheet(item: $openRide) { ride in
             RideDetailView(rideID: ride.id, store: store)
                 .environment(hub)
@@ -495,7 +501,7 @@ struct ParkHoursHeader: View {
     private func pills(at now: Date) -> [PillContent] {
         var pills: [PillContent] = []
         if let schedule {
-            if let hours = schedule.operatingHours(on: schedule.parkDay(at: now)) {
+            if let hours = schedule.currentOperatingHours(at: now) {
                 let isOpen = schedule.isOpen(at: now)
                 let range = "\(clock(hours.opens, schedule)) to \(clock(hours.closes, schedule))"
                 pills.append(PillContent(
@@ -519,7 +525,7 @@ struct ParkHoursHeader: View {
     /// Early entry and ticketed events, in the park's own time.
     private func extrasNote(at now: Date) -> String? {
         guard let schedule else { return nil }
-        let extras = schedule.extras(on: schedule.parkDay(at: now))
+        let extras = schedule.extras(on: schedule.currentOperatingHours(at: now)?.day ?? schedule.parkDay(at: now))
         guard !extras.isEmpty else { return nil }
         return extras
             .map { "\($0.label ?? "Special hours") \(clock($0.opens, schedule)) to \(clock($0.closes, schedule))" }

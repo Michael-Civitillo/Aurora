@@ -35,7 +35,8 @@ enum BriefingComposer {
             }
         }
 
-        if enabled.contains("calendar"), let calendar = hub.module(of: CalendarModule.self)?.store {
+        // Without calendar access the calendar is left out, rather than called empty.
+        if enabled.contains("calendar"), hub.calendarService.access == .granted, let calendar = hub.module(of: CalendarModule.self)?.store {
             let today = calendar.days(from: LocalDay(now, in: .current), count: 1).first?.events ?? []
             // The park day has its own sentence, so its event is not read out twice.
             briefing.events = today.filter { $0.title != parkDayTitle }

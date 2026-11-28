@@ -59,16 +59,20 @@ public struct CountdownPhrase: Hashable, Sendable {
 
 public enum Countdowns {
     /// Turns calendar events into countdowns. Every event in a countdown calendar counts.
+    /// A timed event that runs less than three hours into its last day, such as a party
+    /// that ends at 1 AM, ends the day before.
     public static func make(from events: [AgendaEvent], timeZone: TimeZone) -> [Countdown] {
         events.map { event in
             let span = Agenda.daySpan(of: event, timeZone: timeZone)
             let parts = EmojiTitle.split(event.title)
+            let isShortTail = !event.isAllDay && span.last > span.first
+                && event.end.timeIntervalSince(span.last.start(in: timeZone)) < 3 * 3600
             return Countdown(
                 id: event.id,
                 title: parts.title,
                 emoji: parts.emoji,
                 firstDay: span.first,
-                lastDay: span.last,
+                lastDay: isShortTail ? span.last.adding(days: -1) : span.last,
                 color: event.color
             )
         }
@@ -84,11 +88,21 @@ public enum Countdowns {
         return .over
     }
 
-    /// Countdowns that have not finished and start within `days`, soonest first.
+    /// Countdowns that have not finished and start within `days`, soonest first. A
+    /// repeating event, such as a yearly birthday, shows only its next time.
     public static func upcoming(_ countdowns: [Countdown], on today: LocalDay, within days: Int = 366) -> [Countdown] {
-        countdowns
+        var seenSeries = Set<Substring>()
+        return countdowns
             .filter { $0.lastDay >= today && today.days(until: $0.firstDay) <= days }
             .sorted { ($0.firstDay, $0.title.lowercased(), $0.id) < ($1.firstDay, $1.title.lowercased(), $1.id) }
+            .filter { seenSeries.insert(series(of: $0)).inserted }
+    }
+
+    /// The event a countdown comes from. The occurrences of a repeating event have ids
+    /// such as "event|start", which share the part before the last "|".
+    private static func series(of countdown: Countdown) -> Substring {
+        guard let bar = countdown.id.lastIndex(of: "|") else { return Substring(countdown.id) }
+        return countdown.id[..<bar]
     }
 
     public static func phrase(for status: CountdownStatus, unit: CountdownUnit) -> CountdownPhrase {

@@ -165,6 +165,7 @@ struct FamilyDayView: View {
                         } label: {
                             FamilyEventBlock(
                                 event: item.event,
+                                day: day,
                                 isOver: item.event.end <= now,
                                 showsTime: CGFloat(item.endHour - item.startHour) * hourHeight >= 50,
                                 timeStyle: hub.settings.timeStyle
@@ -205,15 +206,17 @@ struct FamilyDayView: View {
         .accessibilityHidden(true)
     }
 
+    /// The wall-clock hour, as events and the now line use, even on a day the clocks change.
     private func hourLabel(_ hour: Int) -> String {
-        let date = day.start(in: .current).addingTimeInterval(Double(hour) * 3600)
-        return ClockText.hour(date, style: hub.settings.timeStyle)
+        ClockText.hour(Date(timeIntervalSince1970: Double(hour) * 3600), style: hub.settings.timeStyle, in: .gmt)
     }
 }
 
 /// A timed event on the family grid, in its owner's color.
 private struct FamilyEventBlock: View {
     let event: AgendaEvent
+    /// The day on display, which an event running over several days may only cover in part.
+    let day: LocalDay
     let isOver: Bool
     let showsTime: Bool
     let timeStyle: TimeStyle
@@ -224,7 +227,7 @@ private struct FamilyEventBlock: View {
                 .font(.headline)
                 .lineLimit(showsTime ? 2 : 1)
             if showsTime {
-                Text("\(ClockText.time(event.start, style: timeStyle)) to \(ClockText.time(event.end, style: timeStyle))")
+                Text(event.times(on: day, style: timeStyle))
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                     .opacity(0.9)

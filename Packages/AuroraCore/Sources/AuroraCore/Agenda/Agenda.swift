@@ -37,6 +37,18 @@ public struct AgendaEvent: Identifiable, Hashable, Sendable {
     }
 }
 
+/// How an event falls on one of the days it touches.
+public enum EventDayPart: Hashable, Sendable {
+    /// The event starts and ends on this day.
+    case whole
+    /// The event starts on this day and ends on a later one.
+    case starts
+    /// The event started on an earlier day and ends on this one.
+    case ends
+    /// The event runs through the whole of this day.
+    case continues
+}
+
 /// One day and the events that touch it.
 public struct AgendaDay: Identifiable, Hashable, Sendable {
     public var day: LocalDay
@@ -88,6 +100,16 @@ public enum Agenda {
         let first = LocalDay(event.start, in: timeZone)
         let lastInstant = max(event.start, event.end.addingTimeInterval(-1))
         return (first, max(first, LocalDay(lastInstant, in: timeZone)))
+    }
+
+    /// How an event falls on `day`, one of the days it touches, for the time shown beside it.
+    public static func part(of event: AgendaEvent, on day: LocalDay, timeZone: TimeZone) -> EventDayPart {
+        let span = daySpan(of: event, timeZone: timeZone)
+        if span.first == span.last { return .whole }
+        if day <= span.first { return .starts }
+        // An event that ends at midnight fills its last day.
+        if day >= span.last, event.end < day.adding(days: 1).start(in: timeZone) { return .ends }
+        return .continues
     }
 
     /// The timed event in progress at `now`, or else the next one to start.

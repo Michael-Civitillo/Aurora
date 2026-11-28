@@ -199,24 +199,77 @@ public struct EmergencyInfo: Hashable, Codable, Sendable {
         }
     }
 
-    /// Whether the family has filled in anything beyond the built-in help line.
-    public var isFilledIn: Bool {
+    /// Removes the notes of people no longer in the family, such as someone just deleted.
+    public mutating func removeHealthNotes(notIn family: [FamilyMember]) {
+        let memberIDs = Set(family.map(\.id))
+        healthNotes.removeAll { !memberIDs.contains($0.memberID) }
+    }
+
+    /// Whether the family has filled in anything beyond the built-in help line. Notes
+    /// about people no longer in the family do not count.
+    public func isFilledIn(for family: [FamilyMember]) -> Bool {
         !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || contacts.contains { !$0.isBlank }
-            || healthNotes.contains { !$0.isEmpty }
+            || !healthSummary(for: family).entries.isEmpty
             || doctors.contains { $0.id != EmergencyContact.poisonControl.id && !$0.isBlank }
             || !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 
 public enum PhoneNumber {
-    /// The number as it is dialed: "+1 (407) 555-0142" becomes "+14075550142". Nil when
-    /// there are no digits at all.
+    /// The number as it is dialed: "+1 (407) 555-0142" becomes "+14075550142". An
+    /// extension or pause, such as "ext. 12", "x12" or ",12", is left for the sitter to
+    /// dial. Nil unless the text is one number in digits: letters, a star code or two
+    /// numbers are not guessed at.
     public static func dialable(_ text: String) -> String? {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let digits = trimmed.filter(\.isASCII).filter(\.isNumber)
+        // Numbers copied from Contacts can carry invisible direction marks.
+        let visible = String(text.unicodeScalars.filter { $0.properties.generalCategory != .format })
+        let trimmed = visible.trimmingCharacters(in: .whitespacesAndNewlines)
+        let international = trimmed.hasPrefix("+")
+        var number = String(beforeExtension(international ? trimmed.dropFirst() : Substring(trimmed)))
+        // "+44 (0)20" leaves out the 0, which is only dialed from inside the country.
+        if international, let trunk = number.range(of: "(0)") {
+            number.removeSubrange(trunk)
+        }
+        var digits = ""
+        for character in number {
+            if character.isASCII, character.isNumber {
+                digits.append(character)
+            } else if !isSeparator(character) {
+                return nil
+            }
+        }
         guard !digits.isEmpty else { return nil }
-        return (trimmed.hasPrefix("+") ? "+" : "") + digits
+        return (international ? "+" : "") + digits
+    }
+
+    /// Whether calling dials every digit typed, with nothing such as an extension left out.
+    public static func dialsEveryDigit(_ text: String) -> Bool {
+        guard let number = dialable(text) else { return false }
+        return number.filter(\.isNumber) == text.filter { $0.isASCII && $0.isNumber }
+    }
+
+    /// The text before an extension or pause: a comma, a semicolon, "#", "x" or "ext".
+    private static func beforeExtension(_ text: Substring) -> Substring {
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            if ",;#".contains(character) { return text[..<index] }
+            if character.isLetter {
+                let word = text[index...].prefix(while: \.isLetter)
+                if ["x", "ext", "extn", "extension"].contains(word.lowercased()) { return text[..<index] }
+                index = word.endIndex
+            } else {
+                index = text.index(after: index)
+            }
+        }
+        return text
+    }
+
+    /// Spaces, dashes, dots and brackets, which only make a number easier to read.
+    private static func isSeparator(_ character: Character) -> Bool {
+        character.isWhitespace || ".()".contains(character)
+            || character.unicodeScalars.allSatisfy { $0.properties.generalCategory == .dashPunctuation }
     }
 
     /// A tel: link, for calling through a paired iPhone.

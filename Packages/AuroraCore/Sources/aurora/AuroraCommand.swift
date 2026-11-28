@@ -57,7 +57,7 @@ struct AuroraCommand {
                 let average = pulse.averageWait.map { "average \($0) min" } ?? "no waits posted"
                 print("\n\(park.name)  (\(average), \(pulse.ridesReporting) reporting, \(pulse.ridesDown) down)")
                 let schedule = schedules.first { $0.id == park.id }
-                let closing = schedule.flatMap { $0.operatingHours(on: $0.parkDay(at: now))?.closes }
+                let closing = schedule.flatMap { $0.currentOperatingHours(at: now)?.closes }
                 for ride in ParkBoard.rows(from: live.attractions, filter: ParkBoardFilter(parkID: park.id)) {
                     var line = "  \(pad(waitText(ride, bands: bands), 12)) \(ride.name)"
                     if let best = RideForecast.suggestion(for: ride, now: now, closing: closing) {
@@ -93,14 +93,14 @@ struct AuroraCommand {
         for destination in ParkCatalog.orlando {
             for schedule in try await provider.schedules(destinationID: destination.id) {
                 let today = schedule.parkDay(at: now)
-                guard let regular = schedule.operatingHours(on: today) else {
+                guard let regular = schedule.currentOperatingHours(at: now) else {
                     print("\(pad(schedule.name, 38)) no hours published for \(today)")
                     continue
                 }
                 let zone = schedule.timeZone
                 var line = "\(pad(schedule.name, 38)) \(clock(regular.opens, zone)) to \(clock(regular.closes, zone))"
                 line += schedule.isOpen(at: now) ? "  (open now)" : "  (closed now)"
-                for extra in schedule.extras(on: today) {
+                for extra in schedule.extras(on: regular.day) {
                     line += "\n\(pad("", 38))   \(extra.label ?? "Event"): \(clock(extra.opens, zone)) to \(clock(extra.closes, zone))"
                 }
                 print(line)
@@ -118,7 +118,10 @@ struct AuroraCommand {
                 let zone = schedule?.timeZone ?? live.timeZone
                 let day = LocalDay(now, in: zone)
                 let events = schedule?.ticketedEvents(on: day) ?? []
-                let lineup = ShowSchedule.lineup(in: live.attractions, parkID: park.id, on: day, timeZone: zone, ticketedEvents: events)
+                let lineup = ShowSchedule.lineup(
+                    in: live.attractions, parkID: park.id, on: day, timeZone: zone, ticketedEvents: events,
+                    opens: schedule?.operatingHours(on: day)?.opens, now: now
+                )
                 print("\n\(park.name)")
                 if !lineup.hasPostedTimes {
                     print("  Show times for today aren't posted yet.")
@@ -146,13 +149,15 @@ struct AuroraCommand {
                 let zone = schedule?.timeZone ?? TimeZone(identifier: "America/New_York")!
                 let today = LocalDay(Date(), in: zone)
                 let days = (0..<14).map { today.adding(days: $0) }
-                // This month's and next month's pages from Queue-Times, which cover the two weeks.
+                // The Queue-Times pages for the months the two weeks fall in, one page a
+                // second apart, as the app reads them.
                 var measured: [LocalDay: QueueTimesDay] = [:]
                 if let number = QueueTimes.knownParks[park.id] {
-                    for month in [today, today.adding(days: 14)].map({ ($0.year, $0.month) }).uniqued() {
+                    for month in days.map({ ($0.year, $0.month) }).uniqued() {
                         for item in (try? await queueTimes.calendar(park: number, year: month.0, month: month.1)) ?? [] {
                             measured[item.day] = item
                         }
+                        try? await Task.sleep(for: .seconds(1))
                     }
                 }
                 print("\n\(park.name)")

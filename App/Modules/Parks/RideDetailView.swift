@@ -52,6 +52,7 @@ struct RideDetailView: View {
         let isLearned = store.forecast(for: ride, at: now).isLearned
         let today = todaysForecast(ride, now: now, zone: zone, closing: closing)
         let typical = store.typicalWaits(for: ride, at: now)
+        let isWeekend = WaitHistory.isWeekend(LocalDay(now, in: zone))
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 18) {
@@ -97,7 +98,7 @@ struct RideDetailView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(WaitHistory.isWeekend(LocalDay(now, in: zone)) ? "Typical waits at weekends" : "Typical waits on weekdays")
+                    Text(isWeekend ? "Typical waits at weekends" : "Typical waits on weekdays")
                         .font(.title3.weight(.bold))
                     if typical.isEmpty {
                         Text(learningNote(ride))
@@ -105,7 +106,7 @@ struct RideDetailView: View {
                     } else {
                         ForecastChart(points: typical, now: now, zone: zone, best: isLearned ? suggestion : nil, thresholds: hub.settings.parks.thresholds)
                             .frame(height: 220)
-                        Text(historyCaption)
+                        Text(historyCaption(ride, isWeekend: isWeekend))
                             .font(.footnote)
                             .foregroundStyle(.subdued)
                     }
@@ -171,12 +172,17 @@ struct RideDetailView: View {
         return prefix + "Aurora notes this ride's wait every 15 minutes while it's on screen. Typical waits show up here after a few days."
     }
 
-    private var historyCaption: String {
+    /// What the chart above rests on: this ride's own readings on this kind of day, not
+    /// every day the history has.
+    private func historyCaption(_ ride: LiveAttraction, isWeekend: Bool) -> String {
         if hub.isDemo {
             return "Sample waits for demo mode."
         }
-        let days = store.history.dayCount
-        return "Learned on this \(ThisDevice.name) from \(days) \(days == 1 ? "day" : "days") of waits."
+        let record = store.history.rides[ride.id]
+        let cells = (isWeekend ? record?.weekend : record?.weekday) ?? []
+        let readings = cells.reduce(0) { $0 + $1.count }
+        let kind = isWeekend ? "at weekends" : "on weekdays"
+        return "Learned on this \(ThisDevice.name) from \(readings) \(readings == 1 ? "reading" : "readings") of this ride's wait \(kind)."
     }
 
     /// Single rider, return times, paid line-skipping, and show times.

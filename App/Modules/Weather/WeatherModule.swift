@@ -27,8 +27,8 @@ final class WeatherModule: HubModule {
     func stop() { store.stop() }
 
     func banner() -> AnyView? {
-        guard let alert = store.bannerAlert else { return nil }
-        return AnyView(AlertBanner(alert: alert, timeZone: store.primary?.timeZone ?? .current) { [weak self] in
+        guard store.bannerAlert(at: Date()) != nil else { return nil }
+        return AnyView(AlertBanner(store: store) { [weak self] in
             guard let self else { return }
             self.hub.open(self)
         })
@@ -83,15 +83,26 @@ final class WeatherStore {
         places.first.flatMap { reports[$0.id] }
     }
 
-    /// Alerts in effect for a place, most serious first.
+    /// Alerts in effect for a place, most serious first. None while alerts are switched off.
     func activeAlerts(for place: Place, at now: Date = Date()) -> [WeatherAlert] {
-        NWSAlerts.active(alerts[place.id] ?? [], at: now)
+        guard hub.settings.weather.showsAlerts else { return [] }
+        return NWSAlerts.active(alerts[place.id] ?? [], at: now)
     }
 
     /// A severe or extreme alert for the home board's place, worth a banner.
-    var bannerAlert: WeatherAlert? {
+    func bannerAlert(at now: Date) -> WeatherAlert? {
         guard hub.settings.weather.showsAlerts, let home = places.first else { return nil }
-        return NWSAlerts.bannerAlert(in: alerts[home.id] ?? [], at: Date())
+        return NWSAlerts.bannerAlert(in: alerts[home.id] ?? [], at: now)
+    }
+
+    /// For the alerts switch in Settings: fetches them at once when switched on, and
+    /// drops them at once when switched off.
+    func showsAlertsChanged() {
+        if hub.settings.weather.showsAlerts {
+            Task { await alertsLoop.refreshSoon() }
+        } else {
+            alerts = [:]
+        }
     }
 
     func start() {
@@ -132,12 +143,20 @@ final class WeatherStore {
             do {
                 found[place.id] = try await alertsClient.alerts(for: place)
             } catch {
-                // Keep the last known alerts rather than hiding a warning because of a hiccup.
-                found[place.id] = alerts[place.id]
+                // Keep the last known alerts rather than hiding a warning because of a hiccup,
+                // but not the ones that have ended.
+                found[place.id] = alerts[place.id]?.filter { $0.isActive(at: Date()) }
                 outcome = (error as? FeedError) == .rateLimited ? .rateLimited : .failed
             }
         }
-        alerts = found
+        // Against the places now, not when this began: a place added meanwhile keeps what a
+        // newer refresh found for it, and a place removed meanwhile stays removed.
+        let current = Set(places.map(\.id))
+        var updated = alerts.filter { current.contains($0.key) }
+        for place in wanted where current.contains(place.id) {
+            updated[place.id] = found[place.id]
+        }
+        alerts = updated
         return outcome
     }
 
@@ -145,22 +164,37 @@ final class WeatherStore {
     func refresh() async -> RefreshOutcome {
         let wanted = self.places
         var failure: (any Error)?
+        var failed: [Place] = []
         for place in wanted {
             do {
-                reports[place.id] = try await client.report(for: place)
+                let report = try await client.report(for: place)
+                // A place removed while this ran stays removed.
+                if places.contains(where: { $0.id == place.id }) {
+                    reports[place.id] = report
+                }
             } catch {
+                failed.append(place)
                 failure = failure ?? error
             }
         }
-        for id in reports.keys where !wanted.contains(where: { $0.id == id }) {
+        // Against the places now, not when this began, so a place added meanwhile keeps the
+        // forecast a newer refresh found for it.
+        let current = Set(places.map(\.id))
+        for id in reports.keys where !current.contains(id) {
             reports[id] = nil
         }
+        // The places that did update count, even when another failed.
+        if failure == nil || failed.count < wanted.count {
+            updatedAt = Date()
+        }
+        // Cut short, as when the app leaves the screen. That isn't a failure.
+        guard !Task.isCancelled else { return .failed }
         if let failure {
-            problem = failure.friendlyMessage
+            let names = failed.map(\.name).joined(separator: ", ")
+            problem = failed.count < wanted.count ? "Couldn't update \(names). \(failure.friendlyMessage)" : failure.friendlyMessage
             return (failure as? FeedError) == .rateLimited ? .rateLimited : .failed
         }
         problem = nil
-        updatedAt = Date()
         return .ok
     }
 
@@ -173,9 +207,10 @@ final class WeatherStore {
             guard !settings.weather.places.contains(where: { $0.id == place.id }) else { return }
             settings.weather.places.append(place)
         }
+        // Through the loops, so a refresh already running is followed by one with the new place.
         Task {
-            await refresh()
-            await refreshAlerts()
+            await loop.refreshSoon()
+            await alertsLoop.refreshSoon()
         }
     }
 }
@@ -207,7 +242,10 @@ struct WeatherTile: View {
                     .foregroundStyle(.subdued)
             }
             Spacer(minLength: 0)
-            FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 45 * 60)
+            // The age of the forecast on show, which another place's update says nothing about.
+            if !store.places.isEmpty {
+                FreshnessLabel(updated: store.primary?.fetchedAt, problem: store.problem, quietFor: 45 * 60)
+            }
         }
     }
 
@@ -429,10 +467,7 @@ struct WeatherDetailView: View {
         .onAppear {
             if selectedPlaceID == nil { selectedPlaceID = store.places.first?.id }
         }
-        .refreshable {
-            await store.refresh()
-            await store.refreshAlerts()
-        }
+        .refreshable { await store.refreshNow() }
     }
 
     private var selectedPlace: Place? {
@@ -453,7 +488,7 @@ struct WeatherDetailView: View {
                 if let today = report.today(at: now) {
                     TipList(tips: WeatherAdvice.tips(for: today))
                 }
-                FreshnessLabel(updated: store.updatedAt, problem: store.problem)
+                FreshnessLabel(updated: report.fetchedAt, problem: store.problem)
             }
             .adaptivePadding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -624,14 +659,22 @@ struct WeatherSettingsView: View {
         }
         .navigationTitle("Weather")
         .toolbar { EditButton() }
+        .onChange(of: hub.settings.weather.showsAlerts) {
+            store.showsAlertsChanged()
+        }
         .task(id: query) {
             // Wait for a pause in typing before asking the service.
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             do {
-                results = try await store.search(query)
+                let found = try await store.search(query)
+                guard !Task.isCancelled else { return }
+                results = found
                 searchProblem = nil
             } catch {
+                // More typing cancels the search; that is not the service's fault, and a
+                // cancelled request can come back looking like a failure to connect.
+                guard !Task.isCancelled else { return }
                 results = []
                 searchProblem = error.friendlyMessage
             }

@@ -142,13 +142,19 @@ public enum MapTiles {
         )
     }
 
-    /// The tile that contains a place at `zoom`.
+    /// The tile that contains a place at `zoom`. A place off the map, such as past its top
+    /// edge at about 85°, gets the nearest tile on it.
     public static func tile(latitude: Double, longitude: Double, zoom: Int) -> TileCoordinate {
         let count = Double(1 << zoom)
+        // Web maps stop short of the poles, and the formula below has no answer past 90°.
+        let edge = 85.05112878
+        let latitude = latitude.isFinite ? min(max(latitude, -edge), edge) : 0
+        let longitude = longitude.isFinite ? longitude : 0
         let radians = latitude * .pi / 180
         let x = ((longitude + 180) / 360 * count).rounded(.down)
         let y = ((1 - log(tan(radians) + 1 / cos(radians)) / .pi) / 2 * count).rounded(.down)
-        let last = Int(count) - 1
-        return TileCoordinate(x: min(max(Int(x), 0), last), y: min(max(Int(y), 0), last), z: zoom)
+        // Kept in range before turning into whole numbers, which a huge value cannot become.
+        let last = count - 1
+        return TileCoordinate(x: Int(min(max(x, 0), last)), y: Int(min(max(y, 0), last)), z: zoom)
     }
 }

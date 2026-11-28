@@ -30,12 +30,13 @@ public enum MealPlan {
     /// The meal to feature for a day: a timed dinner if there is one, otherwise an
     /// all-day meal, otherwise the last meal of the day.
     public static func headline(for day: AgendaDay, timeZone: TimeZone) -> AgendaEvent? {
-        if let dinner = day.events.last(where: { kind(of: $0, timeZone: timeZone) == .dinner }) {
-            return dinner
-        }
-        if let allDay = day.events.first(where: { $0.isAllDay }) {
-            return allDay
-        }
-        return day.events.last
+        dinner(for: day, timeZone: timeZone) ?? day.events.last
+    }
+
+    /// A day's dinner: a timed dinner if there is one, otherwise an all-day meal. Nil when
+    /// the day has only breakfast or lunch planned.
+    public static func dinner(for day: AgendaDay, timeZone: TimeZone) -> AgendaEvent? {
+        day.events.last(where: { kind(of: $0, timeZone: timeZone) == .dinner })
+            ?? day.events.first(where: { $0.isAllDay })
     }
 }

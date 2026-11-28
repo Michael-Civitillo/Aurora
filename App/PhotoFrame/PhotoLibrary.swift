@@ -35,6 +35,9 @@ final class PhotoLibrary {
 
     private(set) var access: Access
     private(set) var albums: [PhotoAlbum] = []
+    /// The photo each album's slideshow showed last, so a slideshow in order carries on
+    /// from there the next time the frame opens.
+    @ObservationIgnored var lastShownPhotoIDs: [String: String] = [:]
 
     init() {
         access = Self.currentAccess()

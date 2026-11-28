@@ -120,7 +120,11 @@ struct FamilySettingsView: View {
                     }
                 }
                 .onDelete { offsets in
-                    hub.update { $0.family.remove(atOffsets: offsets) }
+                    hub.update { settings in
+                        settings.family.remove(atOffsets: offsets)
+                        // Their allergies and medicines go with them.
+                        settings.emergency.removeHealthNotes(notIn: settings.family)
+                    }
                 }
                 .onMove { source, destination in
                     hub.update { $0.family.move(fromOffsets: source, toOffset: destination) }

@@ -69,8 +69,11 @@ final class ParksStore {
     private let loop = RefreshLoop()
     private let clockLoop = RefreshLoop()
     @ObservationIgnored private var schedulesLoadedAt: Date?
-    @ObservationIgnored private var queueTimesLoadedAt: Date?
-    @ObservationIgnored private var queueTimesTriedAt: Date?
+    /// When each park's crowd calendar was last read in full. Kept across launches.
+    @ObservationIgnored private var queueTimesReadAt: [String: Date] = [:]
+    /// When reading Queue-Times last failed. Kept across launches.
+    @ObservationIgnored private var queueTimesFailedAt: Date?
+    @ObservationIgnored private var isReadingQueueTimes = false
     /// Queue-Times' list of parks, fetched only to match parks outside Orlando.
     @ObservationIgnored private var queueTimesParks: [QueueTimesPark]?
     @ObservationIgnored private let queueTimesClient = QueueTimesClient()
@@ -81,20 +84,32 @@ final class ParksStore {
     /// Crowd estimates already worked out, by park and day. Each comes from the park's
     /// hours and Queue-Times' calendar, so a park's are cleared when either changes.
     @ObservationIgnored private var crowdCache: [String: [LocalDay: CrowdEstimate]] = [:]
+    /// Show times seen today, kept once the feed drops them, so a show that plays all day
+    /// isn't taken for an evening show. It changes only along with `live`.
+    @ObservationIgnored private var showtimeLog = ShowtimeLog()
 
     /// The feed caches for a minute and waits change every few minutes, so two minutes is plenty.
     static let refreshInterval: TimeInterval = 120
+    /// Where the times of the Queue-Times reads are kept between launches.
+    private static let queueTimesReadKey = "AuroraQueueTimesReadAt"
+    private static let queueTimesFailedKey = "AuroraQueueTimesFailedAt"
 
     init(hub: HubModel, provider: any ParksProvider = ThemeParksWikiClient()) {
         self.hub = hub
         self.provider = provider
         // Demo mode starts empty and makes up a history once it has rides to make one for.
         history = hub.isDemo ? WaitHistory() : (SiriData.waitHistoryFile.load() ?? WaitHistory())
-        // Last time's crowd calendars, so the calendar has them as soon as the app opens.
+        // Last time's crowd calendars, so the calendar has them as soon as the app opens,
+        // and when each was read, so opening the app again doesn't read them again.
         if !hub.isDemo, let saved = SiriData.crowdCalendarFile.load() {
             queueTimesDays = saved.mapValues { days in Dictionary(days.map { ($0.day, $0) }, uniquingKeysWith: { $1 }) }
+            let readAt = UserDefaults.standard.dictionary(forKey: Self.queueTimesReadKey) as? [String: Date] ?? [:]
+            queueTimesReadAt = readAt.filter { saved[$0.key] != nil }
         }
-        hub.calendarService.onChange { [weak self] in self?.reloadEvents() }
+        if !hub.isDemo {
+            queueTimesFailedAt = UserDefaults.standard.object(forKey: Self.queueTimesFailedKey) as? Date
+        }
+        hub.calendarService.onChange(module: "parks") { [weak self] in self?.reloadEvents() }
     }
 
     var followedParks: [FollowedPark] {
@@ -175,57 +190,83 @@ final class ParksStore {
         QueueTimes.park(for: park.id, name: park.name, timeZoneID: schedules[park.id]?.timeZoneID, in: queueTimesParks ?? [])
     }
 
-    /// Queue-Times predicts a day's crowds once a day, so its calendars are read twice a
-    /// day at most: this month's page and next month's for each followed park, one page
-    /// at a time, a second apart. After a failure, it waits an hour before trying again.
+    /// Queue-Times predicts a day's crowds once a day, so each park's calendar is read
+    /// twice a day at most, even across launches: the page for every month from today to
+    /// a month ahead, one page at a time, a second apart. A park followed since the last
+    /// read is read on its own. After a failure, it waits an hour before trying again.
     private func refreshCrowdsIfNeeded() async {
-        let isOld = queueTimesLoadedAt.map { Date().timeIntervalSince($0) > 12 * 3600 } ?? true
-        let triedRecently = queueTimesTriedAt.map { Date().timeIntervalSince($0) < 3600 } ?? false
-        guard isOld, !triedRecently else { return }
-        queueTimesTriedAt = Date()
+        let now = Date()
+        guard !isReadingQueueTimes, !Self.isWithin(3600, of: queueTimesFailedAt, now: now) else { return }
+        // Parks outside Orlando are matched by name, from Queue-Times' list of parks. The
+        // match also links each park to its page, so the list is fetched even when no
+        // calendar is due.
+        let needsList = queueTimesParks == nil && followedParks.contains(where: { QueueTimes.knownParks[$0.id] == nil })
+        let parks = followedParks.filter { !Self.isWithin(12 * 3600, of: queueTimesReadAt[$0.id], now: now) }
+        guard needsList || !parks.isEmpty else { return }
+        isReadingQueueTimes = true
+        defer { isReadingQueueTimes = false }
 
-        // Parks outside Orlando are matched by name, from Queue-Times' list of parks.
-        if queueTimesParks == nil, followedParks.contains(where: { QueueTimes.knownParks[$0.id] == nil }) {
-            queueTimesParks = try? await queueTimesClient.parks()
-        }
-        var found: [String: [LocalDay: QueueTimesDay]] = [:]
-        var readAny = false
         var failure: (any Error)?
-        for park in followedParks {
-            guard let number = queueTimesNumber(for: park) else { continue }
-            let today = LocalDay(Date(), in: schedules[park.id]?.timeZone ?? .current)
-            let months = [today, today.adding(days: ParksStore.crowdDays)].map { MonthKey(year: $0.year, month: $0.month) }
-            var days: [LocalDay: QueueTimesDay] = [:]
-            for month in Set(months).sorted() {
+        if needsList {
+            do {
+                queueTimesParks = try await queueTimesClient.parks()
+            } catch {
+                if !Task.isCancelled { failure = error }
+            }
+        }
+        let followedIDs = Set(followedParks.map(\.id))
+        var found = queueTimesDays.filter { followedIDs.contains($0.key) }
+        var readAny = false
+        reading: for park in parks {
+            guard let number = queueTimesNumber(for: park) else {
+                // Queue-Times doesn't cover this park. Its list is looked at again in 12 hours.
+                if queueTimesParks != nil { queueTimesReadAt[park.id] = now }
+                continue
+            }
+            let today = LocalDay(now, in: schedules[park.id]?.timeZone ?? .current)
+            // Pages read now replace their days, and a page that fails keeps last time's.
+            var days = (found[park.id] ?? [:]).filter { $0.key >= today.firstOfMonth }
+            var readAll = true
+            for month in MonthKey.months(from: today, through: today.adding(days: Self.crowdDays)) {
+                // Cut short, as when the app leaves the screen: the rest is read next time.
+                if Task.isCancelled { break reading }
                 do {
                     for item in try await queueTimesClient.calendar(park: number, year: month.year, month: month.month) {
                         days[item.day] = item
                     }
+                    found[park.id] = days
                     readAny = true
                 } catch {
-                    failure = failure ?? error
+                    readAll = false
+                    if !Task.isCancelled { failure = failure ?? error }
                 }
                 try? await Task.sleep(for: .seconds(1))
             }
-            // Keep what was read last time for a park whose pages failed this time.
-            if !days.isEmpty {
-                found[park.id] = days
-            } else if let previous = queueTimesDays[park.id] {
-                found[park.id] = previous
-            }
+            if readAll { queueTimesReadAt[park.id] = now }
         }
-        queueTimesDays = found
-        crowdCache = [:]
-        guard readAny else {
+        queueTimesReadAt = queueTimesReadAt.filter { followedIDs.contains($0.key) }
+        queueTimesFailedAt = failure == nil ? nil : Date()
+        if readAny {
+            queueTimesDays = found
+            crowdCache = [:]
+            queueTimesProblem = nil
+        } else if !Task.isCancelled, !parks.isEmpty {
             // Tried again in an hour. Until then, the last calendars or Aurora's estimate stand in.
             queueTimesProblem = failure.map { "Queue-Times can't be reached right now. \($0.friendlyMessage)" }
-            return
         }
-        queueTimesProblem = nil
-        queueTimesLoadedAt = Date()
-        if !hub.isDemo {
-            try? SiriData.crowdCalendarFile.save(queueTimesDays.mapValues { $0.values.sorted { $0.day < $1.day } })
+        guard !hub.isDemo else { return }
+        if readAny {
+            try? SiriData.crowdCalendarFile.save(found.mapValues { $0.values.sorted { $0.day < $1.day } })
         }
+        UserDefaults.standard.set(queueTimesReadAt, forKey: Self.queueTimesReadKey)
+        UserDefaults.standard.set(queueTimesFailedAt, forKey: Self.queueTimesFailedKey)
+    }
+
+    /// True when `date` is less than `seconds` before `now`. A date after `now`, as when
+    /// the clock was moved back, doesn't count, so nothing is put off for good.
+    private static func isWithin(_ seconds: TimeInterval, of date: Date?, now: Date) -> Bool {
+        guard let date else { return false }
+        return (0..<seconds).contains(now.timeIntervalSince(date))
     }
 
     func parkName(for attraction: LiveAttraction) -> String? {
@@ -248,7 +289,7 @@ final class ParksStore {
     /// When the attraction's park closes today, if its hours are known.
     func closing(for attraction: LiveAttraction, at now: Date = Date()) -> Date? {
         guard let parkID = attraction.parkID, let schedule = schedules[parkID] else { return nil }
-        return schedule.operatingHours(on: schedule.parkDay(at: now))?.closes
+        return schedule.currentOperatingHours(at: now)?.closes
     }
 
     /// A better time to ride later today, when waiting would save real time. Uses the
@@ -288,7 +329,7 @@ final class ParksStore {
             featured: featured,
             schedule: schedules[park.id],
             forecast: parkWeather[park.id]?.hourly ?? [],
-            attractions: attractions,
+            attractions: showtimeLog.restoring(attractions, at: now),
             now: now,
             fallbackTimeZone: .current,
             queueTimes: queueTimesDays[park.id]?[featured.parkDay.day]
@@ -311,11 +352,13 @@ final class ParksStore {
         let zone = parkTimeZone(parkID)
         let day = day ?? LocalDay(now, in: zone)
         return ShowSchedule.lineup(
-            in: attractions,
+            in: showtimeLog.restoring(attractions, at: now),
             parkID: parkID,
             on: day,
             timeZone: zone,
-            ticketedEvents: schedules[parkID]?.ticketedEvents(on: day) ?? []
+            ticketedEvents: schedules[parkID]?.ticketedEvents(on: day) ?? [],
+            opens: schedules[parkID]?.operatingHours(on: day)?.opens,
+            now: now
         )
     }
 
@@ -378,6 +421,8 @@ final class ParksStore {
             parkWeatherLoadedAt[park.id] = Date()
             parkWeatherFailed.remove(park.id)
         } catch {
+            // Cut short, as when the app leaves the screen: tried again when it opens.
+            guard !Task.isCancelled else { return }
             // The plan works without it. Try again in ten minutes rather than at every refresh.
             parkWeatherLoadedAt[park.id] = Date().addingTimeInterval(-1200)
             if parkWeather[park.id] == nil {
@@ -386,11 +431,13 @@ final class ParksStore {
         }
     }
 
-    /// Notes every ride's wait, at most once every fifteen minutes.
-    private func recordHistory() {
-        let destinations = hub.settings.parks.destinationIDs.compactMap { live[$0] }
+    /// Notes every ride's wait at the destinations just fetched, at most once every
+    /// fifteen minutes. One whose fetch failed has nothing new to note.
+    private func recordHistory(for destinationIDs: [String]) {
+        let destinations = destinationIDs.compactMap { live[$0] }
         if hub.isDemo {
-            if history.rides.isEmpty {
+            // Made up once, when every followed destination has its rides.
+            if history.rides.isEmpty, destinations.count == hub.settings.parks.destinationIDs.count {
                 history = WaitHistory.sample(for: destinations.flatMap(\.attractions), today: .today)
             }
             return
@@ -433,38 +480,63 @@ final class ParksStore {
         await loop.refreshNow()
     }
 
+    /// For a newly followed park: fetched now, or straight after the refresh under way,
+    /// still through the loop.
+    func refreshSoon() async {
+        await loop.refreshSoon()
+    }
+
     @discardableResult
     func refresh() async -> RefreshOutcome {
         let destinationIDs = hub.settings.parks.destinationIDs
         guard !destinationIDs.isEmpty else {
+            // Nothing to fetch, so nothing to be fresh or stale.
             live = [:]
             problem = nil
+            updatedAt = nil
             return .ok
         }
 
+        var updated: [String] = []
+        var failed: [String] = []
         var failure: (any Error)?
         for id in destinationIDs {
             do {
                 live[id] = try await provider.live(destinationID: id)
+                updated.append(id)
             } catch {
+                failed.append(id)
                 failure = failure ?? error
             }
         }
-        for id in live.keys where !destinationIDs.contains(id) {
+        // Against the parks followed now, not when this refresh began, so a park followed
+        // while it ran keeps its rides.
+        let followed = Set(hub.settings.parks.destinationIDs)
+        for id in live.keys where !followed.contains(id) {
             live[id] = nil
         }
+        // The destinations that did update count, even when another failed.
+        if !updated.isEmpty {
+            updatedAt = Date()
+            saveRideDirectory()
+            recordHistory(for: updated)
+            for id in updated {
+                showtimeLog.record(live[id]?.attractions ?? [], at: Date())
+            }
+        }
+        // Cut short, as when the app leaves the screen. That isn't a failure, and the rest
+        // is fetched when it opens again.
+        guard !Task.isCancelled else { return .failed }
         await refreshSchedulesIfNeeded(for: destinationIDs)
         updateFeaturedParkDay()
 
         let outcome: RefreshOutcome
         if let failure {
-            problem = failure.friendlyMessage
+            let names = failed.map { destinationName($0) }.joined(separator: ", ")
+            problem = updated.isEmpty ? failure.friendlyMessage : "Couldn't update \(names). \(failure.friendlyMessage)"
             outcome = (failure as? FeedError) == .rateLimited ? .rateLimited : .failed
         } else {
             problem = nil
-            updatedAt = Date()
-            saveRideDirectory()
-            recordHistory()
             outcome = .ok
         }
         // The park's forecast and the crowd calendars come last, so a slow service never
@@ -509,17 +581,32 @@ final class ParksStore {
             destinations = try await provider.destinations()
             destinationsProblem = nil
         } catch {
+            // Leaving the picker cancels the load. That isn't worth a message.
+            guard !Task.isCancelled else { return }
             destinationsProblem = error.friendlyMessage
         }
+    }
+
+    /// A destination's name, for saying which one couldn't be updated.
+    private func destinationName(_ id: String) -> String {
+        live[id]?.name ?? followedParks.filter { $0.destinationID == id }.map(\.name).joined(separator: ", ")
     }
 }
 
 /// A month, for asking Queue-Times for its calendar pages.
-private struct MonthKey: Hashable, Comparable {
+private struct MonthKey: Hashable {
     let year: Int
     let month: Int
 
-    static func < (lhs: MonthKey, rhs: MonthKey) -> Bool {
-        (lhs.year, lhs.month) < (rhs.year, rhs.month)
+    /// Every month from `first`'s to `last`'s, in order. A span can reach into a third
+    /// month, as January 30 to March 1 does, so the months between are listed too.
+    static func months(from first: LocalDay, through last: LocalDay) -> [MonthKey] {
+        var months: [MonthKey] = []
+        var day = first.firstOfMonth
+        while day <= last {
+            months.append(MonthKey(year: day.year, month: day.month))
+            day = day.firstOfMonth(adding: 1)
+        }
+        return months
     }
 }

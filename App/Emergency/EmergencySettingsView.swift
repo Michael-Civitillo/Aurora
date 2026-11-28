@@ -45,6 +45,8 @@ struct EmergencySettingsView: View {
                     .keyboardType(.phonePad)
             } header: {
                 Text("Number for police, fire and ambulance")
+            } footer: {
+                PhoneNumberCheck(text: hub.settings.emergency.emergencyNumber)
             }
 
             Section {
@@ -129,7 +131,11 @@ struct EmergencySettingsView: View {
         } footer: {
             switch list {
             case .family:
-                Text("Parents first, then grandparents, neighbors and friends who can help. On the page, tapping a number shows a code the sitter's phone can scan to call it.")
+                if hub.isPhone {
+                    Text("Parents first, then grandparents, neighbors and friends who can help. On the page, tapping a number shows it with a button to call it.")
+                } else {
+                    Text("Parents first, then grandparents, neighbors and friends who can help. On the page, tapping a number shows a code the sitter's phone can scan to call it.")
+                }
             case .doctors:
                 Text("Poison Control is the number for the US. Swipe it away if you live somewhere else.")
             }
@@ -188,6 +194,24 @@ struct EmergencySettingsView: View {
     }
 }
 
+/// A note under a phone number when the page can't call it, or would not dial every
+/// digit typed, such as an extension.
+private struct PhoneNumberCheck: View {
+    let text: String
+
+    var body: some View {
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            EmptyView()
+        } else if let number = PhoneNumber.dialable(text) {
+            if !PhoneNumber.dialsEveryDigit(text) {
+                Text("Calling from the page dials \(number).")
+            }
+        } else {
+            Text("This doesn't look like one phone number, so the page can't call it. Type it in digits.")
+        }
+    }
+}
+
 /// Edits one person to call. Changes save as they are made.
 struct EmergencyContactEditor: View {
     @Environment(HubModel.self) private var hub
@@ -212,9 +236,7 @@ struct EmergencyContactEditor: View {
                 } header: {
                     Text("Phone number")
                 } footer: {
-                    if let contact, !contact.phone.isEmpty, PhoneNumber.dialable(contact.phone) == nil {
-                        Text("This doesn't look like a phone number.")
-                    }
+                    PhoneNumberCheck(text: contact?.phone ?? "")
                 }
             }
             .navigationTitle(title)
