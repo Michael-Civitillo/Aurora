@@ -130,21 +130,26 @@ public enum ShowSchedule {
 
 /// Show times seen in the feed, kept after the feed drops them. Universal drops each time
 /// once it has played, so without them a show that plays all day looks like an evening
-/// show once only its evening times are left.
-public struct ShowtimeLog: Hashable, Sendable {
+/// show once only its evening times are left. The app saves it for Siri.
+public struct ShowtimeLog: Hashable, Codable, Sendable {
     /// Every time seen in the last day, by show identifier, earliest first.
     public private(set) var times: [String: [TimeSpan]] = [:]
 
     public init() {}
 
-    /// Adds the times the shows list now, and forgets those more than a day old.
+    /// Adds the times the shows list now, and forgets those more than a day old. A time
+    /// still to come that the feed no longer lists has been moved or cancelled, so it is
+    /// forgotten too. One due within ten minutes is kept, as the feed may drop a time as
+    /// its show begins.
     public mutating func record(_ attractions: [LiveAttraction], at now: Date) {
-        for show in attractions where show.kind == .show && !show.showtimes.isEmpty {
-            var spans = Dictionary((times[show.id] ?? []).map { ($0.start, $0) }, uniquingKeysWith: { $1 })
+        let soon = now.addingTimeInterval(10 * 60)
+        for show in attractions where show.kind == .show {
+            let kept = (times[show.id] ?? []).filter { $0.start <= soon }
+            var spans = Dictionary(kept.map { ($0.start, $0) }, uniquingKeysWith: { $1 })
             for span in show.showtimes {
                 spans[span.start] = span
             }
-            times[show.id] = spans.values.sorted { $0.start < $1.start }
+            times[show.id] = spans.isEmpty ? nil : spans.values.sorted { $0.start < $1.start }
         }
         let cutoff = now.addingTimeInterval(-86_400)
         times = times.compactMapValues { spans in
@@ -154,8 +159,8 @@ public struct ShowtimeLog: Hashable, Sendable {
     }
 
     /// `attractions` with the times already played that the feed no longer lists put
-    /// back. Times still to come are the feed's own, so a show that is moved or cancelled
-    /// isn't listed twice.
+    /// back. Times still to come are the feed's own, and `record` forgets a time the feed
+    /// has moved or cancelled, so such a show isn't listed twice.
     public func restoring(_ attractions: [LiveAttraction], at now: Date) -> [LiveAttraction] {
         guard !times.isEmpty else { return attractions }
         return attractions.map { attraction in

@@ -47,6 +47,10 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
     @Test func aCountryCodeDropsTheTrunkZero() {
         #expect(PhoneNumber.dialable("+44 (0)20 7946 0958") == "+442079460958")
         #expect(!PhoneNumber.dialsEveryDigit("+44 (0)20 7946 0958"))
+        // The country code can follow an international prefix typed as digits.
+        #expect(PhoneNumber.dialable("0044 (0)20 7946 0958") == "00442079460958")
+        #expect(PhoneNumber.dialable("011 44 (0)20 7946 0958") == "011442079460958")
+        #expect(!PhoneNumber.dialsEveryDigit("0044 (0)20 7946 0958"))
         // Without a country code the 0 is part of the number.
         #expect(PhoneNumber.dialable("(0)20 7946 0958") == "02079460958")
     }

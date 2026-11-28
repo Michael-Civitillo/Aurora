@@ -35,6 +35,9 @@ final class CalendarService {
     @ObservationIgnored private var changeObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var pendingChange: Task<Void, Never>?
     @ObservationIgnored private let loop = RefreshLoop()
+    /// When the board was last pulled down. Each calendar tile asks for a sync then, and
+    /// one is enough.
+    @ObservationIgnored private var refreshedNowAt: Date?
 
     init(isDemo: Bool) {
         self.isDemo = isDemo
@@ -116,6 +119,8 @@ final class CalendarService {
     /// Asks iPadOS to sync the calendar accounts and reloads the tiles now, as when the
     /// board is pulled down, then carries on the five-minute rhythm.
     func refreshNow() async {
+        if let refreshedNowAt, Date().timeIntervalSince(refreshedNowAt) < 5 { return }
+        refreshedNowAt = Date()
         guard !isDemo else {
             changed()
             return
