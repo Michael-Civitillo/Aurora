@@ -11,8 +11,7 @@ on:
     paths-ignore:
       - "**.md"
       - "LICENSE"
-  # From the Actions tab (Run workflow). GitHub's usual Macs are sometimes all busy and
-  # the build is cancelled after waiting; its Intel Macs are a separate pool to try then.
+  # From the Actions tab (Run workflow).
   workflow_dispatch:
     inputs:
       mac:
@@ -46,7 +45,10 @@ jobs:
   app:
     name: App build (iPad Simulator)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ${{ inputs.mac || 'macos-latest' }}
+    # GitHub's usual Macs are sometimes all busy, and a build that waits too long for one
+    # is cancelled. Its Intel Macs are a separate pool: choose one when running this by
+    # hand, or put [intel mac] in a commit message to build that push on one.
+    runs-on: ${{ inputs.mac || (contains(github.event.head_commit.message, '[intel mac]') && 'macos-26-intel') || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -59,11 +61,12 @@ jobs:
         run: |
           set -o pipefail
           swift test --package-path Packages/AuroraCore 2>&1 | grep -vE '^◇|^✔ Suite|^✔ Test .*\(\) passed'
+      # The UI tests are built too, though not run, so a mistake in them shows up here.
       - name: Build Aurora
         run: |
           set -o pipefail
           mkdir -p build
-          xcodebuild build \
+          xcodebuild build-for-testing \
             -quiet \
             -project Aurora.xcodeproj \
             -scheme Aurora \

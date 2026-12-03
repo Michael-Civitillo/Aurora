@@ -3,15 +3,17 @@ name: UI smoke test
 # Launches the app in an iPad simulator and an iPhone simulator with the demo family,
 # opens every screen, and uploads a screenshot of each.
 #
-# It runs on pushes to main that change the app, and on demand from the Actions tab
-# (Run workflow, choosing any branch). macOS runners use up a private repository's
-# free Actions minutes much faster than Linux ones, so it does not run on every
-# branch. Once the repository is public, runs are free, and the `branches` filter
-# below can go.
+# It runs on pushes to main that change the app, on demand from the Actions tab (Run
+# workflow, choosing any branch), and for a push to any branch whose commit message
+# asks for it with [ui smoke]. macOS runners use up a private repository's free
+# Actions minutes much faster than Linux ones, so it does not run on every push. Once
+# the repository is public, runs are free, and the `if` on the job below can go.
+#
+# GitHub's usual Macs are sometimes all busy, and a run that waits too long for one is
+# cancelled. Its Intel Macs are a separate, slower pool: choose one when running this
+# by hand, or put [intel mac] in the commit message as well.
 on:
   push:
-    branches:
-      - main
     paths:
       - "App/**"
       - "AppUITests/**"
@@ -48,9 +50,10 @@ permissions:
 jobs:
   smoke:
     name: Every screen opens (${{ matrix.device }} Simulator)
-    runs-on: ${{ inputs.mac || 'macos-latest' }}
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[ui smoke]')
+    runs-on: ${{ inputs.mac || (contains(github.event.head_commit.message, '[intel mac]') && 'macos-26-intel') || 'macos-latest' }}
     # An Intel Mac takes about twice as long.
-    timeout-minutes: ${{ inputs.mac == 'macos-26-intel' && 50 || 30 }}
+    timeout-minutes: ${{ (inputs.mac == 'macos-26-intel' || contains(github.event.head_commit.message, '[intel mac]')) && 50 || 30 }}
     strategy:
       fail-fast: false
       matrix:
