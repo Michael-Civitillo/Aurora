@@ -12,7 +12,8 @@ name: UI smoke test
 #
 # GitHub's usual Macs are sometimes all busy, and a run that waits too long for one is
 # cancelled. Its Intel Macs are a separate, slower pool: choose one when running this
-# by hand, or put [intel mac] in the commit message as well.
+# by hand, or end the request with "intel", as in [ui smoke intel] or
+# [ui smoke ipad intel]. [intel mac] in a commit message sends the CI build there too.
 on:
   push:
     paths:
@@ -54,13 +55,13 @@ jobs:
   smoke:
     name: Every screen opens (${{ matrix.device }} Simulator)
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[ui smoke')
-    runs-on: ${{ inputs.mac || (contains(github.event.head_commit.message, '[intel mac]') && 'macos-26-intel') || 'macos-latest' }}
-    # An Intel Mac takes about twice as long.
-    timeout-minutes: ${{ (inputs.mac == 'macos-26-intel' || contains(github.event.head_commit.message, '[intel mac]')) && 50 || 30 }}
+    runs-on: ${{ inputs.mac || ((contains(github.event.head_commit.message, '[intel mac]') || contains(github.event.head_commit.message, ' intel]')) && 'macos-26-intel') || 'macos-latest' }}
+    # An Intel Mac takes two or three times as long, and may run a test twice (see below).
+    timeout-minutes: ${{ (inputs.mac == 'macos-26-intel' || contains(github.event.head_commit.message, '[intel mac]') || contains(github.event.head_commit.message, ' intel]')) && 75 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ fromJSON((inputs.devices == 'iPad' || contains(github.event.head_commit.message, '[ui smoke ipad]')) && '["iPad"]' || (inputs.devices == 'iPhone' || contains(github.event.head_commit.message, '[ui smoke iphone]')) && '["iPhone"]' || '["iPad", "iPhone"]') }}
+        device: ${{ fromJSON((inputs.devices == 'iPad' || contains(github.event.head_commit.message, '[ui smoke ipad')) && '["iPad"]' || (inputs.devices == 'iPhone' || contains(github.event.head_commit.message, '[ui smoke iphone')) && '["iPhone"]' || '["iPad", "iPhone"]') }}
     steps:
       - uses: actions/checkout@v5
       - name: Pick a simulator
@@ -94,15 +95,26 @@ jobs:
           print(f"name={chosen['name']} ({newest.rsplit('.', 1)[-1]})")
           PY
       - name: Run the smoke test
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           echo "Simulator: ${{ steps.simulator.outputs.name }}"
           mkdir -p build
+          # The simulator starts up while the app builds, so the first test does not wait on it.
+          xcrun simctl boot "$UDID" || true
+          # An Intel Mac is slow enough for a launch to time out now and then, so a test
+          # that fails there gets one more try. The usual Macs get none: a failure is a failure.
+          retry=""
+          if [ "$(uname -m)" = "x86_64" ]; then
+            retry="-retry-tests-on-failure -test-iterations 2"
+          fi
           xcodebuild test \
             -project Aurora.xcodeproj \
             -scheme Aurora \
-            -destination "id=${{ steps.simulator.outputs.udid }}" \
+            -destination "id=$UDID" \
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/Smoke.xcresult \
+            $retry \
             > build/smoke.log 2>&1 || status=$?
           sed -n '/^=== SCREEN/,/^=== END SCREEN/p' build/smoke.log | cut -c1-130
           echo "--- results ---"
@@ -114,22 +126,43 @@ jobs:
           xcrun xcresulttool export attachments --path build/Smoke.xcresult --output-path build/attachments > /dev/null || true
           mkdir -p build/screens
           python3 - <<'PY' || true
-          import json, os, subprocess
+          import json, os, re, shutil, subprocess
           source, target = "build/attachments", "build/screens"
-          def walk(node):
+          def picture(path, name):
+              subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", "--resampleHeightWidthMax", "1600",
+                              path, "--out", os.path.join(target, name + ".jpg")],
+                             check=False, stdout=subprocess.DEVNULL)
+          # What Xcode captured by itself: it keeps a picture or recording of the screen
+          # only for a test that failed.
+          captures = []
+          def walk(node, test=""):
               if isinstance(node, dict):
+                  test = node.get("testIdentifier") or test
                   exported, readable = node.get("exportedFileName"), node.get("suggestedHumanReadableName")
-                  if exported and readable and exported.endswith(".png") and readable[:2].isdigit():
-                      name = readable.split("_")[0] + ".jpg"
-                      subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", "--resampleHeightWidthMax", "1600",
-                                      os.path.join(source, exported), "--out", os.path.join(target, name)],
-                                     check=False, stdout=subprocess.DEVNULL)
+                  if exported and readable:
+                      path, kind = os.path.join(source, exported), os.path.splitext(exported)[1].lower()
+                      if kind == ".png" and readable[:2].isdigit():
+                          picture(path, readable.split("_")[0])
+                      elif kind in (".png", ".jpg", ".jpeg", ".heic", ".mp4", ".mov"):
+                          captures.append((not node.get("isAssociatedWithFailure"), -(node.get("timestamp") or 0), path, kind, test))
                   for value in node.values():
-                      walk(value)
+                      walk(value, test)
               elif isinstance(node, list):
                   for value in node:
-                      walk(value)
+                      walk(value, test)
           walk(json.load(open(os.path.join(source, "manifest.json"))))
+          # The newest few, those tied to a failure first.
+          for index, (_, _, path, kind, test) in enumerate(sorted(captures)[:8]):
+              name = "failed-" + (re.sub(r"[^A-Za-z0-9]+", "-", test.split("/")[-1]).strip("-") or "test") + f"-{index + 1}"
+              if kind in (".mp4", ".mov"):
+                  # A recording is made small enough to keep; one that will not shrink is kept if it is small already.
+                  small = os.path.join(target, name + ".mp4")
+                  done = subprocess.run(["avconvert", "--preset", "Preset960x540", "--source", path, "--output", small],
+                                        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+                  if not (done and os.path.exists(small)) and os.path.getsize(path) < 40_000_000:
+                      shutil.copy(path, os.path.join(target, name + kind))
+              else:
+                  picture(path, name)
           PY
           ls -l build/screens || true
       - name: Upload screenshots
