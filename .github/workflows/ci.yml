@@ -11,7 +11,17 @@ on:
     paths-ignore:
       - "**.md"
       - "LICENSE"
+  # From the Actions tab (Run workflow). GitHub's usual Macs are sometimes all busy and
+  # the build is cancelled after waiting; its Intel Macs are a separate pool to try then.
   workflow_dispatch:
+    inputs:
+      mac:
+        description: "Mac to build on. Try the Intel one when the usual Macs are all busy."
+        type: choice
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-26-intel
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -36,7 +46,7 @@ jobs:
   app:
     name: App build (iPad Simulator)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5

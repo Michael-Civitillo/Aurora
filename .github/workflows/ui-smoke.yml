@@ -21,6 +21,22 @@ on:
       - "Packages/AuroraCore/Sources/**"
       - ".github/workflows/ui-smoke.yml"
   workflow_dispatch:
+    inputs:
+      mac:
+        description: "Mac to test on. Try the Intel one when the usual Macs are all busy. It is slower."
+        type: choice
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-26-intel
+      devices:
+        description: "Which simulators to test in."
+        type: choice
+        default: iPad and iPhone
+        options:
+          - iPad and iPhone
+          - iPad
+          - iPhone
 
 concurrency:
   group: ui-smoke-${{ github.ref }}
@@ -32,12 +48,13 @@ permissions:
 jobs:
   smoke:
     name: Every screen opens (${{ matrix.device }} Simulator)
-    runs-on: macos-latest
-    timeout-minutes: 30
+    runs-on: ${{ inputs.mac || 'macos-latest' }}
+    # An Intel Mac takes about twice as long.
+    timeout-minutes: ${{ inputs.mac == 'macos-26-intel' && 50 || 30 }}
     strategy:
       fail-fast: false
       matrix:
-        device: [iPad, iPhone]
+        device: ${{ fromJSON(inputs.devices == 'iPad' && '["iPad"]' || inputs.devices == 'iPhone' && '["iPhone"]' || '["iPad", "iPhone"]') }}
     steps:
       - uses: actions/checkout@v5
       - name: Pick a simulator

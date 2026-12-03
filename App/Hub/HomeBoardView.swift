@@ -331,7 +331,10 @@ struct TileCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         // The tap comes first: with it in place, a list of tiles still scrolls under a
         // finger that lands on one, and the hold only wins when the finger stays put.
-        .onTapGesture { hub.open(module) }
+        .onTapGesture {
+            // Lifting the finger that started arranging must not open the tile as well.
+            if !hub.isArranging { hub.open(module) }
+        }
         .onLongPressGesture(minimumDuration: 0.5) { arrange() }
         .accessibilityAction(named: "Open \(module.title)") { hub.open(module) }
         .accessibilityAction(named: "Arrange the board") { arrange() }
