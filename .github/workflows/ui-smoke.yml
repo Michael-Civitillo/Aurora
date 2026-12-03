@@ -18,8 +18,8 @@ name: UI smoke test
 # To run only some of the tests, name them when running this by hand, or add
 # [only testEveryScreenOpens testArrangingTheBoard] to the commit message. To trace a
 # screen that stops responding, tick the box for samples, or add [sample]: the run then
-# notes every so often what each thread of the app is doing, and keeps the notes with
-# the screenshots, in a folder named diag.
+# notes a few times a launch what each thread of the app is doing, and keeps the notes
+# and the app's own log with the screenshots, in a folder named diag.
 on:
   push:
     paths:
@@ -71,7 +71,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[ui smoke')
     runs-on: ${{ inputs.mac || ((contains(github.event.head_commit.message, '[intel mac]') || contains(github.event.head_commit.message, ' intel]')) && 'macos-26-intel') || 'macos-latest' }}
     # An Intel Mac takes two or three times as long, and may run a test twice (see below).
-    timeout-minutes: ${{ (inputs.mac == 'macos-26-intel' || contains(github.event.head_commit.message, '[intel mac]') || contains(github.event.head_commit.message, ' intel]')) && 75 || 30 }}
+    # Each step below has a limit of its own, and together they come to less than this,
+    # so tests that run long still leave their results and screenshots behind.
+    timeout-minutes: ${{ (inputs.mac == 'macos-26-intel' || contains(github.event.head_commit.message, '[intel mac]') || contains(github.event.head_commit.message, ' intel]')) && 80 || 42 }}
     strategy:
       fail-fast: false
       matrix:
@@ -109,6 +111,7 @@ jobs:
           print(f"name={chosen['name']} ({newest.rsplit('.', 1)[-1]})")
           PY
       - name: Run the smoke test
+        timeout-minutes: ${{ (inputs.mac == 'macos-26-intel' || contains(github.event.head_commit.message, '[intel mac]') || contains(github.event.head_commit.message, ' intel]')) && 55 || 20 }}
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
           MESSAGE: ${{ github.event.head_commit.message }}
@@ -121,9 +124,12 @@ jobs:
           xcrun simctl boot "$UDID" || true
           # An Intel Mac is slow enough for a launch to time out now and then, so a test
           # that fails there gets one more try. The usual Macs get none: a failure is a failure.
+          # No test may run on and on: one that passes its limit is stopped and counted as failed.
           retry=""
+          limit=420
           if [ "$(uname -m)" = "x86_64" ]; then
             retry="-retry-tests-on-failure -test-iterations 2"
+            limit=720
           fi
           # Only the tests that were named, when some were.
           named=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[only \([A-Za-z0-9 ]*\)\].*/\1/p' | head -1)
@@ -132,8 +138,8 @@ jobs:
             only="$only -only-testing:AuroraUITests/SmokeTests/$name"
           done
           # When samples were asked for: every few seconds, what is keeping the Mac busy,
-          # and now and then what each thread of the app is doing, up to six times a launch,
-          # starting once the board has had time to load.
+          # and three times a launch what each thread of the app is doing, starting once
+          # the board has had time to load.
           if [ "$SAMPLE" = "true" ] || printf '%s' "$MESSAGE" | grep -q '\[sample\]'; then
             mkdir -p build/screens/diag
             (
@@ -149,21 +155,26 @@ jobs:
                 fi
                 if [ -n "$pid" ]; then
                   if [ "$pid" != "$seen" ]; then
-                    seen=$pid; first=$now; taken=0; due=$((now + 20))
+                    [ -n "$seen" ] || date "+%Y-%m-%d %H:%M:%S" > build/first-launch.txt
+                    seen=$pid; first=$now; taken=0; due=$((now + 35))
                   fi
-                  if [ "$now" -ge "$due" ] && [ "$taken" -lt 6 ]; then
-                    taken=$((taken + 1)); due=$((now + 12))
+                  if [ "$now" -ge "$due" ] && [ "$taken" -lt 3 ]; then
+                    taken=$((taken + 1)); due=$((now + 20))
                     out="build/screens/diag/sample-$pid-$((now - first))s.txt"
-                    # Anything that goes wrong with a sample is kept too, in sampler.txt.
+                    # A sample that takes too long is given up on. Anything that goes
+                    # wrong with one is kept too, in sampler.txt.
                     {
                       echo "$(date "+%H:%M:%S") $out"
-                      sample "$pid" 2 -mayDie -file "$out" || sudo sample "$pid" 2 -mayDie -file "$out"
+                      perl -e 'alarm shift; exec @ARGV' 45 sample "$pid" 2 -mayDie -file "$out" \
+                        || perl -e 'alarm shift; exec @ARGV' 45 sudo -n sample "$pid" 2 -mayDie -file "$out"
+                      echo "$(date "+%H:%M:%S") done"
                     } 2>&1 | cut -c1-300 | tail -n 40 >> build/screens/diag/sampler.txt
                   fi
                 fi
                 sleep 5
               done
             ) &
+            sampler=$!
           fi
           xcodebuild test \
             -project Aurora.xcodeproj \
@@ -171,13 +182,48 @@ jobs:
             -destination "id=$UDID" \
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/Smoke.xcresult \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance $limit \
+            -maximum-test-execution-time-allowance $limit \
             $retry $only \
             > build/smoke.log 2>&1 || status=$?
+          # The sampler is given a minute to finish the sample it is on.
           touch build/sampler.stop
-          wait
+          if [ -n "${sampler:-}" ]; then
+            for _ in $(seq 1 12); do
+              kill -0 "$sampler" 2> /dev/null || break
+              sleep 5
+            done
+            kill "$sampler" 2> /dev/null || true
+            pkill -x sample 2> /dev/null || true
+          fi
+          exit ${status:-0}
+      # In a step of its own, so the results are kept even when the tests ran out of time.
+      - name: Gather the results
+        if: always()
+        timeout-minutes: 6
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          mkdir -p build/screens
+          touch build/smoke.log
           if [ -d build/screens/diag ]; then
-            # What the app itself logged during the tests, while the simulator can still say.
-            perl -e 'alarm shift; exec @ARGV' 150 xcrun simctl spawn "$UDID" log show --last 45m --style compact --predicate 'process == "Aurora"' 2> /dev/null | cut -c1-500 | head -n 80000 | gzip -9 > build/screens/diag/app-log.txt.gz || true
+            # What the app itself logged during the tests, while the simulator can still
+            # say. It gets two minutes, and whatever it has found by then is kept.
+            if [ -s build/first-launch.txt ]; then
+              window=(--start "$(cat build/first-launch.txt)")
+            else
+              window=(--last 30m)
+            fi
+            xcrun simctl spawn "$UDID" log show "${window[@]}" --style compact --predicate 'process == "Aurora"' > build/app-log.txt 2> /dev/null &
+            reader=$!
+            for _ in $(seq 1 24); do
+              kill -0 "$reader" 2> /dev/null || break
+              sleep 5
+            done
+            kill "$reader" 2> /dev/null || true
+            pkill -f "log show" 2> /dev/null || true
+            cut -c1-500 build/app-log.txt | head -n 80000 | gzip -9 > build/screens/diag/app-log.txt.gz || true
           fi
           # Left running, the simulator keeps a slow Mac too busy to print all of what follows.
           xcrun simctl shutdown "$UDID" || true
@@ -202,19 +248,31 @@ jobs:
           done
           sed -n '/^=== SCREEN/,/^=== END SCREEN/p' build/smoke.log | cut -c1-130 > build/screens/screens.txt || true
           cat build/screens/screens.txt
-          exit ${status:-0}
       - name: Export screenshots
         if: always()
+        # Its parts have limits of their own, which come to less than this.
+        timeout-minutes: 12
         run: |
-          xcrun xcresulttool export attachments --path build/Smoke.xcresult --output-path build/attachments > /dev/null || true
+          # Four minutes for Xcode to hand over what the tests attached.
+          perl -e 'alarm shift; exec @ARGV' 240 xcrun xcresulttool export attachments --path build/Smoke.xcresult --output-path build/attachments > /dev/null || true
           mkdir -p build/screens
           python3 - <<'PY' || true
-          import json, os, re, shutil, subprocess
+          import json, os, re, shutil, subprocess, time
           source, target = "build/attachments", "build/screens"
+          # Six minutes for all of it: the screenshots first, then the recordings that fit.
+          deadline = time.monotonic() + 360
+          def run(command, limit):
+              """True when the command finished, within its limit and the time left."""
+              limit = min(limit, deadline - time.monotonic())
+              if limit < 2:
+                  return False
+              try:
+                  return subprocess.run(command, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=limit).returncode == 0
+              except subprocess.TimeoutExpired:
+                  return False
           def picture(path, name):
-              subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", "--resampleHeightWidthMax", "1600",
-                              path, "--out", os.path.join(target, name + ".jpg")],
-                             check=False, stdout=subprocess.DEVNULL)
+              run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", "--resampleHeightWidthMax", "1600",
+                   path, "--out", os.path.join(target, name + ".jpg")], 30)
           # What Xcode captured by itself: it keeps a picture or recording of the screen
           # only for a test that failed.
           captures = []
@@ -234,28 +292,25 @@ jobs:
                   for value in node:
                       walk(value, test)
           walk(json.load(open(os.path.join(source, "manifest.json"))))
-          # The newest few, those tied to a failure first.
+          # The newest few, those tied to a failure first. A picture is quick. A recording
+          # takes a slow Mac minutes to make smaller, so only the first two are kept.
+          recordings = 0
           for index, (_, _, path, kind, test) in enumerate(sorted(captures)[:8]):
               name = "failed-" + (re.sub(r"[^A-Za-z0-9]+", "-", test.split("/")[-1]).strip("-") or "test") + f"-{index + 1}"
               if kind in (".mp4", ".mov"):
-                  # A recording is made small enough to keep; one that will not shrink is kept if it is small already.
+                  recordings += 1
+                  if recordings > 2:
+                      continue
                   small = os.path.join(target, name + ".mp4")
-                  done = subprocess.run(["avconvert", "--preset", "Preset960x540", "--source", path, "--output", small],
-                                        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-                  if not (done and os.path.exists(small)) and os.path.getsize(path) < 40_000_000:
-                      shutil.copy(path, os.path.join(target, name + kind))
+                  if not (run(["avconvert", "--preset", "Preset960x540", "--source", path, "--output", small], 150) and os.path.exists(small)):
+                      # Half a recording is no use. The whole one is kept if it is small already.
+                      if os.path.exists(small):
+                          os.remove(small)
+                      if os.path.getsize(path) < 40_000_000:
+                          shutil.copy(path, os.path.join(target, name + kind))
               else:
                   picture(path, name)
           PY
-          if [ -d build/screens/diag ]; then
-            # What the app and the tests printed, as Xcode kept it with the results.
-            xcrun xcresulttool export diagnostics --path build/Smoke.xcresult --output-path build/diagnostics > /dev/null 2>&1 || true
-            count=0
-            find build/diagnostics -type f \( -name '*.txt' -o -name '*.log' -o -name '*.ips' -o -name '*.crash' \) 2> /dev/null | head -40 | while read -r file; do
-              count=$((count + 1))
-              tail -c 300000 "$file" > "build/screens/diag/$count-$(basename "$file")" || true
-            done
-          fi
           ls -lR build/screens || true
       - name: Upload screenshots
         if: always()
