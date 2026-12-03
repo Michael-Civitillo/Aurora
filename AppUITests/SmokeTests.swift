@@ -108,7 +108,29 @@ final class SmokeTests: XCTestCase {
         tap("Family")
         XCTAssertTrue(app.otherElements["family-day"].waitForExistence(timeout: 10), "The family view did not open")
         record("07b-calendar-family")
+
+        // One person's events, picked from the family at the top of the calendar
+        let miaChip = app.buttons["Mia"]
+        XCTAssertTrue(miaChip.waitForExistence(timeout: 10), "The calendar does not offer to show one person")
+        if miaChip.exists {
+            miaChip.tap()
+            XCTAssertTrue(miaChip.isSelected, "Picking Mia did not stick")
+            record("07f-calendar-one-person")
+            tap("All")
+        }
         tap("Home")
+
+        // A person's avatar on the board opens the calendar with only their events
+        let samAvatar = app.buttons["Sam's calendar"]
+        XCTAssertTrue(samAvatar.waitForExistence(timeout: 15), "The family on the board cannot be tapped")
+        if samAvatar.exists {
+            samAvatar.tap()
+            XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "A person's avatar did not open the calendar")
+            let samChip = app.buttons["Sam"]
+            XCTAssertTrue(samChip.waitForExistence(timeout: 10) && samChip.isSelected, "The calendar did not open on Sam's events")
+            record("07g-calendar-from-avatar")
+            tap("Home")
+        }
 
         // The emergency page, one number shown large with a code to scan, and the editor
         let emergency = app.buttons["Emergency page"]
@@ -159,9 +181,22 @@ final class SmokeTests: XCTestCase {
             XCTAssertTrue(app.navigationBars[page.1].waitForExistence(timeout: 10), "The \(page.0) page did not open")
             record("\(index + 10)-settings-\(page.1.lowercased().replacingOccurrences(of: " ", with: "-"))")
             if page.0 == "Family" {
-                tap("Mia")
+                // The row in Settings, not Mia's avatar on the board behind it.
+                let row = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Mia")).firstMatch
+                if row.waitForExistence(timeout: 10) {
+                    row.tap()
+                } else {
+                    tap("Mia")
+                }
                 XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 10), "The person editor did not open")
                 record("10b-settings-family-person")
+                // Her calendars sit below the colors, listed by account, with a switch for the whole account.
+                let account = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "All of Demo")).firstMatch
+                for _ in 0..<4 where !(account.exists && account.isHittable) {
+                    app.swipeUp()
+                }
+                XCTAssertTrue(account.exists, "The person editor does not list the calendars to link")
+                record("10c-settings-family-calendars")
                 tap("Done")
             }
             app.navigationBars[page.1].buttons.element(boundBy: 0).tap()
@@ -181,6 +216,75 @@ final class SmokeTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(text("Calendar").waitForExistence(timeout: 15), "The home board did not come back")
         record("31-home-portrait")
+    }
+
+    /// Moving and resizing tiles: a tile dragged onto another trades places with it, a
+    /// bar dragged sideways makes a column wider, and Reset puts everything back.
+    @MainActor
+    func testArrangingTheBoard() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.launchArguments = ["-AuroraDemo", "YES"]
+        app.launch()
+        XCTAssertTrue(text("Calendar").waitForExistence(timeout: 40), "The home board did not appear")
+
+        // Settings has one way in. Touch and hold on a tile, further down, is the other.
+        app.buttons["Settings"].tap()
+        tap("Home board and look")
+        tap("Arrange the board")
+        XCTAssertTrue(text("Arrange your board").waitForExistence(timeout: 15), "Arranging did not start from Settings")
+        XCTAssertTrue(app.buttons["Emergency page"].firstMatch.exists, "The emergency button is missing while arranging")
+        let calendar = app.descendants(matching: .any)["arrange-calendar"]
+        let weather = app.descendants(matching: .any)["arrange-weather"]
+        let parks = app.descendants(matching: .any)["arrange-parks"]
+        XCTAssertTrue(weather.waitForExistence(timeout: 10) && parks.exists && calendar.exists, "The tiles cannot be picked up")
+        guard weather.exists, parks.exists, calendar.exists else { return }
+        sleep(1)
+        record("32-arrange")
+
+        // A tile dropped on the middle of another trades places with it.
+        let weatherBefore = weather.frame
+        let parksBefore = parks.frame
+        weather.press(forDuration: 0.3, thenDragTo: parks)
+        sleep(1)
+        print("Weather \(weatherBefore) -> \(weather.frame), parks \(parksBefore) -> \(parks.frame)")
+        XCTAssertEqual(weather.frame.midX, parksBefore.midX, accuracy: 4, "Weather did not take the parks tile's place")
+        XCTAssertEqual(weather.frame.midY, parksBefore.midY, accuracy: 4, "Weather did not take the parks tile's place")
+        XCTAssertEqual(parks.frame.midX, weatherBefore.midX, accuracy: 4, "Parks did not take the weather tile's place")
+        XCTAssertEqual(parks.frame.height, weatherBefore.height, accuracy: 4, "Parks did not take the weather tile's size")
+        record("33-arrange-traded")
+
+        // The bar beside the calendar, dragged to the right, makes the calendar wider.
+        let bar = app.descendants(matching: .any)["board-bar-:0"]
+        XCTAssertTrue(bar.exists, "There is no bar beside the calendar")
+        let widthBefore = calendar.frame.width
+        if bar.exists {
+            let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: 80, dy: 0)))
+            sleep(1)
+            print("Calendar width \(widthBefore) -> \(calendar.frame.width)")
+            XCTAssertGreaterThan(calendar.frame.width, widthBefore + 40, "Dragging the bar did not widen the calendar")
+            record("34-arrange-resized")
+        }
+
+        // The arrangement stays once arranging is done.
+        tap("Done")
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10), "The greeting did not come back after arranging")
+        XCTAssertLessThan(text("Parks").frame.midX, text("Weather").frame.midX, "The tiles did not keep their new places")
+        record("35-arranged-home")
+
+        // Touch and hold on a tile starts arranging again, and Reset puts everything back.
+        text("Meals").press(forDuration: 1.2)
+        XCTAssertTrue(text("Arrange your board").waitForExistence(timeout: 10), "Touch and hold on a tile did not start arranging")
+        tap("Reset")
+        tap("Reset the layout")
+        sleep(1)
+        XCTAssertEqual(calendar.frame.width, widthBefore, accuracy: 4, "Reset did not put the calendar back")
+        XCTAssertEqual(weather.frame.midX, weatherBefore.midX, accuracy: 4, "Reset did not put the weather tile back")
+        record("36-arrange-reset")
+        tap("Done")
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10), "Arranging did not end")
     }
 
     /// The storm-warning banner, using demo mode's clearly marked sample alert.
@@ -304,7 +408,11 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Settings"].exists, "The board has no settings button")
         let hasLiveData = liveTemperature.waitForExistence(timeout: 45)
         record("80-phone-home", note: hasLiveData ? "live data arrived" : "no live data within 45 seconds")
+        // Tiles answer a touch and hold, which must not stop the list scrolling under a
+        // finger that lands on one.
+        let calendarTop = text("Calendar").frame.minY
         app.swipeUp()
+        XCTAssertLessThan(text("Calendar").frame.minY, calendarTop - 50, "The board did not scroll under a finger on a tile")
         record("81-phone-home-middle")
         app.swipeUp()
         app.swipeUp()
@@ -347,6 +455,26 @@ final class SmokeTests: XCTestCase {
         XCTAssertFalse(app.buttons["Hub mode"].exists, "Hub mode is for an iPad, not a phone")
         XCTAssertFalse(app.buttons["Photo frame"].exists, "The photo frame is for an iPad, not a phone")
         record("92-phone-settings")
+
+        // Arranging the list: each tile is a row with arrows and a height
+        tap("Home board and look")
+        tap("Arrange the board")
+        XCTAssertTrue(text("Arrange your board").waitForExistence(timeout: 15), "Arranging did not start from Settings")
+        XCTAssertTrue(app.buttons["Emergency page"].firstMatch.exists, "The emergency button is missing while arranging")
+        XCTAssertTrue(app.buttons["Move Weather up"].waitForExistence(timeout: 10), "The list has no arrows to move a tile")
+        record("93-phone-arrange")
+        if app.buttons["Move Weather up"].exists {
+            app.buttons["Move Weather up"].tap()
+            sleep(1)
+            XCTAssertLessThan(text("Weather").frame.minY, text("Calendar").frame.minY, "The weather tile did not move above the calendar")
+            record("94-phone-arrange-moved")
+            tap("Reset")
+            tap("Reset the layout")
+            sleep(1)
+            XCTAssertLessThan(text("Calendar").frame.minY, text("Weather").frame.minY, "Reset did not put the list back in order")
+        }
+        tap("Done")
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10), "Arranging did not end")
     }
 
     // MARK: Helpers

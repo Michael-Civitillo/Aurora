@@ -203,6 +203,11 @@ struct CalendarDetailView: View {
     /// The day picked on the month grid.
     @State private var selectedDay = LocalDay.today
     @State private var editor: EditorRequest?
+    /// Whose events show. Each time the screen opens it starts with everyone's, unless
+    /// a person's avatar on the home board opened it.
+    @State private var chosenFilter = CalendarFilter.all
+    /// The person whose calendars are being linked from here.
+    @State private var linking: FamilyMember?
 
     private var firstWeekday: Int { Calendar.current.firstWeekday }
 
@@ -214,22 +219,49 @@ struct CalendarDetailView: View {
         hub.settings.calendar.view
     }
 
+    /// Whose events show. Someone removed from the family since they were picked gives
+    /// way to everyone.
+    private var filter: CalendarFilter {
+        if case .member(let id) = chosenFilter, !hub.settings.family.contains(where: { $0.id == id }) {
+            return .all
+        }
+        return chosenFilter
+    }
+
+    /// The person picked, when none of their calendars is on this device, so there is
+    /// nothing of theirs to show until some are linked.
+    private var personWithoutCalendars: FamilyMember? {
+        guard case .member(let id) = filter, let member = hub.settings.family.first(where: { $0.id == id }) else { return nil }
+        return member.calendarIDs.isDisjoint(with: store.service.calendars.map(\.id)) ? member : nil
+    }
+
     var body: some View {
         Group {
             if store.service.access == .granted {
                 TimelineView(.everyMinute) { timeline in
                     VStack(spacing: 16) {
                         pager
-                        switch mode {
-                        case .family: familyView(now: timeline.date)
-                        case .week:
-                            if isCompact {
-                                compactWeekView(now: timeline.date)
-                            } else {
-                                weekView(now: timeline.date)
+                        if isCompact, showsPeople {
+                            // A phone has no room for the family beside the date.
+                            ScrollView(.horizontal) {
+                                peopleChips
                             }
-                        case .month: monthView(now: timeline.date)
-                        case .agenda: agendaView(now: timeline.date)
+                            .scrollIndicators(.hidden)
+                        }
+                        if let member = personWithoutCalendars {
+                            linkPrompt(member)
+                        } else {
+                            switch mode {
+                            case .family: familyView(now: timeline.date)
+                            case .week:
+                                if isCompact {
+                                    compactWeekView(now: timeline.date)
+                                } else {
+                                    weekView(now: timeline.date)
+                                }
+                            case .month: monthView(now: timeline.date)
+                            case .agenda: agendaView(now: timeline.date)
+                            }
                         }
                     }
                     .adaptivePadding(24)
@@ -268,11 +300,21 @@ struct CalendarDetailView: View {
             }
         }
         .eventEditor($editor, service: store.service)
+        .sheet(item: $linking) { member in
+            FamilyMemberEditor(memberID: member.id)
+                .environment(hub)
+                .hubAppearance(hub.theme)
+        }
         .onChange(of: visibleDay) { store.focus(on: visibleDay) }
         .onChange(of: mode) {
             if mode == .month { keepSelectionInMonth() }
         }
         .onAppear {
+            // Opened from a person's avatar on the home board, the calendar shows only their events.
+            if let id = hub.calendarFocus {
+                chosenFilter = .member(id)
+                hub.calendarFocus = nil
+            }
             // The screen opens on today, so the months around it are read afresh.
             store.clearFocus()
             store.focus(on: visibleDay)
@@ -323,9 +365,84 @@ struct CalendarDetailView: View {
                     .background(.regularMaterial, in: Circle())
             }
             .accessibilityLabel("Later")
-            Spacer()
+            Spacer(minLength: 0)
+            if !isCompact, showsPeople {
+                // The family sits at the end of the row, and scrolls when the row is too short for it.
+                ViewThatFits(in: .horizontal) {
+                    peopleChips
+                    ScrollView(.horizontal) {
+                        peopleChips
+                    }
+                    .scrollIndicators(.hidden)
+                }
+                .layoutPriority(1)
+            }
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: People
+
+    /// The choice of person needs a family to choose from.
+    private var showsPeople: Bool {
+        !hub.settings.family.isEmpty
+    }
+
+    /// True when some calendars belong to people and others to nobody, such as a shared
+    /// family calendar. Those get a chip of their own.
+    private var hasSharedCalendars: Bool {
+        let family = hub.settings.family
+        let hidden = hub.settings.calendar.hiddenCalendarIDs.union(store.dedicatedCalendarIDs.keys)
+        let shown = store.service.calendars.filter { !hidden.contains($0.id) }
+        let owned = shown.filter { family.owner(ofCalendar: $0.id) != nil }
+        return !owned.isEmpty && owned.count < shown.count
+    }
+
+    /// Everyone, then each person, then the calendars nobody owns. Tapping the person
+    /// already picked goes back to everyone.
+    private var peopleChips: some View {
+        HStack(spacing: 8) {
+            PersonChip(title: "All", symbol: "person.3.fill", color: .grape, isSelected: filter == .all) {
+                chosenFilter = .all
+            }
+            ForEach(hub.settings.family) { member in
+                let isSelected = filter == .member(member.id)
+                PersonChip(title: member.name.isEmpty ? "Someone" : member.name, emoji: member.emoji, color: member.color, isSelected: isSelected) {
+                    chosenFilter = isSelected ? .all : .member(member.id)
+                }
+            }
+            if hasSharedCalendars {
+                PersonChip(title: "Shared", emoji: "🏠", color: .sunshine, isSelected: filter == .shared) {
+                    chosenFilter = filter == .shared ? .all : .shared
+                }
+            }
+        }
+    }
+
+    /// Shown in place of the calendar when the person picked has no calendars linked.
+    private func linkPrompt(_ member: FamilyMember) -> some View {
+        let name = member.name.isEmpty ? "this person" : member.name
+        return VStack(spacing: 14) {
+            Text(member.emoji)
+                .font(.system(size: 44))
+                .frame(width: 84, height: 84)
+                .background(Color(member.color), in: Circle())
+                .accessibilityHidden(true)
+            Text("No calendars linked to \(name) yet")
+                .font(.title2.weight(.bold))
+                .multilineTextAlignment(.center)
+            Text("Link the calendars that hold \(name)'s events, and they show here in \(name)'s color.")
+                .foregroundStyle(.subdued)
+                .multilineTextAlignment(.center)
+            Button("Link calendars") {
+                linking = member
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+        }
+        .adaptivePadding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .hubCard()
     }
 
     private var pagerTitle: String {
@@ -363,7 +480,7 @@ struct CalendarDetailView: View {
                     .font(.subheadline)
                     .foregroundStyle(.subdued)
             }
-            FamilyDayView(day: day.day, columns: FamilyDay.columns(for: day, family: hub.settings.family), now: now) { event in
+            FamilyDayView(day: day.day, columns: FamilyDay.columns(for: day, family: hub.settings.family, showing: filter), now: now) { event in
                 edit(event)
             }
         }
@@ -377,7 +494,7 @@ struct CalendarDetailView: View {
     private func weekView(now: Date) -> some View {
         let today = LocalDay(now, in: .current)
         let start = MonthGrid.startOfWeek(containing: visibleDay, firstWeekday: firstWeekday)
-        let days = store.days(from: start, count: 7)
+        let days = store.days(from: start, count: 7, showing: filter)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
                 ForEach(days) { day in
@@ -429,7 +546,7 @@ struct CalendarDetailView: View {
     private func monthView(now: Date) -> some View {
         let today = LocalDay(now, in: .current)
         let grid = MonthGrid(containing: visibleDay, firstWeekday: firstWeekday)
-        let days = store.days(from: grid.firstDay, count: grid.dayCount)
+        let days = store.days(from: grid.firstDay, count: grid.dayCount, showing: filter)
         let eventsByDay = Dictionary(uniqueKeysWithValues: days.map { ($0.day, $0.events) })
         return Group {
             if isCompact {
@@ -536,7 +653,7 @@ struct CalendarDetailView: View {
     private func compactWeekView(now: Date) -> some View {
         let today = LocalDay(now, in: .current)
         let start = MonthGrid.startOfWeek(containing: visibleDay, firstWeekday: firstWeekday)
-        let days = store.days(from: start, count: 7)
+        let days = store.days(from: start, count: 7, showing: filter)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 ForEach(days) { day in
@@ -580,7 +697,7 @@ struct CalendarDetailView: View {
 
     private func agendaView(now: Date) -> some View {
         let today = LocalDay(now, in: .current)
-        let days = store.days(from: visibleDay, count: 30).filter { !$0.events.isEmpty }
+        let days = store.days(from: visibleDay, count: 30, showing: filter).filter { !$0.events.isEmpty }
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
                 if days.isEmpty {
@@ -623,6 +740,64 @@ struct CalendarDetailView: View {
     private func edit(_ event: AgendaEvent) {
         guard let source = store.sourceEvent(for: event) else { return }
         editor = .edit(source)
+    }
+}
+
+/// A choice of whose events the calendar shows: a person's emoji on their color, and
+/// their name. The one picked is filled with its color.
+private struct PersonChip: View {
+    let title: String
+    var emoji: String?
+    var symbol: String?
+    let color: PaletteColor
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                if let emoji {
+                    Text(emoji)
+                        .font(.system(size: 17))
+                        .frame(width: 30, height: 30)
+                        .background(Color(color), in: Circle())
+                        .overlay {
+                            Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.5)
+                        }
+                        .accessibilityHidden(true)
+                } else if let symbol {
+                    Image(systemName: symbol)
+                        .font(.footnote.weight(.bold))
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+            .padding(.leading, emoji == nil ? 14 : 7)
+            .padding(.trailing, 14)
+            .frame(height: 44)
+            .foregroundStyle(textColor)
+            .background {
+                if isSelected {
+                    Capsule().fill(Color(color))
+                } else {
+                    Capsule().fill(.regularMaterial)
+                }
+            }
+            .overlay {
+                Capsule().strokeBorder(isSelected ? Color.white.opacity(0.6) : Color(color).opacity(0.7), lineWidth: 1.5)
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// Dark on a light color such as sunshine, white on a deep one, and plain when not picked.
+    private var textColor: Color {
+        guard isSelected else { return Color.primary }
+        return color.rgb.prefersDarkText ? Color.black.opacity(0.85) : Color.white
     }
 }
 

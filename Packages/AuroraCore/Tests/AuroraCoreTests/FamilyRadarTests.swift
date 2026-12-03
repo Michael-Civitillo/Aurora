@@ -51,6 +51,45 @@ private func timed(_ title: String, _ calendar: String, from start: Double, to e
         #expect(FamilyDay.columns(for: today, family: []).map(\.timed.count) == [6])
     }
 
+    @Test func theCalendarCanShowOnePerson() {
+        #expect(events.showing(.all, family: [mia, sam]) == events)
+        #expect(events.showing(.member(mia.id), family: [mia, sam]).map(\.title) == ["Pajama day", "Sleepover"])
+        #expect(events.showing(.member(sam.id), family: [mia, sam]).map(\.title) == ["Soccer", "Piano", "Pickup", "Late show"])
+        #expect(events.showing(.shared, family: [mia, sam]).map(\.title) == ["Magic Kingdom day"])
+        // Someone with no calendars linked has nothing to show, and neither does a stranger.
+        let zoe = FamilyMember(name: "Zoe", emoji: "🐙", color: .mint)
+        #expect(events.showing(.member(zoe.id), family: [mia, sam, zoe]).isEmpty)
+        #expect(events.showing(.member(UUID()), family: [mia, sam]).isEmpty)
+        // Before anyone links a calendar, every event is shared.
+        #expect(events.showing(.shared, family: []).count == events.count)
+    }
+
+    @Test func aCalendarTwoPeopleClaimShowsForTheFirst() {
+        // Linking keeps a calendar with one person, but a file edited by hand may not.
+        let twin = FamilyMember(name: "Twin", emoji: "🐼", color: .lime, calendarIDs: ["mia"])
+        #expect(events.showing(.member(mia.id), family: [mia, twin]).map(\.title) == ["Pajama day", "Sleepover"])
+        #expect(events.showing(.member(twin.id), family: [mia, twin]).isEmpty)
+        let columns = FamilyDay.columns(for: today, family: [mia, twin])
+        #expect(columns.map { $0.timed.count + $0.allDay.count } == [5, 2, 0])
+    }
+
+    @Test func theFamilyViewCanShowOnePersonsColumn() {
+        #expect(FamilyDay.columns(for: today, family: [mia, sam], showing: .all) == FamilyDay.columns(for: today, family: [mia, sam]))
+        let onlySam = FamilyDay.columns(for: today, family: [mia, sam], showing: .member(sam.id))
+        #expect(onlySam.map { $0.member?.name } == ["Sam"])
+        #expect(onlySam[0].timed.map(\.title) == ["Soccer", "Piano", "Pickup", "Late show"])
+        let shared = FamilyDay.columns(for: today, family: [mia, sam], showing: .shared)
+        #expect(shared.map(\.id) == ["everyone"])
+        #expect(shared[0].timed.map(\.title) == ["Magic Kingdom day"])
+
+        // A free day still has its column, so it reads as free rather than as missing.
+        let quiet = AgendaDay(day: thanksgiving, events: [timed("Soccer", "sam", from: 15.5, to: 16.5)])
+        #expect(FamilyDay.columns(for: quiet, family: [mia, sam], showing: .member(mia.id)).map(\.isEmpty) == [true])
+        #expect(FamilyDay.columns(for: quiet, family: [mia, sam], showing: .shared).map(\.isEmpty) == [true])
+        // Someone removed from the family has no column.
+        #expect(FamilyDay.columns(for: today, family: [mia, sam], showing: .member(UUID())).isEmpty)
+    }
+
     @Test func overlappingEventsSitSideBySide() {
         let columns = FamilyDay.columns(for: today, family: [mia, sam])
         let placed = FamilyDay.place(columns[2].timed, on: thanksgiving, timeZone: newYork)

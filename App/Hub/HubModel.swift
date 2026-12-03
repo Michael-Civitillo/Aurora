@@ -19,6 +19,11 @@ final class HubModel {
     private(set) var isDimmed = false
     /// The photo frame or night clock, once nobody has touched the screen for longer.
     private(set) var idleScreen = IdleScreen.none
+    /// True while the family is moving and resizing the tiles on the home board.
+    private(set) var isArranging = false
+    /// The family member whose avatar was tapped on the home board. The calendar screen
+    /// opens showing their events, then clears this.
+    var calendarFocus: UUID?
     /// Set when settings could not be written to disk.
     private(set) var saveProblem: String?
 
@@ -190,6 +195,74 @@ final class HubModel {
         openModule = ModuleReference(id: module.id)
     }
 
+    /// Opens the calendar showing one person's events, as when their avatar is tapped on
+    /// the home board. Does nothing while the calendar tile is switched off.
+    func openCalendar(for member: FamilyMember) {
+        guard !isArranging, let calendar = module(of: CalendarModule.self), settings.enabledModuleIDs.contains(calendar.id) else { return }
+        calendarFocus = member.id
+        open(calendar)
+    }
+
+    // MARK: Arranging the board
+
+    /// The tiles' places on a board of this shape and size: the family's own arrangement,
+    /// kept in step with the tiles that are switched on, or else the one Aurora makes.
+    /// Nil when every tile is off.
+    func arrangement(for shape: BoardShape, in size: BoardSize) -> BoardNode? {
+        let modules = enabledModules
+        let ids = modules.map { $0.id }
+        if let own = settings.board[shape]?.reconciled(with: ids, in: size) { return own }
+        return BoardNode.automatic(ids: ids, weights: modules.map { $0.boardWeight }, columnCount: shape.automaticColumns)
+    }
+
+    /// Saves the family's arrangement of a board of this shape. The list a phone shows,
+    /// and the layout Aurora makes for the other shape, take the same order.
+    func setArrangement(_ arrangement: BoardNode, for shape: BoardShape) {
+        update { settings in
+            settings.board[shape] = arrangement
+            settings.orderModules(first: arrangement.tileIDs)
+        }
+    }
+
+    /// How tall a tile is in the list a phone shows: the height the family chose, or
+    /// else one that suits the tile.
+    func listHeight(for module: any HubModule) -> TileHeight {
+        settings.board.listHeights[module.id] ?? TileHeight(weight: module.boardWeight)
+    }
+
+    /// Whether the family has changed the layout of a board of this shape, or of the
+    /// list when `shape` is nil.
+    func isArranged(_ shape: BoardShape?) -> Bool {
+        let isReordered = settings.modules.map(\.id) != ModuleRegistry.ids
+        if let shape { return settings.board[shape] != nil || isReordered }
+        return !settings.board.listHeights.isEmpty || isReordered
+    }
+
+    /// Hands the layout back to Aurora, with the tiles in their first order: for a board
+    /// of this shape, or for the list when `shape` is nil.
+    func resetArrangement(_ shape: BoardShape?) {
+        update { settings in
+            if let shape {
+                settings.board[shape] = nil
+            } else {
+                settings.board.listHeights = [:]
+            }
+            settings.orderModules(first: ModuleRegistry.ids)
+        }
+    }
+
+    /// Lets the family move and resize tiles on the home board, closing anything open over it.
+    func startArranging() {
+        openModule = nil
+        isShowingSettings = false
+        noteTouch()
+        isArranging = true
+    }
+
+    func stopArranging() {
+        isArranging = false
+    }
+
     /// Opens Settings, first closing a tile's screen if one is open.
     func openSettings() {
         guard openModule != nil else {
@@ -209,6 +282,7 @@ final class HubModel {
     /// Opens the emergency page, first closing a tile's screen or Settings.
     func showEmergency() {
         noteTouch()
+        isArranging = false
         guard openModule != nil || isShowingSettings else {
             presentEmergency()
             return
@@ -237,6 +311,7 @@ final class HubModel {
 
     /// Reads today's briefing aloud over the home board, closing any screen on top of it.
     func playBriefing() {
+        isArranging = false
         let wasCovered = openModule != nil || isShowingSettings
         openModule = nil
         isShowingSettings = false
@@ -288,6 +363,7 @@ final class HubModel {
     /// Call when the app leaves the screen.
     func deactivate() {
         isActive = false
+        isArranging = false
         calendarService.stop()
         syncModules()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -304,6 +380,7 @@ final class HubModel {
     func previewIdleScreen() {
         openModule = nil
         isShowingSettings = false
+        isArranging = false
         let isNight = NightSchedule.isNight(at: Date(), in: .current, settings: settings.hubMode)
         idleScreen = isNight ? .nightClock : .photos
     }
@@ -316,6 +393,10 @@ final class HubModel {
         if isShowingEmergency {
             if isDimmed { isDimmed = false }
             return
+        }
+        // A board left half arranged goes back to normal, so the next person can use it.
+        if isArranging, now.timeIntervalSince(lastTouch) > 180 {
+            isArranging = false
         }
         // A phone is not a wall display.
         guard !isPhone else { return }
@@ -343,6 +424,7 @@ final class HubModel {
             // The frame sits over the board, so close anything open on top of it first.
             openModule = nil
             isShowingSettings = false
+            isArranging = false
             idleScreen = scheduled
         } else if scheduled == .none, idleScreen != .none, idle >= TimeInterval(settings.photoFrame.startAfterMinutes * 60) {
             idleScreen = .none

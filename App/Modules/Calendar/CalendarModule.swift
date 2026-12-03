@@ -89,8 +89,9 @@ final class CalendarStore {
         events = loaded.events
     }
 
-    func days(from first: LocalDay, count: Int) -> [AgendaDay] {
-        Agenda.days(events: events, from: first, count: count, timeZone: .current)
+    /// `count` days from `first` with their events: everyone's, or only one person's.
+    func days(from first: LocalDay, count: Int, showing who: CalendarFilter = .all) -> [AgendaDay] {
+        Agenda.days(events: events.showing(who, family: hub.settings.family), from: first, count: count, timeZone: .current)
     }
 
     func member(for event: AgendaEvent) -> FamilyMember? {

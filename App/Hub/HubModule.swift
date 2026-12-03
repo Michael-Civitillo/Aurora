@@ -18,8 +18,9 @@ protocol HubModule: AnyObject {
     /// An SF Symbol name.
     var symbol: String { get }
     var tint: PaletteColor { get }
-    /// How much height the tile wants next to others on its column. Small tiles use 1;
-    /// the calendar and parks lists use 2.
+    /// How much height the tile wants next to others on its column, and how tall it
+    /// starts in the list a phone shows. Small tiles use 1; the calendar uses 2. It
+    /// applies until the family arranges the board themselves.
     var boardWeight: Double { get }
     /// True when the module's screen puts its own controls in the middle of the title
     /// bar, as the calendar does with its choice of view. The screen's icon and name are
