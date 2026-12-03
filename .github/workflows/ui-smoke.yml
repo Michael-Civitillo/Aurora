@@ -116,9 +116,16 @@ jobs:
             -resultBundlePath build/Smoke.xcresult \
             $retry \
             > build/smoke.log 2>&1 || status=$?
-          sed -n '/^=== SCREEN/,/^=== END SCREEN/p' build/smoke.log | cut -c1-130
+          # Left running, the simulator keeps a slow Mac too busy to print all of what follows.
+          xcrun simctl shutdown "$UDID" || true
+          # The results come first, and both lists are kept with the screenshots, so they
+          # survive a log that is cut short.
+          mkdir -p build/screens
           echo "--- results ---"
-          grep -E "error:|Test Case .*(passed|failed)|\*\* TEST|Testing failed|Executed [0-9]+ test" build/smoke.log | cut -c1-400 | sort -u | head -60 || true
+          grep -E "error:|Test Case .*(passed|failed)|\*\* TEST|Testing failed|Executed [0-9]+ test" build/smoke.log | cut -c1-400 | sort -u | head -80 > build/screens/results.txt || true
+          cat build/screens/results.txt
+          sed -n '/^=== SCREEN/,/^=== END SCREEN/p' build/smoke.log | cut -c1-130 > build/screens/screens.txt || true
+          cat build/screens/screens.txt
           exit ${status:-0}
       - name: Export screenshots
         if: always()
