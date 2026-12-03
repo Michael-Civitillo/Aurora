@@ -91,9 +91,18 @@ final class ParksStore {
 
     /// The feed caches for a minute and waits change every few minutes, so two minutes is plenty.
     static let refreshInterval: TimeInterval = 120
-    /// Where the times of the Queue-Times reads are kept between launches.
-    private static let queueTimesReadKey = "AuroraQueueTimesReadAt"
-    private static let queueTimesFailedKey = "AuroraQueueTimesFailedAt"
+    /// Where Queue-Times' calendars and the times of their reads are kept between
+    /// launches. The demo keeps its own, apart from the family's, so opening the demo
+    /// again doesn't read Queue-Times again either.
+    private var crowdCalendarFile: JSONFile<[String: [QueueTimesDay]]> {
+        hub.isDemo ? SiriData.demoCrowdCalendarFile : SiriData.crowdCalendarFile
+    }
+    private var queueTimesReadKey: String {
+        hub.isDemo ? "AuroraDemoQueueTimesReadAt" : "AuroraQueueTimesReadAt"
+    }
+    private var queueTimesFailedKey: String {
+        hub.isDemo ? "AuroraDemoQueueTimesFailedAt" : "AuroraQueueTimesFailedAt"
+    }
 
     init(hub: HubModel, provider: any ParksProvider = ThemeParksWikiClient()) {
         self.hub = hub
@@ -102,13 +111,13 @@ final class ParksStore {
         history = hub.isDemo ? WaitHistory() : (SiriData.waitHistoryFile.load() ?? WaitHistory())
         // Last time's crowd calendars, so the calendar has them as soon as the app opens,
         // and when each was read, so opening the app again doesn't read them again.
-        if !hub.isDemo, let saved = SiriData.crowdCalendarFile.load() {
+        if let saved = crowdCalendarFile.load() {
             queueTimesDays = saved.mapValues { days in Dictionary(days.map { ($0.day, $0) }, uniquingKeysWith: { $1 }) }
-            let readAt = UserDefaults.standard.dictionary(forKey: Self.queueTimesReadKey) as? [String: Date] ?? [:]
+            let readAt = UserDefaults.standard.dictionary(forKey: queueTimesReadKey) as? [String: Date] ?? [:]
             queueTimesReadAt = readAt.filter { saved[$0.key] != nil }
         }
+        queueTimesFailedAt = UserDefaults.standard.object(forKey: queueTimesFailedKey) as? Date
         if !hub.isDemo {
-            queueTimesFailedAt = UserDefaults.standard.object(forKey: Self.queueTimesFailedKey) as? Date
             // The show times seen earlier today, so a launch in the evening still knows them.
             showtimeLog = SiriData.showtimeLogFile.load() ?? ShowtimeLog()
         }
@@ -257,12 +266,11 @@ final class ParksStore {
             // Tried again in an hour. Until then, the last calendars or Aurora's estimate stand in.
             queueTimesProblem = failure.map { "Queue-Times can't be reached right now. \($0.friendlyMessage)" }
         }
-        guard !hub.isDemo else { return }
         if readAny {
-            try? SiriData.crowdCalendarFile.save(found.mapValues { $0.values.sorted { $0.day < $1.day } })
+            try? crowdCalendarFile.save(found.mapValues { $0.values.sorted { $0.day < $1.day } })
         }
-        UserDefaults.standard.set(queueTimesReadAt, forKey: Self.queueTimesReadKey)
-        UserDefaults.standard.set(queueTimesFailedAt, forKey: Self.queueTimesFailedKey)
+        UserDefaults.standard.set(queueTimesReadAt, forKey: queueTimesReadKey)
+        UserDefaults.standard.set(queueTimesFailedAt, forKey: queueTimesFailedKey)
     }
 
     /// True when `date` is less than `seconds` before `now`. A date after `now`, as when
