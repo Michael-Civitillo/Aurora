@@ -23,6 +23,38 @@ public struct FamilyColumn: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Whose events the calendar screen shows.
+public enum CalendarFilter: Hashable, Sendable {
+    /// Everyone's.
+    case all
+    /// Only events from the calendars linked to one person.
+    case member(UUID)
+    /// Only events from calendars nobody owns, such as a shared family calendar.
+    case shared
+}
+
+extension Array where Element == AgendaEvent {
+    /// The events a filter lets through. An event belongs to the first person in the
+    /// family who has its calendar, as it does everywhere else.
+    public func showing(_ who: CalendarFilter, family: [FamilyMember]) -> [AgendaEvent] {
+        if who == .all { return self }
+        var owners: [String: UUID] = [:]
+        for member in family {
+            for id in member.calendarIDs where owners[id] == nil {
+                owners[id] = member.id
+            }
+        }
+        switch who {
+        case .all:
+            return self
+        case .member(let id):
+            return filter { owners[$0.calendarID] == id }
+        case .shared:
+            return filter { owners[$0.calendarID] == nil }
+        }
+    }
+}
+
 /// A timed event placed on the day grid: where it starts and ends, and its lane when it
 /// overlaps others in the same column.
 public struct PlacedEvent: Identifiable, Hashable, Sendable {
@@ -72,6 +104,21 @@ public enum FamilyDay {
             }
         }
         return (everyone.isEmpty ? [] : [everyone]) + columns
+    }
+
+    /// The columns for a day when the calendar shows one person, or only the calendars
+    /// nobody owns. That column is there even on a day with nothing in it, so the day
+    /// reads as free rather than as missing. A person no longer in the family has no column.
+    public static func columns(for day: AgendaDay, family: [FamilyMember], showing who: CalendarFilter) -> [FamilyColumn] {
+        let all = columns(for: day, family: family)
+        switch who {
+        case .all:
+            return all
+        case .member(let id):
+            return all.filter { $0.member?.id == id }
+        case .shared:
+            return [all.first { $0.member == nil } ?? FamilyColumn(member: nil)]
+        }
     }
 
     /// Places a column's timed events on `day`'s grid. Events that overlap sit side by

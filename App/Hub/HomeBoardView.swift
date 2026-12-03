@@ -3,6 +3,10 @@ import SwiftUI
 
 /// The screen the hub rests on: the clock and date on top, tiles beneath. On an iPad the
 /// tiles share the screen; on a phone, or any narrow window, they stack in a list to scroll.
+///
+/// Touch and hold a tile to arrange the board. On an iPad, tiles are dragged to new
+/// places and the bars between them dragged to resize (see `BoardCanvas`). In the list,
+/// the tiles shrink to rows with arrows to reorder them and a menu for their height.
 struct HomeBoardView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -17,6 +21,8 @@ struct HomeBoardView: View {
         }
         // The photo frame and night clock cover the board, so its sky holds still under them.
         .background(AuroraBackground(theme: hub.theme, isPaused: hub.idleScreen != .none))
+        // A light tap under the finger as arranging begins and ends, on a device that can give one.
+        .sensoryFeedback(.selection, trigger: hub.isArranging)
     }
 
     // MARK: Narrow screens
@@ -24,9 +30,13 @@ struct HomeBoardView: View {
     private var compactBoard: some View {
         ScrollView {
             VStack(spacing: 16) {
-                CompactHeader()
-                ForEach(Array(banners.enumerated()), id: \.offset) { _, banner in
-                    banner
+                if hub.isArranging {
+                    ArrangeHeader(shape: nil)
+                } else {
+                    CompactHeader()
+                    ForEach(Array(banners.enumerated()), id: \.offset) { _, banner in
+                        banner
+                    }
                 }
                 let ids = hub.enabledModules.map { $0.id }
                 if ids.isEmpty {
@@ -35,58 +45,61 @@ struct HomeBoardView: View {
                 }
                 ForEach(ids, id: \.self) { id in
                     if let module = hub.module(id) {
-                        TileCard(module: module)
-                            .frame(height: Self.compactHeight(forWeight: module.boardWeight))
-                            // A tile that scrolled inside the list would catch the thumb that
-                            // means to scroll the list. Its screen shows the rest.
-                            .scrollDisabled(true)
+                        if hub.isArranging {
+                            ArrangeRow(module: module)
+                        } else {
+                            TileCard(module: module)
+                                .frame(height: CGFloat(hub.listHeight(for: module).points))
+                                // A tile that scrolled inside the list would catch the thumb that
+                                // means to scroll the list. Its screen shows the rest.
+                                .scrollDisabled(true)
+                        }
                     }
                 }
             }
             .padding(16)
+            .animation(.snappy(duration: 0.3), value: hub.isArranging)
         }
         .scrollIndicators(.hidden)
         // The list is pulled down to fetch everything again.
         .refreshable { await hub.refreshAll() }
     }
 
-    /// A tile's height in the list: taller for the tiles that list more, such as the calendar.
-    static func compactHeight(forWeight weight: Double) -> CGFloat {
-        CGFloat(120 + 150 * min(max(weight, 1), 2))
-    }
-
     // MARK: Wide screens
 
     private var regularBoard: some View {
         GeometryReader { proxy in
-            let count = columnCount(for: proxy.size)
-            if count == 1 {
-                // One column would squeeze every tile into the window's height, so a narrow
-                // iPad window gets the list to scroll instead.
+            if proxy.size.width < 700 {
+                // Tiles side by side would be squeezed in a window this narrow, so a
+                // narrow iPad window gets the list to scroll instead.
                 compactBoard
             } else {
-                let modules = hub.enabledModules
-                let columns = BoardLayout.columns(
-                    for: modules.map { $0.id },
-                    weights: modules.map { $0.boardWeight },
-                    columnCount: count
-                )
+                // Landscape and portrait each keep an arrangement of their own.
+                let shape = BoardShape(width: Double(proxy.size.width), height: Double(proxy.size.height))
                 VStack(spacing: 20) {
-                    HeaderView()
+                    ZStack {
+                        // The greeting keeps its room while it is out of sight, so the
+                        // tiles do not jump as arranging begins and ends.
+                        HeaderView()
+                            .opacity(hub.isArranging ? 0 : 1)
+                            .allowsHitTesting(!hub.isArranging)
+                            .accessibilityHidden(hub.isArranging)
+                        if hub.isArranging {
+                            ArrangeHeader(shape: shape)
+                                .transition(.opacity)
+                        }
+                    }
                     ForEach(Array(banners.enumerated()), id: \.offset) { _, banner in
                         banner
                     }
-                    if columns.isEmpty {
+                    if hub.enabledModules.isEmpty {
                         emptyBoard
                     } else {
-                        HStack(alignment: .top, spacing: 20) {
-                            ForEach(Array(columns.enumerated()), id: \.offset) { _, moduleIDs in
-                                BoardColumn(modules: moduleIDs.compactMap { hub.module($0) })
-                            }
-                        }
+                        BoardCanvas(shape: shape)
                     }
                 }
                 .adaptivePadding(24)
+                .animation(.snappy(duration: 0.3), value: hub.isArranging)
             }
         }
     }
@@ -94,13 +107,6 @@ struct HomeBoardView: View {
     /// Urgent news from the tiles, such as a tornado warning.
     private var banners: [AnyView] {
         hub.enabledModules.compactMap { $0.banner() }
-    }
-
-    /// Three columns in landscape, two in portrait, and one, shown as the list, when the
-    /// window is narrow.
-    private func columnCount(for size: CGSize) -> Int {
-        if size.width < 700 { return 1 }
-        return size.width > size.height ? 3 : 2
     }
 
     private var emptyBoard: some View {
@@ -219,7 +225,7 @@ private struct CompactHeader: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     if !hub.settings.family.isEmpty {
-                        FamilyStrip(size: 30)
+                        FamilyStrip(size: 34)
                             .padding(.top, 4)
                     }
                 }
@@ -253,47 +259,51 @@ struct SettingsButton: View {
     }
 }
 
-/// The family's emoji, each on its own color.
+/// The family's emoji, each on its own color. Tapping one opens the calendar with only
+/// that person's events.
 struct FamilyStrip: View {
     @Environment(HubModel.self) private var hub
     var size: CGFloat = 52
 
     var body: some View {
-        HStack(spacing: -size * 0.15) {
-            ForEach(hub.settings.family) { member in
-                Text(member.emoji)
-                    .font(.system(size: size * 0.54))
-                    .frame(width: size, height: size)
-                    .background(Color(member.color), in: Circle())
-                    .overlay(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 2))
-                    .accessibilityLabel(member.name)
-            }
-        }
-    }
-}
-
-/// A column of tiles, each as tall as its share of the column's weight.
-private struct BoardColumn: View {
-    let modules: [any HubModule]
-    private let spacing: CGFloat = 20
-
-    var body: some View {
-        GeometryReader { proxy in
-            let total = modules.reduce(0) { $0 + $1.boardWeight }
-            let usable = max(0, proxy.size.height - spacing * CGFloat(max(modules.count - 1, 0)))
-            VStack(spacing: spacing) {
-                ForEach(modules.indices, id: \.self) { index in
-                    let module = modules[index]
-                    TileCard(module: module)
-                        .frame(height: total > 0 ? usable * module.boardWeight / total : usable)
+        let family = hub.settings.family
+        // With the calendar tile switched off there is nowhere to go, so they are only pictures.
+        let opensCalendar = hub.settings.enabledModuleIDs.contains("calendar")
+        // Big avatars overlap, and so does a big family, to save room. Small ones stand
+        // apart, so each is easy to hit.
+        let overlaps = size >= 50 || family.count > 5
+        HStack(spacing: overlaps ? -size * 0.15 : 6) {
+            ForEach(family) { member in
+                let name = member.name.isEmpty ? "Someone" : member.name
+                if opensCalendar {
+                    Button {
+                        hub.openCalendar(for: member)
+                    } label: {
+                        avatar(member)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(name)'s calendar")
+                    .accessibilityHint("Shows only their events.")
+                } else {
+                    avatar(member)
+                        .accessibilityLabel(name)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func avatar(_ member: FamilyMember) -> some View {
+        Text(member.emoji)
+            .font(.system(size: size * 0.54))
+            .frame(width: size, height: size)
+            .background(Color(member.color), in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 2))
+            .contentShape(Circle())
     }
 }
 
-/// A module's tile: its name and icon on top, its summary beneath. Tapping opens the module.
+/// A module's tile: its name and icon on top, its summary beneath. Tapping opens the
+/// module, and touch and hold starts arranging the board.
 struct TileCard: View {
     @Environment(HubModel.self) private var hub
     let module: any HubModule
@@ -319,7 +329,18 @@ struct TileCard: View {
         .hubCard(tint: module.tint)
         .environment(\.hubTint, module.tint)
         .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        // The tap comes first: with it in place, a list of tiles still scrolls under a
+        // finger that lands on one, and the hold only wins when the finger stays put.
         .onTapGesture { hub.open(module) }
+        .onLongPressGesture(minimumDuration: 0.5) { arrange() }
         .accessibilityAction(named: "Open \(module.title)") { hub.open(module) }
+        .accessibilityAction(named: "Arrange the board") { arrange() }
+    }
+
+    /// Touch and hold arranges the board, as on the iPad's own home screen, unless the
+    /// family locked the layout in Settings.
+    private func arrange() {
+        guard !hub.settings.board.isLocked else { return }
+        hub.startArranging()
     }
 }

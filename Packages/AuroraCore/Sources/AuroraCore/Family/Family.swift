@@ -118,6 +118,26 @@ extension Array where Element == FamilyMember {
     public func owner(ofCalendar calendarID: String) -> FamilyMember? {
         first { $0.calendarIDs.contains(calendarID) }
     }
+
+    /// Links calendars to one person. A calendar belongs to one person, so each is
+    /// unlinked from anyone else who had it. Does nothing when nobody has that identifier.
+    public mutating func link(calendars ids: Set<String>, to memberID: UUID) {
+        guard contains(where: { $0.id == memberID }) else { return }
+        for index in indices {
+            if self[index].id == memberID {
+                self[index].calendarIDs.formUnion(ids)
+            } else {
+                self[index].calendarIDs.subtract(ids)
+            }
+        }
+    }
+
+    /// Unlinks calendars from whoever has them.
+    public mutating func unlink(calendars ids: Set<String>) {
+        for index in indices {
+            self[index].calendarIDs.subtract(ids)
+        }
+    }
 }
 
 extension KeyedDecodingContainer {

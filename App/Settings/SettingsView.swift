@@ -1,5 +1,6 @@
 import AuroraCore
 import SwiftUI
+import UIKit
 
 /// Everything a family can change, grouped by what it affects.
 struct SettingsView: View {
@@ -110,8 +111,13 @@ struct FamilySettingsView: View {
                                 .font(.title2)
                                 .frame(width: 44, height: 44)
                                 .background(Color(member.color), in: Circle())
-                            Text(member.name.isEmpty ? "New person" : member.name)
-                                .foregroundStyle(Color.primary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(member.name.isEmpty ? "New person" : member.name)
+                                    .foregroundStyle(Color.primary)
+                                Text(linkedCalendars(member))
+                                    .font(.footnote)
+                                    .foregroundStyle(.subdued)
+                            }
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.footnote.weight(.semibold))
@@ -138,7 +144,7 @@ struct FamilySettingsView: View {
                     Label("Add someone", systemImage: "plus.circle.fill")
                 }
             } footer: {
-                Text("Each person gets a color and an emoji. Link their calendars and their events take on their color everywhere.")
+                Text("Each person gets a color and an emoji. Tap someone to link their calendars: their events take on their color everywhere, and tapping them on the home board shows only their events.")
             }
         }
         .navigationTitle("Family")
@@ -146,6 +152,19 @@ struct FamilySettingsView: View {
         .sheet(item: $editing) { member in
             FamilyMemberEditor(memberID: member.id)
                 .environment(hub)
+        }
+    }
+
+    /// "2 calendars linked", counting only calendars still on this device.
+    private func linkedCalendars(_ member: FamilyMember) -> String {
+        let service = hub.calendarService
+        let count = service.access == .granted
+            ? member.calendarIDs.intersection(service.calendars.map(\.id)).count
+            : member.calendarIDs.count
+        switch count {
+        case 0: return "No calendars linked"
+        case 1: return "1 calendar linked"
+        default: return "\(count) calendars linked"
         }
     }
 }
@@ -215,15 +234,7 @@ struct FamilyMemberEditor: View {
                     .padding(.vertical, 4)
                 }
 
-                Section {
-                    NavigationLink {
-                        MemberCalendarsView(memberID: memberID)
-                    } label: {
-                        LabeledContent("Calendars", value: "\(member?.calendarIDs.count ?? 0) linked")
-                    }
-                } footer: {
-                    Text("Events from linked calendars show in this person's color.")
-                }
+                MemberCalendarLinks(memberID: memberID)
             }
             .navigationTitle(member?.name.isEmpty == false ? member?.name ?? "" : "New person")
             .navigationBarTitleDisplayMode(.inline)
@@ -231,6 +242,11 @@ struct FamilyMemberEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .onAppear {
+                // An account added in the iPad's Settings a moment ago shows up here.
+                hub.calendarService.refreshAccess()
+                hub.calendarService.changed()
             }
         }
     }
@@ -254,54 +270,168 @@ struct FamilyMemberEditor: View {
     }
 }
 
-/// Links calendars to a person. Uses the calendar tile's list of calendars.
-struct MemberCalendarsView: View {
+/// The calendars on this device, gathered by account, each with a switch that links it
+/// to one person. A whole account links with one switch. A person's events show in
+/// their color, and the calendar can show only theirs. These are sections for a form.
+struct MemberCalendarLinks: View {
     @Environment(HubModel.self) private var hub
     let memberID: UUID
-    @State private var calendars: [CalendarInfo] = []
 
     var body: some View {
-        Form {
-            if calendars.isEmpty {
-                Text("No calendars to link yet. Connect the calendar from the Calendar tile first.")
-                    .foregroundStyle(.subdued)
-            }
-            ForEach(calendars) { calendar in
-                Toggle(isOn: isLinked(calendar)) {
-                    HStack(spacing: 10) {
-                        Circle()
-                            .fill(Color(calendar.color))
-                            .frame(width: 14, height: 14)
-                        VStack(alignment: .leading) {
-                            Text(calendar.title)
-                            Text(calendar.account)
-                                .font(.footnote)
-                                .foregroundStyle(.subdued)
+        let service = hub.calendarService
+        switch service.access {
+        case .granted:
+            if service.calendars.isEmpty {
+                Section {
+                    noCalendars
+                } header: {
+                    Text("Calendars")
+                }
+            } else {
+                let accounts = service.calendars.byAccount
+                ForEach(accounts) { account in
+                    Section {
+                        rows(for: account)
+                    } header: {
+                        Text(account.title.isEmpty ? "Calendars" : "Calendars in \(account.title)")
+                    } footer: {
+                        if account.id == accounts.last?.id {
+                            Text("Link the calendars that hold \(possessive) events. They show in \(possessive) color, and tapping \(name) on the home board or in the calendar shows only those. A calendar belongs to one person, so linking it here takes it from anyone else.")
                         }
                     }
                 }
             }
-        }
-        .navigationTitle("Calendars")
-        .onAppear {
-            calendars = hub.calendarService.calendars
+        case .notAsked:
+            Section {
+                Text("Aurora shows the calendars already on this \(ThisDevice.name). Connect them, then link the ones that hold \(possessive) events.")
+                    .foregroundStyle(.subdued)
+                Button("Connect Calendar") {
+                    Task { await service.requestAccess() }
+                }
+            } header: {
+                Text("Calendars")
+            }
+        case .writeOnly, .denied:
+            Section {
+                Text("Calendar access is off. Allow full access for Aurora in the \(ThisDevice.name)'s Settings, then link the calendars that hold \(possessive) events.")
+                    .foregroundStyle(.subdued)
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+            } header: {
+                Text("Calendars")
+            }
         }
     }
 
-    private func isLinked(_ calendar: CalendarInfo) -> Binding<Bool> {
-        Binding(
-            get: {
-                hub.settings.family.first { $0.id == memberID }?.calendarIDs.contains(calendar.id) ?? false
-            },
+    private var member: FamilyMember? {
+        hub.settings.family.first { $0.id == memberID }
+    }
+
+    /// "Mia", or "this person" before they have a name.
+    private var name: String {
+        let name = member?.name ?? ""
+        return name.isEmpty ? "this person" : name
+    }
+
+    /// "Mia's"
+    private var possessive: String {
+        "\(name)'s"
+    }
+
+    /// Calendars that feed the meals and countdown tiles. Their events stay off the
+    /// calendar, so there is nothing to link.
+    private var dedicated: [String: String] {
+        hub.module(of: CalendarModule.self)?.store.dedicatedCalendarIDs ?? [:]
+    }
+
+    /// Shown when the device has no calendar account at all, as a new or shared iPad may not.
+    private var noCalendars: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("No calendars on this \(ThisDevice.name) yet")
+                .font(.headline)
+            Text("Aurora shows the calendars of the accounts on this \(ThisDevice.name). To add the iCloud, Google or other account that holds your family's calendars, open the \(ThisDevice.name)'s Settings app, go to \(Self.accountsPath), and choose Add Account. Its calendars then appear here, ready to link.")
+                .font(.subheadline)
+                .foregroundStyle(.subdued)
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// Where the Settings app keeps calendar accounts, which moved in iOS 18.
+    private static var accountsPath: String {
+        if #available(iOS 18, *) {
+            return "Apps, then Calendar, then Calendar Accounts"
+        }
+        return "Calendar, then Accounts"
+    }
+
+    @ViewBuilder
+    private func rows(for account: CalendarAccount) -> some View {
+        let claimed = dedicated
+        let linkable = account.calendars.filter { claimed[$0.id] == nil }
+        if linkable.count > 1 {
+            Toggle(isOn: areLinked(linkable)) {
+                Text(account.title.isEmpty ? "All of these" : "All of \(account.title)")
+                    .fontWeight(.semibold)
+            }
+        }
+        ForEach(account.calendars) { calendar in
+            if let use = claimed[calendar.id] {
+                HStack {
+                    label(calendar, note: nil)
+                    Spacer()
+                    Text(use)
+                        .font(.footnote)
+                        .foregroundStyle(.subdued)
+                }
+            } else {
+                Toggle(isOn: areLinked([calendar])) {
+                    label(calendar, note: note(for: calendar))
+                }
+            }
+        }
+    }
+
+    private func label(_ calendar: CalendarInfo, note: String?) -> some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(Color(calendar.color))
+                .frame(width: 14, height: 14)
+            VStack(alignment: .leading) {
+                Text(calendar.title)
+                if let note {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.subdued)
+                }
+            }
+        }
+    }
+
+    /// Who has the calendar now, when it is someone else, or that the calendar is hidden.
+    private func note(for calendar: CalendarInfo) -> String? {
+        if let owner = hub.settings.family.owner(ofCalendar: calendar.id), owner.id != memberID {
+            return "Linked to \(owner.name.isEmpty ? "someone else" : owner.name)"
+        }
+        if hub.settings.calendar.hiddenCalendarIDs.contains(calendar.id) {
+            return "Hidden on the calendar"
+        }
+        return nil
+    }
+
+    /// One switch for a calendar, or for a whole account's calendars at once.
+    private func areLinked(_ calendars: [CalendarInfo]) -> Binding<Bool> {
+        let ids = Set(calendars.map(\.id))
+        return Binding(
+            get: { ids.isSubset(of: member?.calendarIDs ?? []) },
             set: { isLinked in
                 hub.update { settings in
-                    // A calendar belongs to one person, so linking it here unlinks it elsewhere.
-                    for index in settings.family.indices {
-                        if settings.family[index].id == memberID, isLinked {
-                            settings.family[index].calendarIDs.insert(calendar.id)
-                        } else {
-                            settings.family[index].calendarIDs.remove(calendar.id)
-                        }
+                    if isLinked {
+                        settings.family.link(calendars: ids, to: memberID)
+                    } else {
+                        settings.family.unlink(calendars: ids)
                     }
                 }
             }
@@ -324,13 +454,28 @@ struct BoardSettingsView: View {
                         }
                     }
                 }
-                .onMove { source, destination in
-                    hub.update { $0.modules.move(fromOffsets: source, toOffset: destination) }
-                }
             } header: {
                 Text("Tiles")
             } footer: {
-                Text("Tap Edit and drag to reorder. Tiles fill the board from left to right, and the first one gets the most room.")
+                Text("Switch off the tiles you don't use. The others share the room.")
+            }
+
+            Section {
+                Button {
+                    hub.startArranging()
+                } label: {
+                    Label("Arrange the board", systemImage: "rectangle.3.group")
+                }
+                .disabled(hub.settings.enabledModuleIDs.isEmpty)
+                Toggle("Lock the layout", isOn: hub.binding(\.board.isLocked))
+            } header: {
+                Text("Layout")
+            } footer: {
+                if hub.isPhone {
+                    Text("Put the tiles in the order you like and choose how tall each one is. Touching and holding a tile on the home board starts arranging too, unless the layout is locked.")
+                } else {
+                    Text("Drag tiles to move them, and drag the bars between them to resize. Landscape and portrait each keep their own layout. Touching and holding a tile on the home board starts arranging too. Lock the layout so little hands can't; this button still works.")
+                }
             }
 
             Section("Theme") {
@@ -367,7 +512,6 @@ struct BoardSettingsView: View {
             }
         }
         .navigationTitle("Home board and look")
-        .toolbar { EditButton() }
     }
 
     private func isEnabled(_ id: String) -> Binding<Bool> {

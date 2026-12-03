@@ -131,6 +131,29 @@ private func event(_ id: String, startHour: Double, hours: Double, allDay: Bool 
         #expect([mia, sam].owner(ofCalendar: "work") == sam)
         #expect([mia, sam].owner(ofCalendar: "holidays") == nil)
     }
+
+    @Test func linkingACalendarTakesItFromAnyoneElse() {
+        let mia = FamilyMember(name: "Mia", emoji: "🦄", color: .orchid, calendarIDs: ["school", "dance"])
+        let sam = FamilyMember(name: "Sam", emoji: "🚀", color: .ocean, calendarIDs: ["work"])
+        var family = [mia, sam]
+
+        // A whole account at once: Sam gets three calendars, one of them Mia's until now.
+        family.link(calendars: ["dance", "soccer", "work"], to: sam.id)
+        #expect(family[0].calendarIDs == ["school"])
+        #expect(family[1].calendarIDs == ["work", "dance", "soccer"])
+        #expect(family.owner(ofCalendar: "dance") == family[1])
+
+        family.unlink(calendars: ["dance", "school", "nobody's"])
+        #expect(family[0].calendarIDs.isEmpty)
+        #expect(family[1].calendarIDs == ["work", "soccer"])
+
+        // Linking to someone who is not in the family changes nothing.
+        let before = family
+        family.link(calendars: ["work"], to: UUID())
+        #expect(family == before)
+        family.link(calendars: [], to: mia.id)
+        #expect(family == before)
+    }
 }
 
 @Suite struct SettingsTests {

@@ -25,6 +25,8 @@ public struct HubSettings: Hashable, Codable, Sendable {
     public var traffic: TrafficSettings
     /// The babysitter's page: numbers to call, allergies and doctors.
     public var emergency: EmergencyInfo
+    /// Where the family put the tiles on the home board, and how big they made them.
+    public var board: BoardSettings
 
     public init(
         schemaVersion: Int = HubSettings.currentSchemaVersion,
@@ -42,7 +44,8 @@ public struct HubSettings: Hashable, Codable, Sendable {
         photoFrame: PhotoFrameSettings = PhotoFrameSettings(),
         briefing: BriefingSettings = BriefingSettings(),
         traffic: TrafficSettings = TrafficSettings(),
-        emergency: EmergencyInfo = EmergencyInfo()
+        emergency: EmergencyInfo = EmergencyInfo(),
+        board: BoardSettings = BoardSettings()
     ) {
         self.schemaVersion = schemaVersion
         self.family = family
@@ -60,11 +63,12 @@ public struct HubSettings: Hashable, Codable, Sendable {
         self.briefing = briefing
         self.traffic = traffic
         self.emergency = emergency
+        self.board = board
     }
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion, family, modules, themeID, units, timeStyle, calendar, weather, parks, hubMode
-        case countdowns, meals, photoFrame, briefing, traffic, emergency
+        case countdowns, meals, photoFrame, briefing, traffic, emergency, board
     }
 
     public init(from decoder: any Decoder) throws {
@@ -85,6 +89,7 @@ public struct HubSettings: Hashable, Codable, Sendable {
         briefing = container.value(.briefing, default: BriefingSettings())
         traffic = container.value(.traffic, default: TrafficSettings())
         emergency = container.value(.emergency, default: EmergencyInfo())
+        board = container.value(.board, default: BoardSettings())
     }
 
     /// Lines the saved tile list up with the modules this build of the app contains:
@@ -101,6 +106,41 @@ public struct HubSettings: Hashable, Codable, Sendable {
     /// Identifiers of the tiles to show, in order.
     public var enabledModuleIDs: [String] {
         modules.filter(\.isEnabled).map(\.id)
+    }
+
+    /// Puts the tiles in `ids` first, in that order, with the rest after them as they
+    /// were. The board calls this when the family arranges it, so the list a phone shows
+    /// and the layouts Aurora makes itself follow the same order.
+    public mutating func orderModules(first ids: [String]) {
+        var remaining = modules
+        var ordered: [ModuleSlot] = []
+        for id in ids {
+            if let index = remaining.firstIndex(where: { $0.id == id }) {
+                ordered.append(remaining.remove(at: index))
+            }
+        }
+        modules = ordered + remaining
+    }
+
+    /// Moves a tile one place earlier (`step` below zero) or later among the tiles that
+    /// are switched on, stepping over any that are off.
+    public mutating func moveModule(_ id: String, by step: Int) {
+        guard step != 0, let from = modules.firstIndex(where: { $0.id == id }) else { return }
+        let direction = step > 0 ? 1 : -1
+        var to = from + direction
+        while modules.indices.contains(to), !modules[to].isEnabled {
+            to += direction
+        }
+        guard modules.indices.contains(to) else { return }
+        let slot = modules.remove(at: from)
+        modules.insert(slot, at: to)
+    }
+
+    /// Whether a tile can move earlier or later among the tiles that are switched on.
+    public func canMoveModule(_ id: String, by step: Int) -> Bool {
+        let enabled = enabledModuleIDs
+        guard step != 0, let index = enabled.firstIndex(of: id) else { return false }
+        return enabled.indices.contains(index + (step > 0 ? 1 : -1))
     }
 }
 

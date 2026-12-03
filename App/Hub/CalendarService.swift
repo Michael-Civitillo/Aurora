@@ -220,6 +220,8 @@ struct CalendarInfo: Identifiable, Hashable {
     let title: String
     /// The account the calendar belongs to, such as "Gmail" or "iCloud".
     let account: String
+    /// Tells apart two accounts with the same name, such as two Gmail accounts.
+    var accountID = ""
     let color: RGBColor
 }
 
@@ -229,8 +231,32 @@ extension CalendarInfo {
             id: calendar.calendarIdentifier,
             title: calendar.title,
             account: calendar.source?.title ?? "",
+            accountID: calendar.source?.sourceIdentifier ?? "",
             color: RGBColor(cgColor: calendar.cgColor)
         )
+    }
+}
+
+/// An account on this iPad, such as iCloud or Gmail, with its calendars.
+struct CalendarAccount: Identifiable {
+    let id: String
+    let title: String
+    var calendars: [CalendarInfo]
+}
+
+extension Array where Element == CalendarInfo {
+    /// The calendars gathered by account, each account where its first calendar comes.
+    var byAccount: [CalendarAccount] {
+        var accounts: [CalendarAccount] = []
+        for calendar in self {
+            let id = calendar.accountID.isEmpty ? calendar.account : calendar.accountID
+            if let index = accounts.firstIndex(where: { $0.id == id }) {
+                accounts[index].calendars.append(calendar)
+            } else {
+                accounts.append(CalendarAccount(id: id, title: calendar.account, calendars: [calendar]))
+            }
+        }
+        return accounts
     }
 }
 
