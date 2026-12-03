@@ -109,37 +109,7 @@ final class SmokeTests: XCTestCase {
         tap("Family")
         XCTAssertTrue(app.otherElements["family-day"].waitForExistence(timeout: 10), "The family view did not open")
         record("07b-calendar-family")
-
-        // One person's events, picked from the family at the top of the calendar, then two people's
-        let miaChip = app.buttons["Mia"]
-        XCTAssertTrue(miaChip.waitForExistence(timeout: 10), "The calendar does not offer to show one person")
-        if miaChip.exists {
-            miaChip.tap()
-            XCTAssertTrue(miaChip.isSelected, "Picking Mia did not stick")
-            record("07f-calendar-one-person")
-            let dadChip = app.buttons["Dad"]
-            XCTAssertTrue(dadChip.exists, "The calendar does not offer everyone in the family")
-            if dadChip.exists {
-                dadChip.tap()
-                XCTAssertTrue(miaChip.isSelected && dadChip.isSelected, "Picking a second person dropped the first")
-                record("07h-calendar-two-people")
-            }
-            tap("All")
-            XCTAssertFalse(miaChip.isSelected, "All did not go back to everyone")
-        }
         tap("Home")
-
-        // A person's avatar on the board opens the calendar with only their events
-        let samAvatar = app.buttons["Sam's calendar"]
-        XCTAssertTrue(samAvatar.waitForExistence(timeout: 15), "The family on the board cannot be tapped")
-        if samAvatar.exists {
-            samAvatar.tap()
-            XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "A person's avatar did not open the calendar")
-            let samChip = app.buttons["Sam"]
-            XCTAssertTrue(samChip.waitForExistence(timeout: 10) && samChip.isSelected, "The calendar did not open on Sam's events")
-            record("07g-calendar-from-avatar")
-            tap("Home")
-        }
 
         // The emergency page, one number shown large with a code to scan, and the editor
         let emergency = app.buttons["Emergency page"]
@@ -189,26 +159,6 @@ final class SmokeTests: XCTestCase {
             tap(page.0)
             XCTAssertTrue(app.navigationBars[page.1].waitForExistence(timeout: 10), "The \(page.0) page did not open")
             record("\(index + 10)-settings-\(page.1.lowercased().replacingOccurrences(of: " ", with: "-"))")
-            if page.0 == "Family" {
-                // The row in Settings, not Mia's avatar on the board behind it.
-                let row = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Mia")).firstMatch
-                if row.waitForExistence(timeout: 10) {
-                    row.tap()
-                } else {
-                    tap("Mia")
-                }
-                XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 10), "The person editor did not open")
-                // Her calendars come straight after her name, in view as the page opens,
-                // listed by account with a switch for the whole account.
-                let account = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "All of Demo")).firstMatch
-                XCTAssertTrue(account.waitForExistence(timeout: 10), "The person editor does not list the calendars to link")
-                XCTAssertTrue(account.exists && account.isHittable, "The calendars to link are out of view as the person editor opens")
-                record("10b-settings-family-person")
-                // Her emoji and color, further down
-                app.swipeUp()
-                record("10c-settings-family-person-lower")
-                tap("Done")
-            }
             app.navigationBars[page.1].buttons.element(boundBy: 0).tap()
             XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Did not return to Settings from \(page.0)")
         }
@@ -226,6 +176,105 @@ final class SmokeTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         XCTAssertTrue(text("Calendar").waitForExistence(timeout: 15), "The home board did not come back")
         record("31-home-portrait")
+    }
+
+    /// Whose events the calendar shows. A person's avatar on the board opens the calendar
+    /// on that person, the family at the top of the calendar picks one person or a few,
+    /// and a person's calendars are linked on their page in Settings or from the calendar.
+    @MainActor
+    func testSeeingOnePersonsCalendar() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        // The sample storm warning is on the board as well. It plays no part here.
+        app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoAlert", "YES"]
+        app.launch()
+        noteLaunch("one-person")
+
+        // A person's avatar on the board opens the calendar with only their events
+        let samAvatar = app.buttons["Sam's calendar"].firstMatch
+        XCTAssertTrue(samAvatar.waitForExistence(timeout: 40), "The family on the board cannot be tapped")
+        samAvatar.tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "A person's avatar did not open the calendar")
+        let samChip = app.buttons["Sam"].firstMatch
+        XCTAssertTrue(samChip.waitForExistence(timeout: 10) && samChip.isSelected, "The calendar did not open on Sam's events")
+        // Today in the demo, Mia has pajama day and Sam has soccer practice.
+        tap("Week")
+        let soccer = event("Soccer practice")
+        let pajamaDay = event("Pajama day at school")
+        XCTAssertTrue(soccer.waitForExistence(timeout: 10), "Sam's own event is missing from his calendar")
+        XCTAssertFalse(pajamaDay.exists, "Mia's event shows on Sam's calendar")
+        record("70-calendar-from-avatar")
+
+        // One person picked from the family at the top of the calendar, then two
+        let miaChip = app.buttons["Mia"].firstMatch
+        let dadChip = app.buttons["Dad"].firstMatch
+        XCTAssertTrue(miaChip.exists && dadChip.exists, "The calendar does not offer everyone in the family")
+        tap("All")
+        XCTAssertTrue(pajamaDay.waitForExistence(timeout: 10), "All did not bring back everyone's events")
+        XCTAssertFalse(samChip.isSelected, "All did not let go of Sam")
+        miaChip.tap()
+        XCTAssertTrue(miaChip.isSelected, "Picking Mia did not stick")
+        XCTAssertTrue(pajamaDay.exists, "Mia's own event is missing from her calendar")
+        XCTAssertFalse(soccer.exists, "Sam's event shows on Mia's calendar")
+        record("71-calendar-one-person")
+        dadChip.tap()
+        XCTAssertTrue(miaChip.isSelected && dadChip.isSelected, "Picking a second person dropped the first")
+        record("72-calendar-two-people")
+        tap("All")
+        XCTAssertFalse(miaChip.isSelected, "All did not go back to everyone")
+        tap("Home")
+
+        // Settings, Family, then a person: their calendars come straight after their
+        // name, listed by account, with a switch for each and one for the whole account.
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the home board from the calendar")
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
+        tap("Family")
+        XCTAssertTrue(app.navigationBars["Family"].waitForExistence(timeout: 10), "The Family page did not open")
+        // The row in Settings, not Mia's avatar on the board behind it.
+        let row = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Mia")).firstMatch
+        if row.waitForExistence(timeout: 10) {
+            row.tap()
+        } else {
+            tap("Mia")
+        }
+        XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 10), "The person editor did not open")
+        let account = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "All of Demo")).firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 10), "The person editor does not list the calendars to link")
+        XCTAssertTrue(account.exists && account.isHittable, "The calendars to link are out of view as the person editor opens")
+        record("73-family-person")
+
+        // Unlinking her own calendar leaves her with none, which her row on the Family page says.
+        let own = app.switches.matching(NSPredicate(format: "label == %@", "Mia")).firstMatch
+        XCTAssertTrue(own.waitForExistence(timeout: 10), "Mia's own calendar is not listed")
+        XCTAssertEqual(own.value as? String, "1", "Mia's own calendar is not linked to her to begin with")
+        flip(own)
+        XCTAssertEqual(own.value as? String, "0", "Switching a calendar off did not unlink it")
+        record("74-family-person-unlinked")
+        tap("Done")
+        let nothingLinked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "No calendars linked")).firstMatch
+        XCTAssertTrue(nothingLinked.waitForExistence(timeout: 10), "The Family page does not say that Mia has no calendars")
+        app.navigationBars["Family"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Did not return to Settings from Family")
+        tap("Done")
+        XCTAssertTrue(waitUntilGone(app.navigationBars["Settings"]), "Settings did not close")
+
+        // Her calendar then has nothing to show, and offers to link her calendars there.
+        let miaAvatar = app.buttons["Mia's calendar"].firstMatch
+        XCTAssertTrue(miaAvatar.waitForExistence(timeout: 15), "The family is missing from the board")
+        miaAvatar.tap()
+        XCTAssertTrue(text("No calendars linked to Mia yet").waitForExistence(timeout: 15), "The calendar does not offer to link Mia's calendars")
+        record("75-calendar-nothing-linked")
+        tap("Link calendars")
+        XCTAssertTrue(own.waitForExistence(timeout: 10), "Linking from the calendar did not open Mia's page")
+        flip(own)
+        XCTAssertEqual(own.value as? String, "1", "Switching a calendar on did not link it")
+        tap("Done")
+        XCTAssertTrue(pajamaDay.waitForExistence(timeout: 10), "Mia's events did not come back once her calendar was linked")
+        XCTAssertFalse(soccer.exists, "Sam's event shows on Mia's calendar")
+        record("76-calendar-linked-again")
+        tap("Home")
     }
 
     /// Moving and resizing tiles: a tile dragged onto another trades places with it, a
@@ -542,6 +591,34 @@ final class SmokeTests: XCTestCase {
         let confirm = app.buttons.matching(named).firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "The event editor has no confirm button")
         if confirm.exists { confirm.tap() }
+    }
+
+    /// An event on the calendar's week view whose title starts with this. The week draws
+    /// its events as buttons, unlike the calendar tile on the board behind it.
+    @MainActor
+    private func event(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
+    /// Flips a switch on a form by touching the switch itself, at the end of its row. A
+    /// tap in the middle of the row lands on its label and changes nothing.
+    @MainActor
+    private func flip(_ toggle: XCUIElement) {
+        let before = toggle.value as? String
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        if (toggle.value as? String) == before {
+            // Where the switch is the whole element, its middle is the place to touch.
+            toggle.tap()
+        }
+    }
+
+    /// Waits for something to leave the screen, such as a sheet being put away.
+    @MainActor
+    private func waitUntilGone(_ element: XCUIElement, seconds: Int = 10) -> Bool {
+        for _ in 0..<seconds where element.exists {
+            sleep(1)
+        }
+        return !element.exists
     }
 
     @MainActor
