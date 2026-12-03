@@ -32,6 +32,11 @@ enum SiriData {
         JSONFile(url: folder.appendingPathComponent("crowd-calendar.json"))
     }
 
+    /// The same for the demo's parks, kept apart so trying the demo leaves the family's alone.
+    static var demoCrowdCalendarFile: JSONFile<[String: [QueueTimesDay]]> {
+        JSONFile(url: folder.appendingPathComponent("demo-crowd-calendar.json"))
+    }
+
     /// Show times the parks tile has seen in the last day, kept after the feed drops them.
     static var showtimeLogFile: JSONFile<ShowtimeLog> {
         JSONFile(url: folder.appendingPathComponent("showtimes.json"))
