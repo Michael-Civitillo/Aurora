@@ -203,8 +203,9 @@ struct CalendarDetailView: View {
     /// The day picked on the month grid.
     @State private var selectedDay = LocalDay.today
     @State private var editor: EditorRequest?
-    /// Whose events show. Each time the screen opens it starts with everyone's, unless
-    /// a person's avatar on the home board opened it.
+    /// Whose events show: the people picked, or everyone when nobody is. Each time the
+    /// screen opens it starts with everyone's, unless a person's avatar on the home board
+    /// opened it.
     @State private var chosenFilter = CalendarFilter.all
     /// The person whose calendars are being linked from here.
     @State private var linking: FamilyMember?
@@ -219,19 +220,22 @@ struct CalendarDetailView: View {
         hub.settings.calendar.view
     }
 
-    /// Whose events show. Someone removed from the family since they were picked gives
-    /// way to everyone.
+    /// Whose events show. Anyone removed from the family since they were picked is let
+    /// go, and so are the shared calendars once every calendar has an owner.
     private var filter: CalendarFilter {
-        if case .member(let id) = chosenFilter, !hub.settings.family.contains(where: { $0.id == id }) {
-            return .all
+        var kept = chosenFilter.keeping(hub.settings.family)
+        if kept.includesShared, !hasSharedCalendars {
+            kept.includesShared = false
         }
-        return chosenFilter
+        return kept
     }
 
-    /// The person picked, when none of their calendars is on this device, so there is
-    /// nothing of theirs to show until some are linked.
+    /// The one person picked, when none of their calendars is on this device, so there
+    /// is nothing of theirs to show until some are linked.
     private var personWithoutCalendars: FamilyMember? {
-        guard case .member(let id) = filter, let member = hub.settings.family.first(where: { $0.id == id }) else { return nil }
+        let picked = filter
+        guard picked.members.count == 1, !picked.includesShared,
+              let member = hub.settings.family.first(where: { picked.members.contains($0.id) }) else { return nil }
         return member.calendarIDs.isDisjoint(with: store.service.calendars.map(\.id)) ? member : nil
     }
 
@@ -398,22 +402,27 @@ struct CalendarDetailView: View {
         return !owned.isEmpty && owned.count < shown.count
     }
 
-    /// Everyone, then each person, then the calendars nobody owns. Tapping the person
-    /// already picked goes back to everyone.
+    /// Everyone, then each person, then the calendars nobody owns. A tap picks a person
+    /// and another lets them go, so the calendar can show one person or a few, such as
+    /// both children. With nobody picked, everyone shows.
     private var peopleChips: some View {
-        HStack(spacing: 8) {
-            PersonChip(title: "All", symbol: "person.3.fill", color: .grape, isSelected: filter == .all) {
+        let picked = filter
+        return HStack(spacing: 8) {
+            PersonChip(title: "All", symbol: "person.3.fill", color: .grape, isSelected: picked.isAll) {
                 chosenFilter = .all
             }
             ForEach(hub.settings.family) { member in
-                let isSelected = filter == .member(member.id)
-                PersonChip(title: member.name.isEmpty ? "Someone" : member.name, emoji: member.emoji, color: member.color, isSelected: isSelected) {
-                    chosenFilter = isSelected ? .all : .member(member.id)
+                PersonChip(title: member.name.isEmpty ? "Someone" : member.name, emoji: member.emoji, color: member.color, isSelected: picked.members.contains(member.id)) {
+                    var next = picked
+                    next.toggle(member.id)
+                    chosenFilter = next
                 }
             }
             if hasSharedCalendars {
-                PersonChip(title: "Shared", emoji: "🏠", color: .sunshine, isSelected: filter == .shared) {
-                    chosenFilter = filter == .shared ? .all : .shared
+                PersonChip(title: "Shared", emoji: "🏠", color: .sunshine, isSelected: picked.includesShared) {
+                    var next = picked
+                    next.includesShared.toggle()
+                    chosenFilter = next
                 }
             }
         }

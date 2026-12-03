@@ -109,14 +109,22 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.otherElements["family-day"].waitForExistence(timeout: 10), "The family view did not open")
         record("07b-calendar-family")
 
-        // One person's events, picked from the family at the top of the calendar
+        // One person's events, picked from the family at the top of the calendar, then two people's
         let miaChip = app.buttons["Mia"]
         XCTAssertTrue(miaChip.waitForExistence(timeout: 10), "The calendar does not offer to show one person")
         if miaChip.exists {
             miaChip.tap()
             XCTAssertTrue(miaChip.isSelected, "Picking Mia did not stick")
             record("07f-calendar-one-person")
+            let dadChip = app.buttons["Dad"]
+            XCTAssertTrue(dadChip.exists, "The calendar does not offer everyone in the family")
+            if dadChip.exists {
+                dadChip.tap()
+                XCTAssertTrue(miaChip.isSelected && dadChip.isSelected, "Picking a second person dropped the first")
+                record("07h-calendar-two-people")
+            }
             tap("All")
+            XCTAssertFalse(miaChip.isSelected, "All did not go back to everyone")
         }
         tap("Home")
 

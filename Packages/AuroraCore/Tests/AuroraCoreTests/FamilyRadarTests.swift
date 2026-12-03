@@ -64,6 +64,37 @@ private func timed(_ title: String, _ calendar: String, from start: Double, to e
         #expect(events.showing(.shared, family: []).count == events.count)
     }
 
+    @Test func theCalendarCanShowSeveralPeople() {
+        // Picking a second person adds them to the first.
+        var kids = CalendarFilter.member(mia.id)
+        kids.toggle(sam.id)
+        #expect(!kids.isAll)
+        #expect(events.showing(kids, family: [mia, sam]).map(\.title) == ["Pajama day", "Sleepover", "Soccer", "Piano", "Pickup", "Late show"])
+        #expect(FamilyDay.columns(for: today, family: [mia, sam], showing: kids).map { $0.member?.name } == ["Mia", "Sam"])
+
+        // Mia with the shared calendar: its column comes first, as it does for everyone.
+        var miaAndShared = CalendarFilter.member(mia.id)
+        miaAndShared.includesShared = true
+        #expect(events.showing(miaAndShared, family: [mia, sam]).map(\.title) == ["Pajama day", "Sleepover", "Magic Kingdom day"])
+        #expect(FamilyDay.columns(for: today, family: [mia, sam], showing: miaAndShared).map { $0.member?.name ?? "Everyone" } == ["Everyone", "Mia"])
+
+        // Letting people go one at a time ends with everyone showing again.
+        kids.toggle(mia.id)
+        #expect(kids == .member(sam.id))
+        kids.toggle(sam.id)
+        #expect(kids == .all)
+        #expect(kids.isAll)
+        #expect(!CalendarFilter.shared.isAll)
+    }
+
+    @Test func someoneWhoLeftTheFamilyIsNoLongerPicked() {
+        let stranger = UUID()
+        #expect(CalendarFilter(members: [mia.id, stranger]).keeping([mia, sam]) == .member(mia.id))
+        // With nobody left, everyone's events show rather than none.
+        #expect(CalendarFilter.member(stranger).keeping([mia, sam]).isAll)
+        #expect(CalendarFilter(members: [stranger], includesShared: true).keeping([mia, sam]) == .shared)
+    }
+
     @Test func aCalendarTwoPeopleClaimShowsForTheFirst() {
         // Linking keeps a calendar with one person, but a file edited by hand may not.
         let twin = FamilyMember(name: "Twin", emoji: "🐼", color: .lime, calendarIDs: ["mia"])
