@@ -58,7 +58,7 @@ To see a full board before setting anything up, launch with the demo family: in 
 
 1. **Calendar.** On the iPad, add your calendar account in Settings → Calendar → Accounts (from iPadOS 18, Settings → Apps → Calendar → Calendar Accounts). Switching on Calendars alone is enough. Then open Aurora and tap **Connect Calendar** on the calendar tile.
    Shared Google calendars only reach the iPad once you tick them at `calendar.google.com/calendar/syncselect`.
-2. **Family.** Tap the gear, then **Family**. Add each person and pick their color and emoji. Below the colors are the iPad's calendars, listed by account: switch on the ones that hold that person's events, or a whole account at once. Their events take on their color, and tapping them on the home board shows only their events.
+2. **Family.** Tap the gear, then **Family**. Add each person. Under their name are the iPad's calendars, listed by account: switch on the ones that hold that person's events, or a whole account at once. Then pick their emoji and color. Their events take on their color, and tapping them on the home board shows only their events.
 3. **Emergency page.** Tap the gear, then **Emergency info**. Add your address, an emergency contact, the numbers to call, each person's allergies and medicines, and your doctors. Show a new babysitter the red button beside the gear.
 4. **Parks.** Open the parks tile and star the rides your family cares about. To follow other parks, tap the gear, then **Parks**.
 5. **Traffic.** Tap **Use This iPad's Location** on the traffic tile, or choose an address instead: tap the gear, then **Traffic**.

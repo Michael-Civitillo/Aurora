@@ -189,6 +189,10 @@ struct FamilyMemberEditor: View {
                         .autocorrectionDisabled()
                 }
 
+                // Their calendars come straight after the name, in view as the page
+                // opens: below the emoji and colors they were easy to miss.
+                MemberCalendarLinks(memberID: memberID)
+
                 Section("Emoji") {
                     // As many to a row as fit, so the grid works on a phone as well as an iPad.
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 50), spacing: 6)], spacing: 10) {
@@ -233,8 +237,6 @@ struct FamilyMemberEditor: View {
                     }
                     .padding(.vertical, 4)
                 }
-
-                MemberCalendarLinks(memberID: memberID)
             }
             .navigationTitle(member?.name.isEmpty == false ? member?.name ?? "" : "New person")
             .navigationBarTitleDisplayMode(.inline)

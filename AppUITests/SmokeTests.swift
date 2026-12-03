@@ -197,14 +197,15 @@ final class SmokeTests: XCTestCase {
                     tap("Mia")
                 }
                 XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 10), "The person editor did not open")
-                record("10b-settings-family-person")
-                // Her calendars sit below the colors, listed by account, with a switch for the whole account.
+                // Her calendars come straight after her name, in view as the page opens,
+                // listed by account with a switch for the whole account.
                 let account = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "All of Demo")).firstMatch
-                for _ in 0..<4 where !(account.exists && account.isHittable) {
-                    app.swipeUp()
-                }
-                XCTAssertTrue(account.exists, "The person editor does not list the calendars to link")
-                record("10c-settings-family-calendars")
+                XCTAssertTrue(account.waitForExistence(timeout: 10), "The person editor does not list the calendars to link")
+                XCTAssertTrue(account.exists && account.isHittable, "The calendars to link are out of view as the person editor opens")
+                record("10b-settings-family-person")
+                // Her emoji and color, further down
+                app.swipeUp()
+                record("10c-settings-family-person-lower")
                 tap("Done")
             }
             app.navigationBars[page.1].buttons.element(boundBy: 0).tap()
