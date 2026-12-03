@@ -14,6 +14,12 @@ name: UI smoke test
 # cancelled. Its Intel Macs are a separate, slower pool: choose one when running this
 # by hand, or end the request with "intel", as in [ui smoke intel] or
 # [ui smoke ipad intel]. [intel mac] in a commit message sends the CI build there too.
+#
+# To run only some of the tests, name them when running this by hand, or add
+# [only testEveryScreenOpens testArrangingTheBoard] to the commit message. To trace a
+# screen that stops responding, tick the box for samples, or add [sample]: the run then
+# notes every so often what each thread of the app is doing, and keeps the notes with
+# the screenshots, in a folder named diag.
 on:
   push:
     paths:
@@ -41,6 +47,14 @@ on:
           - iPad and iPhone
           - iPad
           - iPhone
+      tests:
+        description: "Only these tests, by name with spaces between, such as testEveryScreenOpens. Leave empty for all of them."
+        type: string
+        default: ""
+      sample:
+        description: "Note what the app is doing every so often, to trace a screen that stops responding."
+        type: boolean
+        default: false
 
 # A newer run replaces an older one on the same branch. A push that does not ask for the
 # test is kept apart, so it cannot cancel a test that was asked for and is still running.
@@ -97,9 +111,12 @@ jobs:
       - name: Run the smoke test
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          TESTS: ${{ inputs.tests }}
+          SAMPLE: ${{ inputs.sample }}
         run: |
           echo "Simulator: ${{ steps.simulator.outputs.name }}"
-          mkdir -p build
+          mkdir -p build/screens
           # The simulator starts up while the app builds, so the first test does not wait on it.
           xcrun simctl boot "$UDID" || true
           # An Intel Mac is slow enough for a launch to time out now and then, so a test
@@ -108,22 +125,81 @@ jobs:
           if [ "$(uname -m)" = "x86_64" ]; then
             retry="-retry-tests-on-failure -test-iterations 2"
           fi
+          # Only the tests that were named, when some were.
+          named=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[only \([A-Za-z0-9 ]*\)\].*/\1/p' | head -1)
+          only=""
+          for name in $(printf '%s' "${TESTS:-$named}" | tr -cd 'A-Za-z0-9 '); do
+            only="$only -only-testing:AuroraUITests/SmokeTests/$name"
+          done
+          # When samples were asked for: every few seconds, what is keeping the Mac busy,
+          # and now and then what each thread of the app is doing, up to six times a launch,
+          # starting once the board has had time to load.
+          if [ "$SAMPLE" = "true" ] || printf '%s' "$MESSAGE" | grep -q '\[sample\]'; then
+            mkdir -p build/screens/diag
+            (
+              set +e
+              seen=""; first=0; taken=0; due=0
+              while [ ! -f build/sampler.stop ]; do
+                now=$(date +%s)
+                pid=$(pgrep -x Aurora | head -1)
+                # Building the app keeps the Mac busy in ways that are no news, so the
+                # notes start with the app's first launch.
+                if [ -n "$pid$seen" ]; then
+                  { date "+%H:%M:%S"; ps -Ao pid,pcpu,rss,etime,comm -r | head -8 | cut -c1-230; } >> build/screens/diag/busy.txt 2>&1
+                fi
+                if [ -n "$pid" ]; then
+                  if [ "$pid" != "$seen" ]; then
+                    seen=$pid; first=$now; taken=0; due=$((now + 20))
+                  fi
+                  if [ "$now" -ge "$due" ] && [ "$taken" -lt 6 ]; then
+                    taken=$((taken + 1)); due=$((now + 12))
+                    out="build/screens/diag/sample-$pid-$((now - first))s.txt"
+                    # Anything that goes wrong with a sample is kept too, in sampler.txt.
+                    {
+                      echo "$(date "+%H:%M:%S") $out"
+                      sample "$pid" 2 -mayDie -file "$out" || sudo sample "$pid" 2 -mayDie -file "$out"
+                    } 2>&1 | cut -c1-300 | tail -n 40 >> build/screens/diag/sampler.txt
+                  fi
+                fi
+                sleep 5
+              done
+            ) &
+          fi
           xcodebuild test \
             -project Aurora.xcodeproj \
             -scheme Aurora \
             -destination "id=$UDID" \
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/Smoke.xcresult \
-            $retry \
+            $retry $only \
             > build/smoke.log 2>&1 || status=$?
+          touch build/sampler.stop
+          wait
+          if [ -d build/screens/diag ]; then
+            # What the app itself logged during the tests, while the simulator can still say.
+            perl -e 'alarm shift; exec @ARGV' 150 xcrun simctl spawn "$UDID" log show --last 45m --style compact --predicate 'process == "Aurora"' 2> /dev/null | cut -c1-500 | head -n 80000 | gzip -9 > build/screens/diag/app-log.txt.gz || true
+          fi
           # Left running, the simulator keeps a slow Mac too busy to print all of what follows.
           xcrun simctl shutdown "$UDID" || true
-          # The results come first, and both lists are kept with the screenshots, so they
+          # The results come first, and the lists are kept with the screenshots, so they
           # survive a log that is cut short.
-          mkdir -p build/screens
           echo "--- results ---"
           grep -E "error:|Test Case .*(passed|failed)|\*\* TEST|Testing failed|Executed [0-9]+ test" build/smoke.log | cut -c1-400 | sort -u | head -80 > build/screens/results.txt || true
           cat build/screens/results.txt
+          # The tests' own account of every step, with its timings.
+          sed -n '/^Test Suite /,$p' build/smoke.log | gzip -9 > build/screens/test-log.txt.gz || true
+          shown=0
+          for file in build/screens/diag/sample-*.txt; do
+            [ -f "$file" ] || continue
+            # Without the list of libraries that ends each sample, which is most of its size.
+            sed -i '' '/^Binary Images:/,$d' "$file" || true
+            # A few are printed here as well, in case the screenshots cannot be fetched.
+            shown=$((shown + 1))
+            [ "$shown" -le 5 ] || continue
+            echo "--- $(basename "$file"): the busiest places, then the main thread ---"
+            sed -n '/^Sort by top of stack/,/^$/p' "$file" | cut -c1-200 | head -25 || true
+            awk '/Thread_/ { n++ } n == 1 { print } n > 1 { exit }' "$file" | cut -c1-200 | tail -n 70 || true
+          done
           sed -n '/^=== SCREEN/,/^=== END SCREEN/p' build/smoke.log | cut -c1-130 > build/screens/screens.txt || true
           cat build/screens/screens.txt
           exit ${status:-0}
@@ -171,7 +247,16 @@ jobs:
               else:
                   picture(path, name)
           PY
-          ls -l build/screens || true
+          if [ -d build/screens/diag ]; then
+            # What the app and the tests printed, as Xcode kept it with the results.
+            xcrun xcresulttool export diagnostics --path build/Smoke.xcresult --output-path build/diagnostics > /dev/null 2>&1 || true
+            count=0
+            find build/diagnostics -type f \( -name '*.txt' -o -name '*.log' -o -name '*.ips' -o -name '*.crash' \) 2> /dev/null | head -40 | while read -r file; do
+              count=$((count + 1))
+              tail -c 300000 "$file" > "build/screens/diag/$count-$(basename "$file")" || true
+            done
+          fi
+          ls -lR build/screens || true
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
