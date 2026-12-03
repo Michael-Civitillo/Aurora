@@ -21,6 +21,7 @@ final class SmokeTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-AuroraDemo", "YES"]
         app.launch()
+        noteLaunch("every-screen")
 
         // Home board
         XCTAssertTrue(text("Calendar").waitForExistence(timeout: 40), "The home board did not appear")
@@ -236,6 +237,7 @@ final class SmokeTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-AuroraDemo", "YES"]
         app.launch()
+        noteLaunch("arranging")
         XCTAssertTrue(text("Calendar").waitForExistence(timeout: 40), "The home board did not appear")
 
         // Settings has one way in. Touch and hold on a tile, further down, is the other.
@@ -304,6 +306,7 @@ final class SmokeTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoAlert", "YES"]
         app.launch()
+        noteLaunch("alert")
 
         let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Weather warning'")).firstMatch
         XCTAssertTrue(banner.waitForExistence(timeout: 40), "The warning banner did not appear")
@@ -323,6 +326,7 @@ final class SmokeTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoParkDay", "YES"]
         app.launch()
+        noteLaunch("park-day")
 
         // The plan for the day across the top of the board
         let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Park day'")).firstMatch
@@ -372,6 +376,7 @@ final class SmokeTests: XCTestCase {
         app = XCUIApplication()
         app.resetAuthorizationStatus(for: .calendar)
         app.launch()
+        noteLaunch("calendar")
 
         let connect = app.buttons["Connect Calendar"]
         XCTAssertTrue(connect.waitForExistence(timeout: 40), "The calendar tile did not offer to connect")
@@ -390,7 +395,8 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The calendar screen did not open")
         tap("Add event")
         let title = app.textFields["Title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 20), "The event editor did not open")
+        // The editor is iPadOS's own, and a slow simulator takes its time bringing it up.
+        XCTAssertTrue(title.waitForExistence(timeout: 60), "The event editor did not open")
         if title.exists {
             title.tap()
             title.typeText("Pancake breakfast")
@@ -410,6 +416,7 @@ final class SmokeTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-AuroraDemo", "YES"]
         app.launch()
+        noteLaunch("phone")
 
         // The board, top to bottom
         XCTAssertTrue(text("Calendar").waitForExistence(timeout: 40), "The board did not appear")
@@ -564,6 +571,16 @@ final class SmokeTests: XCTestCase {
             return
         }
         match.tap()
+    }
+
+    /// Attaches a screenshot taken as the app launched, kept only if the test goes on to
+    /// fail. It shows whether the app had drawn its board when a slow simulator gave up on it.
+    @MainActor
+    private func noteLaunch(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "00-launch-\(name)"
+        attachment.lifetime = .deleteOnSuccess
+        add(attachment)
     }
 
     /// Attaches a screenshot and prints the text on screen with its position.
