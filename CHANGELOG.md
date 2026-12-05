@@ -1,0 +1,20 @@
+# Changelog
+
+## 1.0
+
+The first release of Aurora: a family hub for an iPad on a stand or a wall, with a companion on the iPhone. It needs iPadOS 17 or iOS 17 and is built from source with Xcode 16 or later; the [README](README.md) has the steps.
+
+- **Home board.** A clock, the date and one tile per feature on a moving northern-lights sky. Touch and hold a tile to move and resize the tiles, with a layout of its own for landscape and portrait.
+- **Calendar.** Family, week, month and agenda views of the calendars already on the device. Each person has a color and an emoji, and the family view gives each a column for the day. Events can be added and changed.
+- **Parks.** Live ride waits, hours, parades and fireworks for the Walt Disney World and Universal Orlando parks, and any other park ThemeParks.wiki covers. Starred rides sit on the home board, each ride charts its typical waits by the hour, and crowd levels come from Queue-Times.com's crowd calendar.
+- **Park days.** A park visit on the calendar turns the board to that park: its hours, the crowd level, when rain is likely, the shows, and the best time for each of your rides.
+- **Traffic.** Live drive times to each park from Apple Maps, colored by how they compare with the usual drive, with the route on a map.
+- **Weather.** Current conditions, the hours and week ahead, an animated rain radar, and National Weather Service warnings across the top of the board.
+- **Countdowns and meals.** Sleeps until the next big day and tonight's dinner, each from a calendar the whole family can edit.
+- **Photo frame.** Photos from an album you choose when nobody is at the screen, and a dim clock at night.
+- **Morning briefing.** The day read aloud at a time you choose, with the words on screen.
+- **Emergency page.** What a babysitter needs behind one red button: the number to call, your address, an emergency contact, family numbers, allergies, medicines and doctors.
+- **Siri.** Questions about the day, waits, park hours, shows, the drive, dinner and countdowns, answered while the app is closed.
+- **On iPhone.** The same tiles as a list to scroll, with drive times from wherever the phone is.
+
+Aurora has no accounts, no server and no analytics. Settings, calendar events, photos and emergency details stay on the device.

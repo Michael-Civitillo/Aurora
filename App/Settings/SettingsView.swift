@@ -607,6 +607,16 @@ struct AboutView: View {
                     link: "https://open-meteo.com"
                 )
                 credit(
+                    "Weather warnings",
+                    detail: "The US National Weather Service. Free and public, for the United States and its territories.",
+                    link: "https://www.weather.gov"
+                )
+                credit(
+                    "Drive times",
+                    detail: "Apple Maps, with live traffic. Where each drive starts goes only to Apple Maps.",
+                    link: nil
+                )
+                credit(
                     "Crowd levels",
                     detail: "Queue-Times.com's crowd calendar, read from its pages twice a day. The levels are its predictions, not the parks' own.",
                     link: "https://queue-times.com"

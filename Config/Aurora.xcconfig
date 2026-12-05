@@ -4,7 +4,7 @@
 // Local.xcconfig and fill in your Apple team and a bundle prefix of your own.
 
 PRODUCT_NAME = $(TARGET_NAME)
-MARKETING_VERSION = 0.1.0
+MARKETING_VERSION = 1.0
 CURRENT_PROJECT_VERSION = 1
 
 // Every builder needs a bundle identifier nobody else has registered.

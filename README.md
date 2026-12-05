@@ -2,7 +2,7 @@
 
 A colorful family hub for the iPad, with a companion on the iPhone. Aurora turns an iPad on a stand or a wall into an always-on board that shows the family's calendar, the weather, and live theme-park waits, and reads the day aloud each morning. On an iPhone, the same board is a list to scroll, so the family has it in their pocket at the parks.
 
-Aurora is open source so that other families can run it and reshape it. Version 0.1 is a first build. Its logic is covered by unit tests, and every screen is opened in an iPad simulator and an iPhone simulator on each change to the main branch, but it has not yet been tuned on a real iPad or iPhone. Expect rough edges, and please report them.
+Aurora is open source so that other families can run it and reshape it. Version 1.0 is the first release. Its logic is covered by unit tests, and a smoke test opens every screen in an iPad simulator and an iPhone simulator on each change to the main branch. It is a young project, so expect some rough edges, and please report them. [CHANGELOG.md](CHANGELOG.md) lists what each version brings.
 
 ![The home board in landscape, with a made-up family's calendar, the Orlando weather and live ride waits](docs/home-landscape.jpg)
 
