@@ -4,17 +4,17 @@ A colorful family hub for the iPad, with a companion on the iPhone. Aurora turns
 
 Aurora is open source so that other families can run it and reshape it. Version 1.0 is the first release. Its logic is covered by unit tests, and a smoke test opens every screen in an iPad simulator and an iPhone simulator on each change to the main branch. It is a young project, so expect some rough edges, and please report them. [CHANGELOG.md](CHANGELOG.md) lists what each version brings.
 
-![The home board in landscape, with a made-up family's calendar, the Orlando weather and live ride waits](docs/home-landscape.jpg)
+![The home board in landscape, arranged with the calendar down the left: a made-up family's calendar, live ride waits, the Orlando weather, drive times to the parks, tonight's dinner and a countdown](docs/home-landscape.jpg)
 
-<img src="docs/home-portrait.jpg" alt="The home board in portrait" width="360">
+<img src="docs/home-portrait.jpg" alt="The home board in portrait" width="360"> <img src="docs/home-iphone.jpg" alt="The board on an iPhone: the same tiles as a list to scroll, with the calendar first and the weather below it" width="240">
 
 On a day the calendar has a park visit, the plan for that park sits across the top, and the morning briefing reads the day aloud:
 
-<img src="docs/park-day.jpg" alt="The home board on a Magic Kingdom day: a banner with the park's hours, early entry, no rain expected and the afternoon parade, and the parks tile showing the family's Magic Kingdom rides" width="49%"> <img src="docs/briefing.jpg" alt="The morning briefing over the home board, with the words being read aloud and a Stop button" width="49%">
+<img src="docs/park-day.jpg" alt="The home board on a Magic Kingdom day: a banner across the top with when the park closes, how quiet it should be, the drive, no rain expected and the next show" width="49%"> <img src="docs/briefing.jpg" alt="The morning briefing over the home board, with the words being read aloud and a Stop button" width="49%">
 
 The calendar's family view gives each person a column for the day:
 
-<img src="docs/family-view.jpg" alt="The calendar's family view: columns for Mia, Sam, Mom and Dad, with Mia's pajama day across the top, Sam's soccer practice at 3:30 and a line at the current time" width="720">
+<img src="docs/family-view.jpg" alt="The calendar's family view: columns for Mia, Sam, Mom and Dad, with Mia's pajama day across the top and Sam's soccer practice at 3:30, and a chip for each person above to show only their events" width="720">
 
 The screenshots show demo mode: a made-up family, with live weather and waits.
 
