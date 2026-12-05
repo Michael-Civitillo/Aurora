@@ -303,7 +303,8 @@ enum SiriData {
 
     /// "The drive to Magic Kingdom takes about 24 minutes right now."
     static func driveAnswer(parkID: String, name: String) async -> String {
-        guard let home = settings().traffic.home else {
+        let traffic = settings().traffic
+        guard let home = traffic.home else {
             return "Open Aurora and choose where drives start, in Settings under Traffic."
         }
         guard let seconds = await driveSeconds(from: home, toPark: parkID, named: name) else {
@@ -311,7 +312,10 @@ enum SiriData {
         }
         let key = DriveBaseline.key(latitude: home.latitude, longitude: home.longitude)
         let usual = driveBaselineFile.load()?.usual(for: parkID, homeKey: key)
-        return SpokenAnswers.drive(parkName: name, seconds: seconds, usual: usual)
+        // A phone that starts drives from where it is may be somewhere else, and Siri
+        // can't tell where that is, so the answer says it is the drive from home.
+        let isPhone = await MainActor.run { UIDevice.current.userInterfaceIdiom == .phone }
+        return SpokenAnswers.drive(parkName: name, seconds: seconds, usual: usual, fromHome: isPhone && traffic.usesDeviceLocation)
     }
 
     /// The drive from home to a park right now, with traffic, in seconds. It goes to the

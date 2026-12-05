@@ -26,7 +26,7 @@ struct SiriHelpView: View {
         ("Drive times", [
             "How long is the drive to Magic Kingdom in Aurora?",
             "How's traffic to Epic Universe in Aurora?",
-        ], "From where drives start, set in Settings under Traffic, with live traffic from Apple Maps."),
+        ], "From home, or the address chosen in Settings under Traffic, with live traffic from Apple Maps."),
         ("Dinner", [
             "What's for dinner in Aurora?",
         ], "Reads tonight's meal from your meals calendar."),

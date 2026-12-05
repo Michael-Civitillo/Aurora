@@ -134,9 +134,14 @@ final class TrafficStore {
 
     /// Starts drives from an address instead of this iPad.
     func useAddress(_ place: Place) {
+        let oldStart = driveStart
         hub.update { settings in
             settings.traffic.usesDeviceLocation = false
             settings.traffic.home = place
+        }
+        if driveStart != oldStart {
+            // They were measured from the old start.
+            estimates = [:]
         }
         Task { await refresh() }
     }
@@ -209,6 +214,8 @@ final class TrafficStore {
         }
         // The last drives stay on show, but with the problem and how old they are.
         if failure != nil {
+            // Leaving the app stops the lookups, which is no fault of Apple Maps.
+            guard !Task.isCancelled else { return .failed }
             problem = "Apple Maps couldn't work out the drives right now."
             return isThrottled ? .rateLimited : .failed
         }
@@ -282,6 +289,8 @@ final class TrafficStore {
         let moved = home.map { CLLocation(latitude: $0.latitude, longitude: $0.longitude).distance(from: location) > 200 } ?? true
         guard moved else { return }
         hub.update { $0.traffic.home = place(id: "this-ipad", name: "Home") }
+        // Any drives on show were measured from the old home.
+        estimates = [:]
     }
 
     /// Finds addresses and places for the start of every drive.
@@ -328,6 +337,8 @@ final class LocationFinder: NSObject, CLLocationManagerDelegate {
     func requestPermission() async {
         guard manager.authorizationStatus == .notDetermined else { return }
         await withCheckedContinuation { continuation in
+            // A second ask takes over the wait, and the first stops waiting.
+            answered?.resume()
             answered = continuation
             manager.requestWhenInUseAuthorization()
         }

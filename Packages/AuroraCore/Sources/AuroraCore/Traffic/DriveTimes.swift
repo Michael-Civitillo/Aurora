@@ -112,10 +112,12 @@ public enum DriveText {
 
 extension SpokenAnswers {
     /// "The drive to Magic Kingdom takes about 24 minutes right now, 9 minutes longer than usual."
-    public static func drive(parkName: String, seconds: TimeInterval, usual: TimeInterval?) -> String {
+    /// With `fromHome` it begins "From home, the drive to", for a device that may be
+    /// somewhere else.
+    public static func drive(parkName: String, seconds: TimeInterval, usual: TimeInterval?, fromHome: Bool = false) -> String {
         let name = spokenName(ParkDayFinder.shortName(parkName))
         let minutes = max(1, Int((seconds / 60).rounded()))
-        var answer = "The drive to \(name) takes about \(minutes == 1 ? "a minute" : "\(minutes) minutes") right now"
+        var answer = "\(fromHome ? "From home, the" : "The") drive to \(name) takes about \(minutes == 1 ? "a minute" : "\(minutes) minutes") right now"
         if let usual, TrafficLevel.of(seconds: seconds, usual: usual) != .clear {
             let extra = max(1, Int(((seconds - usual) / 60).rounded()))
             answer += ", \(extra) \(extra == 1 ? "minute" : "minutes") longer than usual"
