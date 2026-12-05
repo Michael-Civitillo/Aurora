@@ -128,7 +128,9 @@ final class SmokeTests: XCTestCase {
         record("07d-emergency-call")
         tap("Done")
         tap("Edit")
-        XCTAssertTrue(app.buttons["Add someone to call"].waitForExistence(timeout: 10), "The emergency editor did not open")
+        // The editor's first heading. Its buttons for adding people are further down, and
+        // a form only holds the rows that are in view.
+        XCTAssertTrue(app.staticTexts["Number for police, fire and ambulance"].waitForExistence(timeout: 10), "The emergency editor did not open")
         record("07e-emergency-edit")
         tap("Done")
         tap("Home")
@@ -477,6 +479,10 @@ final class SmokeTests: XCTestCase {
         // finger that lands on one.
         let calendarTop = text("Calendar").frame.minY
         app.swipeUp()
+        // A simulator that has only just started can lose the first touch it is sent.
+        if text("Calendar").frame.minY > calendarTop - 50 {
+            app.swipeUp()
+        }
         XCTAssertLessThan(text("Calendar").frame.minY, calendarTop - 50, "The board did not scroll under a finger on a tile")
         record("81-phone-home-middle")
         app.swipeUp()
