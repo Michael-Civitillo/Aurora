@@ -80,6 +80,13 @@ private func drive(_ parkID: String = "mk", minutes: Double, meters: Double = 30
             == "The drive to EPCOT takes about a minute right now.")
     }
 
+    @Test func siriSaysWhenTheDriveIsMeasuredFromHome() {
+        #expect(SpokenAnswers.drive(parkName: "Magic Kingdom Park", seconds: 35 * 60, usual: 26 * 60, fromHome: true)
+            == "From home, the drive to Magic Kingdom takes about 35 minutes right now, 9 minutes longer than usual.")
+        #expect(SpokenAnswers.drive(parkName: "EPCOT", seconds: 24 * 60, usual: nil, fromHome: true)
+            == "From home, the drive to EPCOT takes about 24 minutes right now.")
+    }
+
     @Test func aParkDayMentionsTheDrive() {
         var plan = Briefing.ParkPlan(parkName: "Magic Kingdom Park", timeZone: newYork, drive: 24 * 60)
         #expect(SpokenAnswers.parkPlan(plan) == "It's Magic Kingdom day! There are no hours posted yet. It's about a 24 minute drive right now.")

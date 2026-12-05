@@ -303,6 +303,8 @@ final class HubModel {
     }
 
     private func presentEmergency() {
+        // Nothing talks over the page.
+        speaker.stop()
         isShowingEmergency = true
         applyKeepAwake()
     }
@@ -324,6 +326,8 @@ final class HubModel {
         Task { @MainActor in
             // Let the screen finish closing before the words appear.
             try? await Task.sleep(for: .milliseconds(650))
+            // The emergency page may have opened meanwhile.
+            guard !self.isShowingEmergency else { return }
             self.speaker.speak(BriefingComposer.text(for: self))
         }
     }
@@ -401,12 +405,15 @@ final class HubModel {
         // A phone is not a wall display.
         guard !isPhone else { return }
 
-        if !isDemo, BriefingSchedule.isDue(now: now, timeZone: .current, settings: settings.briefing, lastPlayed: briefingLastPlayed, changedAt: briefingChangedAt) {
+        if isKeyboardVisible { lastTouch = now }
+        // The briefing closes whatever is open, so it waits for someone who is in the
+        // middle of something. It stays due for an hour.
+        let isInUse = (openModule != nil || isShowingSettings || isArranging) && now.timeIntervalSince(lastTouch) < 60
+        if !isDemo, !isInUse, BriefingSchedule.isDue(now: now, timeZone: .current, settings: settings.briefing, lastPlayed: briefingLastPlayed, changedAt: briefingChangedAt) {
             briefingLastPlayed = LocalDay(now, in: .current)
             playBriefing()
         }
 
-        if isKeyboardVisible { lastTouch = now }
         let idle = now.timeIntervalSince(lastTouch)
         let isNight = NightSchedule.isNight(at: now, in: .current, settings: settings.hubMode)
         let shouldDim = idle > 45 && isNight

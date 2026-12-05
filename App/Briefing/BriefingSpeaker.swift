@@ -12,6 +12,7 @@ final class BriefingSpeaker {
     @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
     @ObservationIgnored private let listener = SpeechListener()
     @ObservationIgnored private var closing: Task<Void, Never>?
+    @ObservationIgnored private var startedAt = Date.distantPast
 
     init() {
         synthesizer.delegate = listener
@@ -21,6 +22,7 @@ final class BriefingSpeaker {
     func speak(_ text: String) {
         stop()
         self.text = text
+        startedAt = Date()
         // Spoken audio plays even with the iPad's sound muted for alerts, and lowers any music.
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
@@ -68,6 +70,9 @@ final class BriefingSpeaker {
 
     /// Leaves the words up a moment after the voice stops.
     private func spokenToTheEnd() {
+        // No briefing is over this soon: this is word of the one before, which ended
+        // just as this one began.
+        guard Date().timeIntervalSince(startedAt) > 1 else { return }
         closing?.cancel()
         closing = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
