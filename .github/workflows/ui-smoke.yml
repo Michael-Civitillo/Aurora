@@ -6,9 +6,8 @@ name: UI smoke test
 # It runs on pushes to main that change the app, on demand from the Actions tab (Run
 # workflow, choosing any branch), and for a push to any branch whose commit message
 # asks for it with [ui smoke], or with [ui smoke ipad] or [ui smoke iphone] for one
-# device. macOS runners use up a private repository's free Actions minutes much faster
-# than Linux ones, so it does not run on every push. Once the repository is public,
-# runs are free, and the `if` on the job below can go.
+# device. Opening every screen on both devices takes a Mac most of half an hour, so it
+# does not run on every push.
 #
 # GitHub's usual Macs are sometimes all busy, and a run that waits too long for one is
 # cancelled. Its Intel Macs are a separate, slower pool: choose one when running this
