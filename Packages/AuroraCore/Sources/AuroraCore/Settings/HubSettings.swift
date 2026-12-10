@@ -360,24 +360,74 @@ public struct HubModeSettings: Hashable, Codable, Sendable {
     }
 }
 
+/// Where countdowns come from, and how they count. Countdowns come from three places,
+/// and any mix of them works: whole calendars, single events picked from any calendar,
+/// and countdowns made in Aurora.
 public struct CountdownSettings: Hashable, Codable, Sendable {
-    /// Calendars whose events become countdowns.
+    /// Calendars whose events all become countdowns.
     public var calendarIDs: Set<String>
+    /// Events picked one at a time from any of the device's calendars, by the calendar's
+    /// identifier for the event. A repeating event counts down to each time it comes round.
+    public var pickedEventIDs: Set<String>
+    /// Countdowns made in Aurora, kept only on this device.
+    public var localCountdowns: [LocalCountdown]
     public var unit: CountdownUnit
 
-    public init(calendarIDs: Set<String> = [], unit: CountdownUnit = .sleeps) {
+    public init(
+        calendarIDs: Set<String> = [],
+        pickedEventIDs: Set<String> = [],
+        localCountdowns: [LocalCountdown] = [],
+        unit: CountdownUnit = .sleeps
+    ) {
         self.calendarIDs = calendarIDs
+        self.pickedEventIDs = pickedEventIDs
+        self.localCountdowns = localCountdowns
         self.unit = unit
     }
 
     enum CodingKeys: String, CodingKey {
-        case calendarIDs, unit
+        case calendarIDs, pickedEventIDs, localCountdowns, unit
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         calendarIDs = container.value(.calendarIDs, default: [])
+        pickedEventIDs = container.value(.pickedEventIDs, default: [])
+        // One countdown that cannot be read is left out, rather than losing them all.
+        localCountdowns = container.value(.localCountdowns, default: [Lossy<LocalCountdown>]()).compactMap(\.value)
         unit = container.value(.unit, default: .sleeps)
+    }
+
+    /// True when countdowns have somewhere to come from.
+    public var hasSources: Bool {
+        !calendarIDs.isEmpty || !pickedEventIDs.isEmpty || !localCountdowns.isEmpty
+    }
+
+    /// True when some countdowns come from the calendar, so they need calendar access.
+    public var usesCalendar: Bool {
+        !calendarIDs.isEmpty || !pickedEventIDs.isEmpty
+    }
+
+    /// Adds a countdown made in Aurora, or replaces the one with the same id. One-off
+    /// countdowns that have finished are cleared out at the same time, as nothing shows them.
+    public mutating func save(_ countdown: LocalCountdown, today: LocalDay) {
+        if let index = localCountdowns.firstIndex(where: { $0.id == countdown.id }) {
+            localCountdowns[index] = countdown
+        } else {
+            localCountdowns.append(countdown)
+        }
+        removeFinished(on: today)
+    }
+
+    /// Deletes a countdown made in Aurora, clearing out finished ones as `save` does.
+    public mutating func deleteLocalCountdown(id: UUID, today: LocalDay) {
+        localCountdowns.removeAll { $0.id == id }
+        removeFinished(on: today)
+    }
+
+    /// Drops one-off countdowns made in Aurora whose last day has passed.
+    public mutating func removeFinished(on today: LocalDay) {
+        localCountdowns.removeAll { $0.isFinished(on: today) }
     }
 }
 

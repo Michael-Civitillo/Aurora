@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Countdowns from anywhere.** A countdown no longer needs a countdowns calendar. Tap + on the countdowns screen to make one that stays on the iPad, with a picture, a color, and as many days as a trip lasts, or to pick a single event from any calendar, such as the family trip or a holiday. A countdown made on the iPad can come round every year, for birthdays. Countdown calendars work as before, and all three can be mixed. Siri and the morning briefing count down to them all.
+
 ## 1.0
 
 The first release of Aurora: a family hub for an iPad on a stand or a wall, with a companion on the iPhone. It needs iPadOS 17 or iOS 17 and is built from source with Xcode 16 or later; the [README](README.md) has the steps.

@@ -4,8 +4,9 @@ import EventKit
 import Observation
 import SwiftUI
 
-/// "12 sleeps until Epic Universe!" Every event in the chosen calendars becomes a
-/// countdown, so anyone can add one from their phone.
+/// "12 sleeps until Epic Universe!" Countdowns come from three places, in any mix: every
+/// event in the chosen calendars, so anyone can add one from their phone; single events
+/// picked from any calendar; and countdowns made in Aurora, which stay on this device.
 @MainActor
 final class CountdownsModule: HubModule {
     let id = "countdowns"
@@ -49,8 +50,12 @@ final class CountdownStore {
         hub.calendarService
     }
 
+    var settings: CountdownSettings {
+        hub.settings.countdowns
+    }
+
     var calendarIDs: Set<String> {
-        hub.settings.countdowns.calendarIDs
+        settings.calendarIDs
     }
 
     var unit: CountdownUnit {
@@ -77,9 +82,17 @@ final class CountdownStore {
 
     func reload() {
         let today = LocalDay.today
-        let loaded = service.events(from: today, to: today.adding(days: 367), calendarIDs: calendarIDs, family: hub.settings.family)
-        sources = loaded.sources
-        let updated = Countdowns.upcoming(Countdowns.make(from: loaded.events, timeZone: .current), on: today)
+        let end = today.adding(days: 367)
+        let family = hub.settings.family
+        let fromCalendars = service.events(from: today, to: end, calendarIDs: calendarIDs, family: family)
+        let picked = service.pickedEvents(settings.pickedEventIDs, from: today, to: end, family: family)
+        sources = fromCalendars.sources.merging(picked.sources) { fromCalendar, _ in fromCalendar }
+        let fromCalendarCountdowns = Countdowns.make(from: fromCalendars.events, timeZone: .current)
+        let pickedCountdowns = Countdowns.make(from: picked.events, timeZone: .current) { event in
+            CountdownOrigin.pickedEvent(picked.pickIDs[event.id] ?? event.id)
+        }
+        let localCountdowns = Countdowns.make(from: settings.localCountdowns, on: today)
+        let updated = Countdowns.upcoming(fromCalendarCountdowns + pickedCountdowns + localCountdowns, on: today)
         let isChanged = updated.map { [$0.id, $0.title] } != countdowns.map { [$0.id, $0.title] }
         countdowns = updated
         // Siri learns countdown names, so "How many sleeps until Christmas?" works.
@@ -91,6 +104,54 @@ final class CountdownStore {
     func sourceEvent(for countdown: Countdown) -> EKEvent? {
         sources[countdown.id]
     }
+
+    // MARK: Countdowns made in Aurora
+
+    /// A countdown to start from, a week ahead, in a color the others use least.
+    func newLocalCountdown() -> LocalCountdown {
+        let used = Dictionary(grouping: settings.localCountdowns, by: \.color).mapValues(\.count)
+        let color = PaletteColor.allCases.min { (used[$0] ?? 0) < (used[$1] ?? 0) } ?? .sunshine
+        return LocalCountdown(title: "", emoji: "🎉", firstDay: LocalDay.today.adding(days: 7), color: color)
+    }
+
+    func localCountdown(id: UUID) -> LocalCountdown? {
+        settings.localCountdowns.first { $0.id == id }
+    }
+
+    func save(_ countdown: LocalCountdown) {
+        hub.update { $0.countdowns.save(countdown, today: LocalDay.today) }
+        reload()
+    }
+
+    func deleteLocalCountdown(id: UUID) {
+        hub.update { $0.countdowns.deleteLocalCountdown(id: id, today: LocalDay.today) }
+        reload()
+    }
+
+    // MARK: Events picked from the calendar
+
+    func isPicked(_ pickID: String) -> Bool {
+        settings.pickedEventIDs.contains(pickID)
+    }
+
+    func setPicked(_ pickID: String, _ isPicked: Bool) {
+        hub.update { settings in
+            if isPicked {
+                settings.countdowns.pickedEventIDs.insert(pickID)
+            } else {
+                settings.countdowns.pickedEventIDs.remove(pickID)
+            }
+        }
+        reload()
+    }
+
+    /// Events in the coming year that could be picked. The countdown calendars are left
+    /// out, as their events all count already, and so is the meals calendar.
+    func eventsToPick() -> [PickableEvent] {
+        let today = LocalDay.today
+        let leftOut = calendarIDs.union(hub.settings.meals.calendarID.map { [$0] } ?? [])
+        return service.eventsToPick(from: today, to: today.adding(days: 367), excluding: leftOut, family: hub.settings.family)
+    }
 }
 
 // MARK: Tile
@@ -101,14 +162,16 @@ struct CountdownsTile: View {
 
     var body: some View {
         Group {
-            if store.service.access != .granted {
-                CalendarAccessHint(service: store.service, purpose: "countdowns")
-            } else if store.calendarIDs.isEmpty {
-                TileHint(text: "Pick a calendar for countdowns in Settings. Every event in it becomes a countdown.")
-            } else if store.liveCalendarIDs.isEmpty {
-                TileHint(text: "Your countdowns calendar is no longer on this \(ThisDevice.name). Choose it again in Settings.")
-            } else if store.countdowns.isEmpty {
-                TileHint(text: "Nothing to count down to yet. Add an event to your countdowns calendar.")
+            if store.countdowns.isEmpty {
+                if !store.settings.hasSources {
+                    TileHint(text: "Tap to add a countdown: make one on this \(ThisDevice.name), or pick an event from the calendar.")
+                } else if store.settings.usesCalendar, store.service.access != .granted {
+                    CalendarAccessHint(service: store.service, purpose: "countdowns")
+                } else if !store.calendarIDs.isEmpty, store.liveCalendarIDs.isEmpty {
+                    TileHint(text: "Your countdowns calendar is no longer on this \(ThisDevice.name). Choose it again in Settings.")
+                } else {
+                    TileHint(text: "Nothing to count down to yet. Tap to add one.")
+                }
             } else {
                 TimelineView(.everyMinute) { timeline in
                     let today = LocalDay(timeline.date, in: .current)
@@ -225,83 +288,153 @@ struct CountdownsDetailView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
     let store: CountdownStore
+    /// An event in a calendar being added or changed in the system's editor.
     @State private var editor: EditorRequest?
+    /// A countdown made in Aurora being added or changed.
+    @State private var localEditor: LocalCountdownRequest?
+    @State private var isPicking = false
+    /// A picked event that was tapped, to change or stop counting down to.
+    @State private var pickedChoice: Countdown?
 
     var body: some View {
-        Group {
-            if store.service.access != .granted {
-                CalendarAccessView(service: store.service)
-                    .adaptivePadding(28)
-                    .hubCard()
-                    .adaptivePadding(24)
-                    .frame(maxWidth: 640, maxHeight: .infinity)
-            } else if store.calendarIDs.isEmpty {
-                ContentUnavailableView {
-                    Label("No countdown calendar yet", systemImage: "party.popper")
-                } description: {
-                    Text("Make a calendar called Countdowns in Google Calendar or iCloud, add it to this \(ThisDevice.name), then choose it in Settings. Start an event's name with an emoji to give it a picture.")
-                } actions: {
-                    Button("Open Settings") { hub.openSettings() }
-                        .buttonStyle(.borderedProminent)
-                }
-                .hubCard()
-                .adaptivePadding(24)
-            } else if store.liveCalendarIDs.isEmpty {
-                ContentUnavailableView {
-                    Label("Countdown calendar not found", systemImage: "party.popper")
-                } description: {
-                    Text("Your countdowns calendar is no longer on this \(ThisDevice.name). Choose it again in Settings.")
-                } actions: {
-                    Button("Open Settings") { hub.openSettings() }
-                        .buttonStyle(.borderedProminent)
-                }
-                .hubCard()
-                .adaptivePadding(24)
-            } else {
-                TimelineView(.everyMinute) { timeline in
-                    grid(today: LocalDay(timeline.date, in: .current))
-                }
-            }
+        TimelineView(.everyMinute) { timeline in
+            content(today: LocalDay(timeline.date, in: .current))
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    editor = .allDay(on: LocalDay.today.adding(days: 7), calendarID: store.calendarForNewCountdowns)
+                Menu {
+                    Button {
+                        localEditor = LocalCountdownRequest(countdown: store.newLocalCountdown(), isNew: true)
+                    } label: {
+                        Label("New Countdown", systemImage: "square.and.pencil")
+                    }
+                    Button {
+                        isPicking = true
+                    } label: {
+                        Label("Pick from Calendar", systemImage: "calendar")
+                    }
+                    if let calendarID = store.calendarForNewCountdowns, store.service.access == .granted, !hub.isDemo {
+                        Button {
+                            editor = .allDay(on: LocalDay.today.adding(days: 7), calendarID: calendarID)
+                        } label: {
+                            Label("New Event in Countdowns Calendar", systemImage: "calendar.badge.plus")
+                        }
+                    }
                 } label: {
                     Label("Add countdown", systemImage: "plus")
                 }
-                .disabled(store.calendarForNewCountdowns == nil || store.service.access != .granted || hub.isDemo)
             }
         }
         .eventEditor($editor, service: store.service)
+        .sheet(item: $localEditor) { request in
+            LocalCountdownEditor(
+                countdown: request.countdown,
+                isNew: request.isNew,
+                onSave: { store.save($0) },
+                onDelete: { store.deleteLocalCountdown(id: request.countdown.id) }
+            )
+        }
+        .sheet(isPresented: $isPicking) {
+            CountdownEventPicker(store: store)
+        }
+        .confirmationDialog(
+            pickedChoice?.title ?? "",
+            isPresented: Binding(get: { pickedChoice != nil }, set: { if !$0 { pickedChoice = nil } }),
+            titleVisibility: .visible,
+            presenting: pickedChoice
+        ) { countdown in
+            if let source = store.sourceEvent(for: countdown), !hub.isDemo {
+                Button("Edit Event") { editor = .edit(source) }
+            }
+            if let pickID = countdown.origin.pickedEventID {
+                Button("Stop Counting Down", role: .destructive) { store.setPicked(pickID, false) }
+            }
+        } message: { _ in
+            Text("The event stays in the calendar.")
+        }
         .onAppear { store.reload() }
     }
 
-    private func grid(today: LocalDay) -> some View {
+    private func content(today: LocalDay) -> some View {
         ScrollView {
-            if store.countdowns.isEmpty {
-                ContentUnavailableView(
-                    "Nothing to count down to",
-                    systemImage: "calendar.badge.plus",
-                    description: Text("Tap + to add one.")
-                )
-                .hubCard()
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .compact ? 150 : 260), spacing: sizeClass == .compact ? 12 : 20)], spacing: sizeClass == .compact ? 12 : 20) {
-                ForEach(store.countdowns) { countdown in
-                    Button {
-                        if let source = store.sourceEvent(for: countdown) {
-                            editor = .edit(source)
+            VStack(spacing: sizeClass == .compact ? 12 : 20) {
+                notice
+                if store.countdowns.isEmpty {
+                    ContentUnavailableView {
+                        Label("Nothing to count down to", systemImage: "party.popper")
+                    } description: {
+                        Text("Make a countdown on this \(ThisDevice.name), or pick an event from any calendar. To count down to every event in a calendar, such as a shared Countdowns calendar, choose it in Settings.")
+                    } actions: {
+                        Button("New Countdown") {
+                            localEditor = LocalCountdownRequest(countdown: store.newLocalCountdown(), isNew: true)
                         }
-                    } label: {
-                        CountdownCard(countdown: countdown, today: today, unit: store.unit)
+                        .buttonStyle(.borderedProminent)
+                        Button("Pick from Calendar") { isPicking = true }
+                            .buttonStyle(.bordered)
                     }
-                    .buttonStyle(.plain)
+                    .hubCard()
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .compact ? 150 : 260), spacing: sizeClass == .compact ? 12 : 20)], spacing: sizeClass == .compact ? 12 : 20) {
+                        ForEach(store.countdowns) { countdown in
+                            Button {
+                                open(countdown)
+                            } label: {
+                                CountdownCard(countdown: countdown, today: today, unit: store.unit)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
             }
         }
         .adaptivePadding(24)
     }
+
+    /// Why countdowns from the calendar are missing, when they are.
+    @ViewBuilder
+    private var notice: some View {
+        if store.settings.usesCalendar, store.service.access != .granted {
+            CalendarAccessView(service: store.service)
+                .adaptivePadding(28)
+                .hubCard()
+                .frame(maxWidth: 640)
+        } else if !store.calendarIDs.isEmpty, store.liveCalendarIDs.isEmpty {
+            ContentUnavailableView {
+                Label("Countdown calendar not found", systemImage: "calendar.badge.exclamationmark")
+            } description: {
+                Text("Your countdowns calendar is no longer on this \(ThisDevice.name). Choose it again in Settings.")
+            } actions: {
+                Button("Open Settings") { hub.openSettings() }
+                    .buttonStyle(.borderedProminent)
+            }
+            .hubCard()
+        }
+    }
+
+    /// Opens a countdown where it can be changed: the calendar's editor for an event in a
+    /// countdown calendar, a choice for a picked event, and Aurora's editor for its own.
+    private func open(_ countdown: Countdown) {
+        switch countdown.origin {
+        case .countdownCalendar:
+            if let source = store.sourceEvent(for: countdown), !hub.isDemo {
+                editor = .edit(source)
+            }
+        case .pickedEvent:
+            pickedChoice = countdown
+        case .local(let id):
+            if let saved = store.localCountdown(id: id) {
+                localEditor = LocalCountdownRequest(countdown: saved, isNew: false)
+            }
+        }
+    }
+}
+
+/// What Aurora's countdown editor opens with.
+struct LocalCountdownRequest: Identifiable {
+    let countdown: LocalCountdown
+    let isNew: Bool
+
+    var id: UUID { countdown.id }
 }
 
 private struct CountdownCard: View {
@@ -371,21 +504,25 @@ struct CountdownsSettingsView: View {
                 } header: {
                     Text("Countdown calendars")
                 } footer: {
-                    Text("Every event in these calendars becomes a countdown, and they stay off the Calendar tile. Start an event's name with an emoji, such as 🎢 Epic Universe, to give it a picture.")
-                }
-                Section {
-                    Picker("Count in", selection: hub.binding(\.countdowns.unit)) {
-                        Text("Sleeps").tag(CountdownUnit.sleeps)
-                        Text("Days").tag(CountdownUnit.days)
-                    }
-                } footer: {
-                    Text("Sleeps are easier for little ones: \"3 sleeps until Christmas.\"")
+                    Text("Every event in these calendars becomes a countdown, so anyone can add one from their phone, and they stay off the Calendar tile. Start an event's name with an emoji, such as 🎢 Epic Universe, to give it a picture.\n\nTo count down to one event from any calendar, or to make a countdown that stays on this \(ThisDevice.name), tap + on the Countdowns screen.")
                 }
             } else {
                 Section {
                     CalendarAccessView(service: store.service, isCompact: true)
                         .padding(.vertical, 6)
+                } header: {
+                    Text("Countdown calendars")
+                } footer: {
+                    Text("Countdowns from the calendar need calendar access. To make a countdown that stays on this \(ThisDevice.name), which needs none, tap + on the Countdowns screen.")
                 }
+            }
+            Section {
+                Picker("Count in", selection: hub.binding(\.countdowns.unit)) {
+                    Text("Sleeps").tag(CountdownUnit.sleeps)
+                    Text("Days").tag(CountdownUnit.days)
+                }
+            } footer: {
+                Text("Sleeps are easier for little ones: \"3 sleeps until Christmas.\"")
             }
         }
         .navigationTitle("Countdowns")
