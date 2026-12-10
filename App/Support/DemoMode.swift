@@ -80,6 +80,11 @@ enum DemoMode {
             "61079a31-4165-4fb0-b36f-c01c5971f80a",   // Jurassic World VelociCoaster
         ]
         settings.countdowns.calendarIDs = ["demo-countdowns"]
+        // One countdown made on the iPad, beside those from the countdowns calendar.
+        let today = LocalDay.today
+        settings.countdowns.localCountdowns = [
+            LocalCountdown(title: "Camping trip", emoji: "🏕️", firstDay: today.adding(days: 60), lastDay: today.adding(days: 62), color: .lime),
+        ]
         // The demo family lives in Winter Park, about half an hour from Disney.
         settings.traffic = TrafficSettings(
             usesDeviceLocation: false,

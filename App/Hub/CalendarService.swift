@@ -188,23 +188,50 @@ final class CalendarService {
         )
         var loaded = LoadedEvents()
         for event in eventStore.events(matching: predicate) {
-            guard let start = event.startDate, let end = event.endDate else { continue }
-            let id = "\(event.calendarItemIdentifier)|\(Int(start.timeIntervalSince1970))"
-            let calendarID = event.calendar?.calendarIdentifier ?? ""
-            loaded.sources[id] = event
-            loaded.events.append(AgendaEvent(
-                id: id,
-                title: event.title ?? "Untitled",
-                start: start,
-                end: end,
-                isAllDay: event.isAllDay,
-                calendarID: calendarID,
-                calendarName: event.calendar?.title ?? "",
-                color: family.owner(ofCalendar: calendarID)?.color.rgb ?? RGBColor(cgColor: event.calendar?.cgColor),
-                location: event.location
-            ))
+            guard let agendaEvent = AgendaEvent(event, family: family) else { continue }
+            loaded.sources[agendaEvent.id] = event
+            loaded.events.append(agendaEvent)
         }
         return loaded
+    }
+
+    /// The times events picked for countdowns come round, from the start of `first` to the
+    /// start of `last`, from whichever calendar each event is in now. `pickIDs` gives the
+    /// identifier each was picked by.
+    func pickedEvents(_ ids: Set<String>, from first: LocalDay, to last: LocalDay, family: [FamilyMember]) -> LoadedEvents {
+        guard access == .granted, !ids.isEmpty else { return LoadedEvents() }
+        if isDemo {
+            // A demo event is picked by its own id.
+            let start = first.start(in: .current), end = last.start(in: .current)
+            let events = DemoMode.events(around: .today, family: family)
+                .filter { ids.contains($0.id) && $0.end > start && $0.start < end }
+            return LoadedEvents(events: events, pickIDs: Dictionary(uniqueKeysWithValues: events.map { ($0.id, $0.id) }))
+        }
+        var loaded = LoadedEvents()
+        for event in eventStore.occurrences(ofEvents: ids, from: first.start(in: .current), to: last.start(in: .current)) {
+            guard let agendaEvent = AgendaEvent(event, family: family), let pickID = event.eventIdentifier else { continue }
+            loaded.sources[agendaEvent.id] = event
+            loaded.pickIDs[agendaEvent.id] = pickID
+            loaded.events.append(agendaEvent)
+        }
+        return loaded
+    }
+
+    /// Events from the start of `first` to the start of `last` that could be picked for a
+    /// countdown, soonest first, from every calendar but `excluded`. Hidden calendars are
+    /// included, as a holidays calendar kept off the Calendar tile is a good place to find
+    /// one. Each event is listed once, so a repeating event shows only its next time.
+    func eventsToPick(from first: LocalDay, to last: LocalDay, excluding excluded: Set<String>, family: [FamilyMember]) -> [PickableEvent] {
+        let calendarIDs = Set(calendars.map(\.id)).subtracting(excluded)
+        let loaded = events(from: first, to: last, calendarIDs: calendarIDs, family: family)
+        var seen = Set<String>()
+        return loaded.events
+            .sorted { ($0.start, $0.title, $0.id) < ($1.start, $1.title, $1.id) }
+            .compactMap { event in
+                let pickID = isDemo ? event.id : loaded.sources[event.id]?.eventIdentifier
+                guard let pickID, seen.insert(pickID).inserted else { return nil }
+                return PickableEvent(event: event, pickID: pickID)
+            }
     }
 }
 
@@ -212,6 +239,54 @@ final class CalendarService {
 struct LoadedEvents {
     var events: [AgendaEvent] = []
     var sources: [String: EKEvent] = [:]
+    /// For events picked for countdowns, the identifier each was picked by, by event id.
+    var pickIDs: [String: String] = [:]
+}
+
+/// An event that could become a countdown, with the identifier to keep when it is picked.
+struct PickableEvent: Identifiable {
+    let event: AgendaEvent
+    /// EventKit's identifier for the event, shared by every time a repeating event comes round.
+    let pickID: String
+
+    var id: String { pickID }
+}
+
+extension AgendaEvent {
+    /// An EventKit event as the tiles show it, in the color of the family member who owns
+    /// its calendar. Each time a repeating event comes round has an id of its own, which
+    /// starts with the part every time shares.
+    init?(_ event: EKEvent, family: [FamilyMember]) {
+        guard let start = event.startDate, let end = event.endDate else { return nil }
+        let calendarID = event.calendar?.calendarIdentifier ?? ""
+        self.init(
+            id: "\(event.calendarItemIdentifier)|\(Int(start.timeIntervalSince1970))",
+            title: event.title ?? "Untitled",
+            start: start,
+            end: end,
+            isAllDay: event.isAllDay,
+            calendarID: calendarID,
+            calendarName: event.calendar?.title ?? "",
+            color: family.owner(ofCalendar: calendarID)?.color.rgb ?? RGBColor(cgColor: event.calendar?.cgColor),
+            location: event.location
+        )
+    }
+}
+
+extension EKEventStore {
+    /// The times the events with these identifiers come round from `start` to `end`.
+    /// Each event is looked up first to find the calendar it is in now, so only those
+    /// calendars are searched. An event that was deleted is left out.
+    func occurrences(ofEvents ids: Set<String>, from start: Date, to end: Date) -> [EKEvent] {
+        guard !ids.isEmpty else { return [] }
+        let calendarIDs = Set(ids.compactMap { event(withIdentifier: $0)?.calendar?.calendarIdentifier })
+        let searched = calendars(for: .event).filter { calendarIDs.contains($0.calendarIdentifier) }
+        guard !searched.isEmpty else { return [] }
+        let predicate = predicateForEvents(withStart: start, end: end, calendars: searched)
+        return events(matching: predicate).filter { event in
+            event.eventIdentifier.map { ids.contains($0) } ?? false
+        }
+    }
 }
 
 /// A calendar on this iPad, such as "Family" in a Google account.

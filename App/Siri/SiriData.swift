@@ -163,6 +163,10 @@ enum SiriData {
         }
 
         guard hasCalendarAccess else {
+            // Countdowns made in Aurora need no calendar.
+            if enabled.contains("countdowns") {
+                briefing.countdown = countdowns(settings: settings, store: nil).first
+            }
             // The calendar is left out rather than called empty, and the family hears why.
             let answer = SpokenAnswers.briefing(briefing)
             return enabled.contains("calendar") ? answer + " To hear today's events, open Aurora and connect the calendar." : answer
@@ -356,35 +360,50 @@ enum SiriData {
 
     static func countdowns() -> [Countdown] {
         let settings = settings()
-        guard hasCalendarAccess, !settings.countdowns.calendarIDs.isEmpty else { return [] }
-        return countdowns(settings: settings, store: EKEventStore())
+        let store: EKEventStore? = hasCalendarAccess && settings.countdowns.usesCalendar ? EKEventStore() : nil
+        return countdowns(settings: settings, store: store)
     }
 
-    /// Countdowns that have not finished, soonest first, read with a store the caller
-    /// already has. Needs calendar access.
-    private static func countdowns(settings: HubSettings, store: EKEventStore) -> [Countdown] {
-        guard !settings.countdowns.calendarIDs.isEmpty else { return [] }
+    /// Countdowns that have not finished, soonest first: those made in Aurora, and with a
+    /// store the caller already has, those from the calendar. A store needs calendar access.
+    private static func countdowns(settings: HubSettings, store: EKEventStore?) -> [Countdown] {
+        let chosen = settings.countdowns
         let today = LocalDay(Date(), in: .current)
-        let events = calendarEvents(in: settings.countdowns.calendarIDs, from: today, days: 367, store: store)
-        return Countdowns.upcoming(Countdowns.make(from: events, timeZone: .current), on: today)
+        var all: [Countdown] = []
+        if let store {
+            let fromCalendars = calendarEvents(in: chosen.calendarIDs, from: today, days: 367, store: store)
+            all += Countdowns.make(from: fromCalendars, timeZone: .current)
+            let end = today.adding(days: 367).start(in: .current)
+            for event in store.occurrences(ofEvents: chosen.pickedEventIDs, from: today.start(in: .current), to: end) {
+                guard let pickID = event.eventIdentifier, let agendaEvent = AgendaEvent(event, family: []) else { continue }
+                all += Countdowns.make(from: [agendaEvent], timeZone: .current) { _ in CountdownOrigin.pickedEvent(pickID) }
+            }
+        }
+        all += Countdowns.make(from: chosen.localCountdowns, on: today)
+        return Countdowns.upcoming(all, on: today)
     }
 
     static func countdownAnswer(id: String?) -> String {
         let settings = settings()
-        guard !settings.countdowns.calendarIDs.isEmpty else {
-            return "Choose a countdowns calendar in Aurora's settings first."
+        let chosen = settings.countdowns
+        guard chosen.hasSources else {
+            return "Add a countdown in Aurora first."
         }
-        guard hasCalendarAccess else {
-            return "Aurora needs calendar access for that. Open Aurora and connect the calendar."
-        }
-        // The chosen calendars can be gone, for instance after their account was removed and added again.
-        let store = EKEventStore()
-        guard settings.countdowns.calendarIDs.contains(where: { store.calendar(withIdentifier: $0) != nil }) else {
-            return "Your countdowns calendar is no longer on this device. Open Aurora and choose it again in Settings."
-        }
+        let store: EKEventStore? = hasCalendarAccess && chosen.usesCalendar ? EKEventStore() : nil
         let all = countdowns(settings: settings, store: store)
-        let chosen = id.flatMap { id in all.first { $0.id == id } } ?? all.first
-        return SpokenAnswers.countdown(chosen, today: LocalDay(Date(), in: .current), unit: settings.countdowns.unit)
+        let found = id.flatMap { id in all.first { $0.id == id } } ?? all.first
+        // With nothing to say, the family hears why when the calendar is the reason.
+        if found == nil, chosen.usesCalendar {
+            guard let store else {
+                return "Aurora needs calendar access for that. Open Aurora and connect the calendar."
+            }
+            // The chosen calendars can be gone, for instance after their account was removed and added again.
+            let onlyCalendars = chosen.pickedEventIDs.isEmpty && chosen.localCountdowns.isEmpty
+            if onlyCalendars, !chosen.calendarIDs.contains(where: { store.calendar(withIdentifier: $0) != nil }) {
+                return "Your countdowns calendar is no longer on this device. Open Aurora and choose it again in Settings."
+            }
+        }
+        return SpokenAnswers.countdown(found, today: LocalDay(Date(), in: .current), unit: chosen.unit)
     }
 
     static func dinnerAnswer() -> String {
@@ -414,16 +433,6 @@ enum SiriData {
             end: first.adding(days: days).start(in: .current),
             calendars: calendars
         )
-        return store.events(matching: predicate).compactMap { event in
-            guard let start = event.startDate, let end = event.endDate else { return nil }
-            return AgendaEvent(
-                id: "\(event.calendarItemIdentifier)|\(Int(start.timeIntervalSince1970))",
-                title: event.title ?? "Untitled",
-                start: start,
-                end: end,
-                isAllDay: event.isAllDay,
-                calendarID: event.calendar?.calendarIdentifier ?? ""
-            )
-        }
+        return store.events(matching: predicate).compactMap { AgendaEvent($0, family: []) }
     }
 }
