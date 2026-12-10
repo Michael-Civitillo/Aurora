@@ -40,6 +40,8 @@ final class HubModel {
     let photoLibrary: PhotoLibrary
     /// Reads the morning briefing aloud.
     let speaker = BriefingSpeaker()
+    /// Keeps a copy of the settings in the family's iCloud, in a copy of Aurora built with it.
+    let cloudBackup: CloudBackup
 
     @ObservationIgnored private(set) var modules: [any HubModule] = []
     private let store: SettingsStore
@@ -62,9 +64,11 @@ final class HubModel {
         self.settings = chosenStore.load()
         self.calendarService = CalendarService(isDemo: isDemo)
         self.photoLibrary = PhotoLibrary()
+        self.cloudBackup = CloudBackup(settingsFile: chosenStore.fileURL, isDemo: isDemo)
         self.modules = ModuleRegistry.makeModules(hub: self)
         assert(modules.map { $0.id } == ModuleRegistry.ids, "ModuleRegistry.ids is out of step with makeModules(hub:)")
         self.settings.reconcileModules(available: modules.map { $0.id })
+        cloudBackup.attach(to: self)
         observeInput()
     }
 
@@ -93,16 +97,41 @@ final class HubModel {
             || copy.family.map(\.color) != settings.family.map(\.color)
             || copy.family.map(\.calendarIDs) != settings.family.map(\.calendarIDs)
         settings = copy
-        do {
-            try store.save(copy)
-            saveProblem = nil
-        } catch {
-            saveProblem = error.localizedDescription
-        }
+        persist()
         if isActive {
             applyKeepAwake()
             syncModules()
             if changesEvents { calendarService.changed() }
+        }
+        cloudBackup.settingsChanged()
+    }
+
+    /// Replaces every setting at once, as when a backup is restored from iCloud.
+    func restore(_ restored: HubSettings) {
+        var copy = restored
+        copy.reconcileModules(available: modules.map { $0.id })
+        isArranging = false
+        // A briefing time that has passed today waits for tomorrow.
+        briefingChangedAt = Date()
+        settings = copy
+        persist()
+        guard isActive else { return }
+        applyKeepAwake()
+        // Any setting may have changed, so every tile starts over with the new ones.
+        for module in modules where runningModuleIDs.contains(module.id) {
+            module.stop()
+        }
+        runningModuleIDs = []
+        syncModules()
+        calendarService.changed()
+    }
+
+    private func persist() {
+        do {
+            try store.save(settings)
+            saveProblem = nil
+        } catch {
+            saveProblem = error.localizedDescription
         }
     }
 
@@ -362,6 +391,8 @@ final class HubModel {
         // kept current, and restarting it would reload every tile again.
         if !wasActive { calendarService.start() }
         syncModules()
+        // Last, so a backup restored onto a new install finds the tiles running.
+        if !wasActive { cloudBackup.start() }
     }
 
     /// Call when the app leaves the screen.
@@ -370,6 +401,7 @@ final class HubModel {
         isArranging = false
         calendarService.stop()
         syncModules()
+        cloudBackup.flush()
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
