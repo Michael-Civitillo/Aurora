@@ -481,10 +481,7 @@ private struct HealthCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
-            Text(member.emoji)
-                .font(.system(size: 30))
-                .frame(width: 56, height: 56)
-                .background(Color(member.color), in: Circle())
+            MemberAvatar(member, size: 56, emojiFont: .system(size: 30))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 10) {
                 Text(member.name.isEmpty ? "Someone" : member.name)

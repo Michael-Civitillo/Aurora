@@ -1,4 +1,5 @@
 import AuroraCore
+import PhotosUI
 import SwiftUI
 import UIKit
 
@@ -112,10 +113,7 @@ struct FamilySettingsView: View {
                         editing = member
                     } label: {
                         HStack(spacing: 12) {
-                            Text(member.emoji)
-                                .font(.title2)
-                                .frame(width: 44, height: 44)
-                                .background(Color(member.color), in: Circle())
+                            MemberAvatar(member, size: 44, emojiFont: .title2)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(member.name.isEmpty ? "New person" : member.name)
                                     .foregroundStyle(Color.primary)
@@ -149,7 +147,7 @@ struct FamilySettingsView: View {
                     Label("Add someone", systemImage: "plus.circle.fill")
                 }
             } footer: {
-                Text("Each person gets a color and an emoji. Tap someone to link their calendars: their events take on their color everywhere, and tapping them on the home board shows only their events.")
+                Text("Each person gets a color and an emoji or a photo. Tap someone to link their calendars: their events take on their color everywhere, and tapping them on the home board shows only their events.")
             }
         }
         .navigationTitle("Family")
@@ -179,6 +177,10 @@ struct FamilyMemberEditor: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.dismiss) private var dismiss
     let memberID: UUID
+    /// A photo picked from the library, until it has been made into their picture.
+    @State private var pickedPhoto: PhotosPickerItem?
+    @State private var isPreparingPhoto = false
+    @State private var photoProblem: String?
 
     private static let emojiChoices = [
         "🙂", "😎", "🦄", "🚀", "🐶", "🐱", "🦊", "🐼", "🦁", "🐸", "🦖", "🐙",
@@ -195,28 +197,59 @@ struct FamilyMemberEditor: View {
                 }
 
                 // Their calendars come straight after the name, in view as the page
-                // opens: below the emoji and colors they were easy to miss.
+                // opens: below the picture and colors they were easy to miss.
                 MemberCalendarLinks(memberID: memberID)
 
-                Section("Emoji") {
+                Section {
+                    PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                        HStack(spacing: 14) {
+                            MemberAvatar(member ?? Self.fallback, size: 56, emojiFont: .system(size: 30))
+                            Text(hasPhoto ? "Choose Another Photo" : "Choose a Photo")
+                            Spacer(minLength: 0)
+                            if isPreparingPhoto {
+                                ProgressView()
+                            }
+                        }
+                    }
+                    .disabled(isPreparingPhoto)
+                    if hasPhoto {
+                        Button("Remove Photo", role: .destructive) {
+                            binding(\.photoID).wrappedValue = nil
+                        }
+                    }
                     // As many to a row as fit, so the grid works on a phone as well as an iPad.
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 50), spacing: 6)], spacing: 10) {
                         ForEach(Self.emojiChoices, id: \.self) { emoji in
+                            let isChosen = !hasPhoto && member?.emoji == emoji
                             Button {
-                                binding(\.emoji).wrappedValue = emoji
+                                useEmoji(emoji)
                             } label: {
                                 Text(emoji)
                                     .font(.title)
                                     .frame(width: 50, height: 50)
                                     .background(
-                                        member?.emoji == emoji ? Color(member?.color ?? .sky).opacity(0.5) : Color.clear,
+                                        isChosen ? Color(member?.color ?? .sky).opacity(0.5) : Color.clear,
                                         in: Circle()
                                     )
                             }
                             .buttonStyle(.plain)
+                            .accessibilityAddTraits(isChosen ? .isSelected : [])
                         }
                     }
                     .padding(.vertical, 4)
+                } header: {
+                    Text("Picture")
+                } footer: {
+                    if let photoProblem {
+                        Text(photoProblem)
+                            .foregroundStyle(PaletteColor.coral.ink)
+                    } else {
+                        Text(photoFooter)
+                    }
+                }
+                .onChange(of: pickedPhoto) { _, item in
+                    guard let item else { return }
+                    Task { await usePhoto(item) }
                 }
 
                 Section("Color") {
@@ -262,9 +295,52 @@ struct FamilyMemberEditor: View {
         hub.settings.family.first { $0.id == memberID }
     }
 
+    private static let fallback = FamilyMember(name: "", emoji: "🙂", color: .sky)
+
+    /// True when their photo is on this device, so it shows in place of the emoji.
+    private var hasPhoto: Bool {
+        member.map { hub.familyPhotos.hasPhoto($0) } ?? false
+    }
+
+    private var photoFooter: String {
+        let device = ThisDevice.name
+        let kept = CloudBackup.isBuiltIn
+            ? "A photo stays on this \(device): the iCloud backup keeps the emoji instead."
+            : "A photo stays on this \(device)."
+        return "Choose a photo from the \(device)'s library, or an emoji. \(kept)"
+    }
+
+    /// Makes the picked photo into their picture.
+    @MainActor
+    private func usePhoto(_ item: PhotosPickerItem) async {
+        isPreparingPhoto = true
+        photoProblem = nil
+        defer {
+            isPreparingPhoto = false
+            pickedPhoto = nil
+        }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else { throw FamilyPhotoError.unreadable }
+            let id = try await hub.familyPhotos.add(data)
+            binding(\.photoID).wrappedValue = id
+        } catch {
+            photoProblem = FamilyPhotoError.unreadable.localizedDescription
+        }
+    }
+
+    /// Shows an emoji in place of their photo, if they had one.
+    private func useEmoji(_ emoji: String) {
+        photoProblem = nil
+        hub.update { settings in
+            guard let index = settings.family.firstIndex(where: { $0.id == memberID }) else { return }
+            settings.family[index].emoji = emoji
+            settings.family[index].photoID = nil
+        }
+    }
+
     /// A binding to one field of this person, saved through the hub.
     private func binding<Value>(_ keyPath: WritableKeyPath<FamilyMember, Value>) -> Binding<Value> {
-        let fallback = FamilyMember(name: "", emoji: "🙂", color: .sky)
+        let fallback = Self.fallback
         return Binding(
             get: { (member ?? fallback)[keyPath: keyPath] },
             set: { newValue in

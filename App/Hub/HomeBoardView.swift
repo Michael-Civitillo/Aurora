@@ -263,7 +263,7 @@ struct SettingsButton: View {
     }
 }
 
-/// The family's emoji, each on its own color. Tapping one opens the calendar with only
+/// The family's photos or emoji, each on its own color. Tapping one opens the calendar with only
 /// that person's events.
 struct FamilyStrip: View {
     @Environment(HubModel.self) private var hub
@@ -297,10 +297,7 @@ struct FamilyStrip: View {
     }
 
     private func avatar(_ member: FamilyMember) -> some View {
-        Text(member.emoji)
-            .font(.system(size: size * 0.54))
-            .frame(width: size, height: size)
-            .background(Color(member.color), in: Circle())
+        MemberAvatar(member, size: size)
             .overlay(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 2))
             .contentShape(Circle())
     }

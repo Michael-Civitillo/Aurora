@@ -193,10 +193,7 @@ struct EmergencySettingsView: View {
     private func healthRow(_ member: FamilyMember) -> some View {
         let lines = hub.settings.emergency.healthNote(for: member.id)?.lines ?? []
         return HStack(spacing: 12) {
-            Text(member.emoji)
-                .font(.title2)
-                .frame(width: 44, height: 44)
-                .background(Color(member.color), in: Circle())
+            MemberAvatar(member, size: 44, emojiFont: .title2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(member.name.isEmpty ? "New person" : member.name)
                     .foregroundStyle(Color.primary)
