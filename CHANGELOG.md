@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **iCloud backup.** Built with iCloud, Aurora keeps a copy of its settings in your own iCloud and updates it whenever something changes. A new install on a device signed in to the same iCloud account takes the setup up by itself, and if something has already been set up there, the home board asks first. An iPad and an iPhone each keep a backup of their own. Settings has a new iCloud backup page to switch it off, restore another backup, or delete them. It is off unless `Config/Local.xcconfig` says `AURORA_ICLOUD = YES`, since iCloud needs the paid Apple Developer Program.
 - **Countdowns from anywhere.** A countdown no longer needs a countdowns calendar. Tap + on the countdowns screen to make one that stays on the iPad, with a picture, a color, and as many days as a trip lasts, or to pick a single event from any calendar, such as the family trip or a holiday. A countdown made on the iPad can come round every year, for birthdays. Countdown calendars work as before, and all three can be mixed. Siri and the morning briefing count down to them all.
 
 ## 1.0

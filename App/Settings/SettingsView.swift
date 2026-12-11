@@ -58,6 +58,11 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink {
+                        BackupSettingsView()
+                    } label: {
+                        SettingsLabel("iCloud backup", symbol: "icloud.fill", tint: .sky)
+                    }
+                    NavigationLink {
                         AboutView()
                     } label: {
                         SettingsLabel("About and credits", symbol: "info", color: .gray)
@@ -637,7 +642,9 @@ struct AboutView: View {
                 Text("Aurora is not affiliated with, endorsed by, or sponsored by The Walt Disney Company, Universal Destinations & Experiences, or any park operator. Park and attraction names belong to their owners and are shown only to identify them.")
                     .font(.callout)
                     .foregroundStyle(.subdued)
-                Text("Aurora has no accounts and no analytics. Your settings stay on this \(ThisDevice.name).")
+                Text(CloudBackup.isBuiltIn
+                    ? "Aurora has no accounts of its own and no analytics. Your settings stay on this \(ThisDevice.name), with a copy in your own iCloud unless you switch that off under iCloud backup."
+                    : "Aurora has no accounts and no analytics. Your settings stay on this \(ThisDevice.name).")
                     .font(.callout)
                     .foregroundStyle(.subdued)
             }

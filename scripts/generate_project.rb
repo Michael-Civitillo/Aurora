@@ -30,6 +30,8 @@ config_group = project.main_group.new_group('Config', 'Config')
 xcconfig = config_group.new_file('Aurora.xcconfig')
 ui_tests_xcconfig = config_group.new_file('AuroraUITests.xcconfig')
 config_group.new_file('Local.xcconfig.example')
+# Signed into the app only when Local.xcconfig switches iCloud backup on.
+config_group.new_file('Aurora.entitlements')
 
 target = project.new_target(:application, TARGET_NAME, :ios, '17.0', nil, :swift)
 

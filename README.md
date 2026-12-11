@@ -76,10 +76,11 @@ The board turns to portrait on the iPad and stacks into a list on the iPhone.
 - **A board you arrange.** A clock, the date, and one tile per feature, each washed in its own color, on a slowly shifting northern-lights sky. Touch and hold a tile to arrange the board: drag tiles to new places, and drag the bars between them to make them bigger or smaller. Switch tiles on and off, pick a theme, and choose units and a 12 or 24 hour clock. Tiles stay quiet about when they last updated unless the data is old or something went wrong.
 - **Hub mode.** Keeps the screen awake, dims it at night, and returns to the home board when nobody is using it.
 - **On iPhone too.** The tiles stack in a list to scroll, pulled down to refresh. Touch and hold a tile to put the list in order and choose how tall each tile is. Each screen fits a phone and opens as a sheet that a swipe closes, drive times start from wherever the phone is, and on the emergency page a number calls straight from the phone. The parts that make an iPad a wall display stay on the iPad: keeping the screen awake, dimming at night, the photo frame, and reading the briefing aloud by itself. Each device keeps its own settings.
+- **iCloud backup.** Built with iCloud, Aurora keeps a copy of its settings in your own iCloud and updates it whenever something changes. Install Aurora again, or on a new iPad signed in to the same iCloud account, and the setup comes back by itself. An iPad and an iPhone each keep a backup of their own. It is optional and needs the paid Apple Developer Program; [Get Aurora](#get-aurora) has the one line that switches it on.
 
 ## Your family's details stay home
 
-Aurora has no accounts, no server and no analytics. Settings stay on the device. Calendar events, photos and emergency details never leave it. The start of each drive goes only to Apple Maps. [Where the data comes from](#where-the-data-comes-from) lists every service Aurora reads.
+Aurora has no accounts, no server and no analytics. Settings stay on the device, and calendar events and photos never leave it. If you build Aurora with iCloud backup, a copy of the settings, the emergency page's details among them, is kept in your own iCloud account and nowhere else; a switch in Settings turns that off. The start of each drive goes only to Apple Maps. [Where the data comes from](#where-the-data-comes-from) lists every service Aurora reads.
 
 ## Get Aurora
 
@@ -89,13 +90,17 @@ You need:
 
 - A Mac with Xcode 16 or later.
 - An iPad on iPadOS 17 or later, an iPhone on iOS 17 or later, or both.
-- An Apple ID. With a free one, the app runs for 7 days before it must be installed again. With the paid Apple Developer Program, it runs for a year.
+- An Apple ID. With a free one, the app runs for 7 days before it must be installed again. With the paid Apple Developer Program, it runs for a year, and it can back its settings up to iCloud.
 
 Steps:
 
 1. Clone this repository and open `Aurora.xcodeproj`.
 2. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`. Fill in your Apple team ID and a bundle prefix of your own, such as `com.yourname`. Git ignores this file, so your details stay on your Mac.
 3. Connect the iPad or iPhone, choose it as the run destination, and press Run. To try it without one, choose an iPad or iPhone simulator instead.
+
+Installing again updates the app and keeps your setup, as long as `Config/Local.xcconfig` holds the same team and bundle prefix. That file is not in the repository, so keep a copy of it for the next time you clone. With a different prefix, the iPad gets a second, empty copy of Aurora beside the first.
+
+**Back up your setup to iCloud.** With the paid Apple Developer Program, add the line `AURORA_ICLOUD = YES` to `Config/Local.xcconfig` and install again. Aurora then saves its settings to your own iCloud, and a new install on a device signed in to the same iCloud account takes them up by itself, even under a different bundle prefix. Calendar and photo access are asked for again, since iPadOS keeps those per app. A free Apple ID cannot sign an app that uses iCloud, so leave the line out with one.
 
 **Try it before setting anything up.** Launch with the demo family to see a full board: in Xcode choose Product → Scheme → Edit Scheme, select Run, and add `-AuroraDemo YES` under Arguments Passed On Launch. Demo mode uses made-up events, made-up typical waits and its own throwaway settings. Weather and waits stay live. Add `-AuroraDemoParkDay YES` as well to move the demo family's Magic Kingdom day to today.
 

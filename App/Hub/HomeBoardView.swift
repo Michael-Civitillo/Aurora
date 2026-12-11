@@ -104,9 +104,13 @@ struct HomeBoardView: View {
         }
     }
 
-    /// Urgent news from the tiles, such as a tornado warning.
+    /// Urgent news from the tiles, such as a tornado warning, then word of an iCloud backup.
     private var banners: [AnyView] {
-        hub.enabledModules.compactMap { $0.banner() }
+        var all = hub.enabledModules.compactMap { $0.banner() }
+        if hub.cloudBackup.offer != nil || hub.cloudBackup.restoredNotice != nil {
+            all.append(AnyView(BackupBanner()))
+        }
+        return all
     }
 
     private var emptyBoard: some View {
