@@ -1,0 +1,198 @@
+import AuroraCore
+import SwiftUI
+
+/// Settings, iCloud backup: whether the settings are saved to iCloud, and the backups there.
+struct BackupSettingsView: View {
+    @Environment(HubModel.self) private var hub
+    @State private var restoring: SettingsBackup?
+    @State private var isConfirmingDelete = false
+
+    private var backup: CloudBackup { hub.cloudBackup }
+
+    var body: some View {
+        Form {
+            if backup.isOn {
+                savingSection
+                otherBackupsSection
+                deleteSection
+            } else {
+                unavailableSection
+            }
+        }
+        .navigationTitle("iCloud backup")
+        .confirmationDialog(
+            "Replace this \(ThisDevice.name)'s settings with the backup?",
+            isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+            titleVisibility: .visible,
+            presenting: restoring
+        ) { chosen in
+            Button("Restore", role: .destructive) { backup.restore(chosen) }
+        } message: { chosen in
+            Text("Everything in Settings changes to the backup saved \(BackupText.when(chosen.savedAt, style: hub.settings.timeStyle)).")
+        }
+    }
+
+    private var savingSection: some View {
+        Section {
+            Toggle("Save settings to iCloud", isOn: hub.binding(\.backup.savesToICloud))
+            if hub.settings.backup.savesToICloud {
+                LabeledContent("This \(ThisDevice.name)", value: savedText)
+            }
+            if let problem = backup.problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+            }
+        } footer: {
+            Text("Aurora keeps a copy of everything in Settings, the emergency page included, in your own iCloud and updates it whenever something changes. A new install of Aurora on an \(ThisDevice.name) signed in to the same iCloud account picks it up by itself. Calendar events and photos are not copied, and Aurora asks for access to them again.")
+        }
+    }
+
+    @ViewBuilder
+    private var otherBackupsSection: some View {
+        let others = backup.otherBackups
+        if !others.isEmpty {
+            Section {
+                ForEach(others) { other in
+                    Button {
+                        restoring = other
+                    } label: {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(other.device), \(BackupText.when(other.savedAt, style: hub.settings.timeStyle))")
+                                    .foregroundStyle(Color.primary)
+                                Text(summary(of: other))
+                                    .font(.footnote)
+                                    .foregroundStyle(.subdued)
+                            }
+                            Spacer(minLength: 8)
+                            Text("Restore")
+                        }
+                    }
+                }
+            } header: {
+                Text("Other backups")
+            } footer: {
+                Text("These come from other copies of Aurora, such as one installed before this one. Restoring a backup replaces everything in Settings on this \(ThisDevice.name).")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var deleteSection: some View {
+        if !hub.settings.backup.savesToICloud, !backup.backups.isEmpty {
+            Section {
+                Button("Delete All Backups", role: .destructive) { isConfirmingDelete = true }
+                    .confirmationDialog("Delete Aurora's backups from iCloud?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+                        Button("Delete All Backups", role: .destructive) { backup.deleteAllBackups() }
+                    } message: {
+                        Text("The settings on this \(ThisDevice.name) stay as they are.")
+                    }
+            } footer: {
+                Text("Removes every backup Aurora keeps in iCloud, those from other devices included.")
+            }
+        }
+    }
+
+    private var unavailableSection: some View {
+        Section {
+            if hub.isDemo {
+                Text("The demo family is not backed up.")
+                    .foregroundStyle(.subdued)
+            } else {
+                Text("This copy of Aurora was built without iCloud, so its settings stay on this \(ThisDevice.name).")
+                Text("iCloud needs a paid Apple Developer membership. With one, add AURORA_ICLOUD = YES to Config/Local.xcconfig and build Aurora again. The README has the steps.")
+                    .font(.callout)
+                    .foregroundStyle(.subdued)
+            }
+        }
+    }
+
+    private var savedText: String {
+        guard let savedAt = backup.lastSavedAt else { return "Not saved yet" }
+        return "Saved \(BackupText.when(savedAt, style: hub.settings.timeStyle))"
+    }
+
+    private func summary(of other: SettingsBackup) -> String {
+        let people = other.settings.family.count
+        let tiles = other.settings.enabledModuleIDs.count
+        var parts = [
+            people == 1 ? "1 person" : "\(people) people",
+            tiles == 1 ? "1 tile" : "\(tiles) tiles"
+        ]
+        if backup.isRestored(other) {
+            parts.append("restored to this \(ThisDevice.name)")
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// On the home board: a backup found after this copy was set up, or word that one
+/// went in by itself. A banner, so it never covers the emergency page.
+struct BackupBanner: View {
+    @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var backup: CloudBackup { hub.cloudBackup }
+
+    var body: some View {
+        if let offer = backup.offer {
+            card(
+                title: "Bring back your setup?",
+                detail: "iCloud has Aurora's settings from \(BackupText.when(offer.savedAt, style: hub.settings.timeStyle)). Restoring them replaces what is set up here."
+            ) {
+                Button("Not Now") { backup.declineOffer() }
+                    .buttonStyle(.bordered)
+                Button("Restore") { backup.restore(offer) }
+                    .buttonStyle(.borderedProminent)
+            }
+        } else if let restored = backup.restoredNotice {
+            card(
+                title: "Your setup is back",
+                detail: "Restored from the iCloud backup saved \(BackupText.when(restored.savedAt, style: hub.settings.timeStyle)). Aurora will ask for calendar and photo access again."
+            ) {
+                Button("OK") { backup.dismissRestoredNotice() }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func card(title: String, detail: String, @ViewBuilder buttons: () -> some View) -> some View {
+        let isCompact = sizeClass == .compact
+        let layout = isCompact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
+            HStack(spacing: 14) {
+                IconChip(symbol: "icloud.fill", tint: .sky, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.title3.weight(.bold))
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.subdued)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 10) {
+                buttons()
+            }
+        }
+        .padding(isCompact ? 16 : 22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .hubCard(tint: .sky)
+    }
+}
+
+/// When a backup was saved, in the family's clock style: "today at 3:42 PM", "Dec 9 at 3:42 PM".
+enum BackupText {
+    static func when(_ date: Date, style: TimeStyle) -> String {
+        let today = LocalDay.today
+        let day = LocalDay(date, in: .current)
+        let dayText: String
+        switch today.days(until: day) {
+        case 0: dayText = "today"
+        case -1: dayText = "yesterday"
+        default: dayText = DayText.monthDay(day)
+        }
+        return "\(dayText) at \(ClockText.time(date, style: style))"
+    }
+}

@@ -27,6 +27,8 @@ public struct HubSettings: Hashable, Codable, Sendable {
     public var emergency: EmergencyInfo
     /// Where the family put the tiles on the home board, and how big they made them.
     public var board: BoardSettings
+    /// Whether a copy of all this is kept in the family's iCloud.
+    public var backup: BackupSettings
 
     public init(
         schemaVersion: Int = HubSettings.currentSchemaVersion,
@@ -45,7 +47,8 @@ public struct HubSettings: Hashable, Codable, Sendable {
         briefing: BriefingSettings = BriefingSettings(),
         traffic: TrafficSettings = TrafficSettings(),
         emergency: EmergencyInfo = EmergencyInfo(),
-        board: BoardSettings = BoardSettings()
+        board: BoardSettings = BoardSettings(),
+        backup: BackupSettings = BackupSettings()
     ) {
         self.schemaVersion = schemaVersion
         self.family = family
@@ -64,11 +67,12 @@ public struct HubSettings: Hashable, Codable, Sendable {
         self.traffic = traffic
         self.emergency = emergency
         self.board = board
+        self.backup = backup
     }
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion, family, modules, themeID, units, timeStyle, calendar, weather, parks, hubMode
-        case countdowns, meals, photoFrame, briefing, traffic, emergency, board
+        case countdowns, meals, photoFrame, briefing, traffic, emergency, board, backup
     }
 
     public init(from decoder: any Decoder) throws {
@@ -90,6 +94,7 @@ public struct HubSettings: Hashable, Codable, Sendable {
         traffic = container.value(.traffic, default: TrafficSettings())
         emergency = container.value(.emergency, default: EmergencyInfo())
         board = container.value(.board, default: BoardSettings())
+        backup = container.value(.backup, default: BackupSettings())
     }
 
     /// Lines the saved tile list up with the modules this build of the app contains:

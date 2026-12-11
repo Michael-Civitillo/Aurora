@@ -24,6 +24,7 @@
 		078254CA04B44A2120481FD96F61504D /* Aurora.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Aurora.xcconfig; sourceTree = "<group>"; };
 		198399BD5EB5B128F0E27CF555F713AE /* AuroraUITests.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = AuroraUITests.xcconfig; sourceTree = "<group>"; };
 		1F6A606B671C41EAB21738B67B30E2D0 /* AuroraUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AuroraUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3D7FC89A3FCB03E6A4EC3835CB62EC83 /* Aurora.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Aurora.entitlements; sourceTree = "<group>"; };
 		9B33A70C524B3D68C2F1DC7FB4E27B34 /* Local.xcconfig.example */ = {isa = PBXFileReference; includeInIndex = 1; path = Local.xcconfig.example; sourceTree = "<group>"; };
 		EE7C5E2DF469909B613D825CA3DC6EDE /* Aurora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Aurora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -70,6 +71,7 @@
 				078254CA04B44A2120481FD96F61504D /* Aurora.xcconfig */,
 				198399BD5EB5B128F0E27CF555F713AE /* AuroraUITests.xcconfig */,
 				9B33A70C524B3D68C2F1DC7FB4E27B34 /* Local.xcconfig.example */,
+				3D7FC89A3FCB03E6A4EC3835CB62EC83 /* Aurora.entitlements */,
 			);
 			name = Config;
 			path = Config;
