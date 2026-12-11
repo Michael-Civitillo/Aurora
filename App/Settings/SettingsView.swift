@@ -182,11 +182,6 @@ struct FamilyMemberEditor: View {
     @State private var isPreparingPhoto = false
     @State private var photoProblem: String?
 
-    private static let emojiChoices = [
-        "🙂", "😎", "🦄", "🚀", "🐶", "🐱", "🦊", "🐼", "🦁", "🐸", "🦖", "🐙",
-        "🌟", "🌈", "⚽️", "🏀", "🎨", "🎮", "🎧", "📚", "🍕", "🧁", "🎢", "🏰",
-    ]
-
     var body: some View {
         NavigationStack {
             Form {
@@ -217,26 +212,14 @@ struct FamilyMemberEditor: View {
                             binding(\.photoID).wrappedValue = nil
                         }
                     }
-                    // As many to a row as fit, so the grid works on a phone as well as an iPad.
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 50), spacing: 6)], spacing: 10) {
-                        ForEach(Self.emojiChoices, id: \.self) { emoji in
-                            let isChosen = !hasPhoto && member?.emoji == emoji
-                            Button {
-                                useEmoji(emoji)
-                            } label: {
-                                Text(emoji)
-                                    .font(.title)
-                                    .frame(width: 50, height: 50)
-                                    .background(
-                                        isChosen ? Color(member?.color ?? .sky).opacity(0.5) : Color.clear,
-                                        in: Circle()
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(isChosen ? .isSelected : [])
-                        }
+                    EmojiGroupPicker(
+                        groups: MemberEmoji.groups,
+                        chosen: hasPhoto ? nil : member?.emoji,
+                        opensOn: member?.emoji,
+                        tint: Color(member?.color ?? .sky)
+                    ) { emoji in
+                        useEmoji(emoji)
                     }
-                    .padding(.vertical, 4)
                 } header: {
                     Text("Picture")
                 } footer: {
