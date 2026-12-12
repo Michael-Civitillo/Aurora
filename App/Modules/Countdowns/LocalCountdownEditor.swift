@@ -13,10 +13,8 @@ struct LocalCountdownEditor: View {
     @State private var lastsSeveralDays: Bool
     @State private var isConfirmingDelete = false
 
-    private static let emojiChoices = [
-        "🎉", "🎂", "🎄", "🎃", "🐣", "🎆", "❤️", "🎁", "🎢", "🏰", "🏖️", "✈️",
-        "🚗", "🏕️", "⛷️", "🎓", "🏫", "⚽️", "🎭", "🎶", "👶", "🐶", "🦖", "🌟",
-    ]
+    /// The group of pictures on show, starting on the one that holds the chosen picture.
+    @State private var pictureGroup: String
 
     init(countdown: LocalCountdown, isNew: Bool, onSave: @escaping (LocalCountdown) -> Void, onDelete: @escaping () -> Void) {
         self.isNew = isNew
@@ -24,6 +22,8 @@ struct LocalCountdownEditor: View {
         self.onDelete = onDelete
         _draft = State(initialValue: countdown)
         _lastsSeveralDays = State(initialValue: countdown.lastDay > countdown.firstDay)
+        let group = CountdownPictures.group(containing: countdown.emoji) ?? CountdownPictures.groups[0]
+        _pictureGroup = State(initialValue: group.name)
     }
 
     var body: some View {
@@ -58,10 +58,30 @@ struct LocalCountdownEditor: View {
                     }
                 }
 
-                Section("Picture") {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(CountdownPictures.groups) { group in
+                                Button {
+                                    pictureGroup = group.name
+                                } label: {
+                                    Text(group.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(
+                                            pictureGroup == group.name ? Color(draft.color).opacity(0.5) : Color.secondary.opacity(0.15),
+                                            in: Capsule()
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(pictureGroup == group.name ? .isSelected : [])
+                            }
+                        }
+                    }
                     // As many to a row as fit, so the grid works on a phone as well as an iPad.
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 50), spacing: 6)], spacing: 10) {
-                        ForEach(Self.emojiChoices, id: \.self) { emoji in
+                        ForEach(shownPictures, id: \.self) { emoji in
                             Button {
                                 draft.emoji = emoji
                             } label: {
@@ -78,6 +98,10 @@ struct LocalCountdownEditor: View {
                         }
                     }
                     .padding(.vertical, 4)
+                } header: {
+                    Text("Picture")
+                } footer: {
+                    Text("For any other emoji, start the name with it, such as 🦩 Flamingo day.")
                 }
 
                 Section("Color") {
@@ -149,6 +173,11 @@ struct LocalCountdownEditor: View {
             countdown.lastDay = countdown.firstDay
         }
         return countdown
+    }
+
+    /// The pictures in the group on show.
+    private var shownPictures: [String] {
+        CountdownPictures.groups.first { $0.name == pictureGroup }?.pictures ?? CountdownPictures.all
     }
 
     /// True when a one-off countdown would already be over, so there is nothing to count down to.
