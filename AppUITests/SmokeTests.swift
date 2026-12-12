@@ -178,8 +178,11 @@ final class SmokeTests: XCTestCase {
             app.navigationBars[page.1].buttons.element(boundBy: 0).tap()
             XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Did not return to Settings from \(page.0)")
         }
-        // The photo frame, previewed from its settings page
+        // The photo frame, previewed from its settings page, whose foot is below the
+        // screen of a sideways iPad
         tap("Photo frame")
+        XCTAssertTrue(app.navigationBars["Photo frame"].waitForExistence(timeout: 10), "The Photo frame page did not open")
+        scrollIntoView(app.buttons["Preview the photo frame"])
         tap("Preview the photo frame")
         let frame = app.otherElements["photo-frame"]
         XCTAssertTrue(frame.waitForExistence(timeout: 10), "The photo frame did not appear")
@@ -586,6 +589,7 @@ final class SmokeTests: XCTestCase {
         let chosen = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "All photos, On this day and At the parks")).firstMatch
         XCTAssertTrue(chosen.waitForExistence(timeout: 10), "The Photo frame page does not say which photos were chosen")
 
+        scrollIntoView(app.buttons["Preview the photo frame"])
         tap("Preview the photo frame")
         XCTAssertTrue(app.otherElements["photo-frame"].waitForExistence(timeout: 10), "The photo frame did not appear")
         // A new simulator comes with a few sample photos. They are noted, not required.
@@ -784,7 +788,8 @@ final class SmokeTests: XCTestCase {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPad; testPhoneScreensOpen covers the iPhone.")
     }
 
-    /// Scrolls the board until the element can be touched: down the list first, then back up.
+    /// Scrolls the board, or a page longer than the screen, until the element can be
+    /// touched: down first, then back up.
     @MainActor
     private func scrollIntoView(_ element: XCUIElement) {
         for _ in 0..<6 where !(element.exists && element.isHittable) {
