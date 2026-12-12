@@ -507,6 +507,47 @@ final class SmokeTests: XCTestCase {
         tap("Home")
     }
 
+    /// Ride alerts: one that has gone off, on the board, from demo mode's sample, and one
+    /// set and stopped on a ride's own screen.
+    @MainActor
+    func testRideAlerts() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoRideAlert", "YES"]
+        app.launch()
+        noteLaunch("ride-alert")
+
+        let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ride alert: Slinky Dog Dash'")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 40), "The ride alert banner did not appear")
+        record("80-ride-alert-banner")
+        banner.tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The ride alert did not open the parks")
+
+        // A ride offers a wait to wait for, or to hear when it runs again, depending on
+        // how it is doing. A ride whose park has closed for the night offers neither.
+        tap("TRON Lightcycle / Run")
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), "The ride's screen did not open")
+        let ask = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tell me when'")).firstMatch
+        if ask.waitForExistence(timeout: 5) {
+            ask.tap()
+            let stop = app.buttons["Stop the ride alert"]
+            XCTAssertTrue(stop.waitForExistence(timeout: 10), "Setting a ride alert did not stick")
+            record("81-ride-alert-set")
+            stop.tap()
+            XCTAssertTrue(waitUntilGone(stop), "Stopping the ride alert did not end it")
+        } else {
+            record("81-ride-alert-none", note: "TRON offers nothing to wait for right now")
+        }
+        app.buttons["Done"].tap()
+        tap("Home")
+
+        XCTAssertTrue(banner.waitForExistence(timeout: 15), "Did not return to the home board from parks")
+        app.buttons["Dismiss ride alert"].firstMatch.tap()
+        XCTAssertTrue(waitUntilGone(banner), "Dismissing the ride alert did not take it off the board")
+        record("82-ride-alert-dismissed")
+    }
+
     /// The photo frame with the simulator's own sample photos: allow access when iPadOS
     /// asks, choose the whole library and both kinds of memories, and preview the frame.
     @MainActor

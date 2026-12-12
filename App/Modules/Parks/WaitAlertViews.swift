@@ -1,0 +1,189 @@
+import AuroraCore
+import SwiftUI
+
+/// Ride alerts that went off lately, across the top of the board: the news, the park, and
+/// when it came. Each can be put away, and all go by themselves after half an hour.
+struct WaitAlertBanner: View {
+    @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    let store: ParksStore
+    let alerts: [FiredWaitAlert]
+    let onOpen: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(alerts) { fired in
+                row(fired)
+            }
+        }
+    }
+
+    private func row(_ fired: FiredWaitAlert) -> some View {
+        HStack(spacing: 4) {
+            Button(action: onOpen) {
+                HStack(spacing: 16) {
+                    Image(systemName: "bell.badge.fill")
+                        .font(.system(size: 26, weight: .bold))
+                        .frame(width: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(WaitAlerts.headline(fired))
+                            .font(.title3.weight(.bold))
+                            .lineLimit(sizeClass == .compact ? 2 : 1)
+                            .minimumScaleFactor(0.8)
+                        Text(detail(fired))
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                            .opacity(0.85)
+                    }
+                    Spacer(minLength: 8)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Ride alert: \(WaitAlerts.headline(fired)). \(detail(fired)).")
+            .accessibilityHint("Opens the parks.")
+            Button {
+                withAnimation { store.dismissAlert(fired) }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.headline.weight(.bold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss ride alert")
+        }
+        // Dark words read on the bright greens.
+        .foregroundStyle(Color.black.opacity(0.82))
+        .padding(.leading, sizeClass == .compact ? 16 : 22)
+        .padding(.trailing, 10)
+        .padding(.vertical, 12)
+        .background(
+            LinearGradient(colors: [Color(PaletteColor.mint), Color(PaletteColor.lime)], startPoint: .leading, endPoint: .trailing),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+        .shadow(color: Color(PaletteColor.mint).opacity(0.35), radius: 14, y: 6)
+    }
+
+    /// "Hollywood Studios · 3:42 PM": where, and when the news came.
+    private func detail(_ fired: FiredWaitAlert) -> String {
+        let time = ClockText.time(fired.firedAt, style: hub.settings.timeStyle)
+        guard let park = fired.alert.parkName else { return time }
+        return "\(ParkDayFinder.shortName(park)) · \(time)"
+    }
+}
+
+/// On a ride's own screen: ask to hear when its wait drops to a time you pick, or when it
+/// runs again. Shown only when there is something to wait for.
+struct WaitAlertCard: View {
+    @Environment(HubModel.self) private var hub
+    let ride: LiveAttraction
+    let store: ParksStore
+    let now: Date
+
+    var body: some View {
+        let alert = store.waitAlert(for: ride)
+        let options = store.alertOptions(for: ride, at: now)
+        if alert != nil || !options.isEmpty {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Ride alert")
+                    .font(.title3.weight(.bold))
+                if let alert {
+                    HStack(spacing: 12) {
+                        Label(promise(alert.trigger), systemImage: "bell.fill")
+                            .font(.headline)
+                            .foregroundStyle(PaletteColor.mint.ink)
+                        Spacer(minLength: 8)
+                        Button("Stop", role: .destructive) {
+                            store.removeWaitAlert(rideID: ride.id)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Stop the ride alert")
+                    }
+                } else if options == [.backUp] {
+                    Button {
+                        store.setWaitAlert(.backUp, for: ride, at: now)
+                    } label: {
+                        Label(ride.status == .closed ? "Tell me when it opens" : "Tell me when it's back up", systemImage: "bell")
+                            .font(.headline)
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else {
+                    Text("Tell me when the wait is down to")
+                        .font(.headline)
+                    HStack(spacing: 10) {
+                        ForEach(minutes(options), id: \.self) { minutes in
+                            Button("\(minutes) min") {
+                                store.setWaitAlert(.waitAtMost(minutes), for: ride, at: now)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Tell me when the wait is \(minutes) minutes or less")
+                        }
+                    }
+                }
+                Text(footnote)
+                    .font(.footnote)
+                    .foregroundStyle(.subdued)
+            }
+            .adaptivePadding(22)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hubCard()
+        }
+    }
+
+    private func minutes(_ options: [WaitAlert.Trigger]) -> [Int] {
+        options.compactMap { option in
+            if case .waitAtMost(let minutes) = option { return minutes }
+            return nil
+        }
+    }
+
+    private func promise(_ trigger: WaitAlert.Trigger) -> String {
+        switch trigger {
+        case .waitAtMost(let minutes): "When the wait is \(minutes) min or less"
+        case .backUp: "When it's running again"
+        }
+    }
+
+    private var footnote: String {
+        let aloud = !hub.isPhone && hub.settings.parks.readsRideAlertsAloud ? " and reads it aloud" : ""
+        return "While Aurora is open, it checks every two minutes and puts the news at the top of the board\(aloud). An alert goes off once, and ends with the park's day."
+    }
+}
+
+/// The alerts waiting in Parks settings, with whether they are read aloud.
+struct WaitAlertSettingsSection: View {
+    @Environment(HubModel.self) private var hub
+    let store: ParksStore
+
+    var body: some View {
+        Section {
+            if store.waitAlerts.isEmpty {
+                Text("No ride alerts set")
+                    .foregroundStyle(.subdued)
+            }
+            ForEach(store.waitAlerts) { alert in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(alert.rideName)
+                    Text(WaitAlerts.describe(alert.trigger))
+                        .font(.footnote)
+                        .foregroundStyle(.subdued)
+                }
+            }
+            .onDelete { offsets in
+                let rideIDs = offsets.map { store.waitAlerts[$0].rideID }
+                for rideID in rideIDs {
+                    store.removeWaitAlert(rideID: rideID)
+                }
+            }
+            // A phone in a pocket shouldn't start talking.
+            if !hub.isPhone {
+                Toggle("Read alerts aloud", isOn: hub.binding(\.parks.readsRideAlertsAloud))
+            }
+        } header: {
+            Text("Ride alerts")
+        } footer: {
+            Text("Open a ride to ask Aurora to tell you when its wait drops to a time you pick, or when a ride that is down is running again. Each alert goes off once, and ends with the park's day.\(hub.isPhone ? "" : " Alerts are read aloud by day only, and never while the emergency page is open.")")
+        }
+    }
+}

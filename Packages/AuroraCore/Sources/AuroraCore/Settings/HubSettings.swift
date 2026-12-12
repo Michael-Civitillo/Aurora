@@ -276,6 +276,8 @@ public struct ParksSettings: Hashable, Codable, Sendable {
     public var recordsHistory: Bool
     /// Show how busy the parks are expected to be on each day of the calendar.
     public var showsCrowdsOnCalendar: Bool
+    /// On the iPad, read ride alerts aloud as they go off, apart from at night.
+    public var readsRideAlertsAloud: Bool
 
     public init(
         parks: [FollowedPark] = ParksSettings.orlandoParks,
@@ -284,7 +286,8 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         includeShowsWithWaits: Bool = true,
         sort: RideSort = .longestWait,
         recordsHistory: Bool = true,
-        showsCrowdsOnCalendar: Bool = true
+        showsCrowdsOnCalendar: Bool = true,
+        readsRideAlertsAloud: Bool = true
     ) {
         self.parks = parks
         self.favoriteAttractionIDs = favoriteAttractionIDs
@@ -293,10 +296,11 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         self.sort = sort
         self.recordsHistory = recordsHistory
         self.showsCrowdsOnCalendar = showsCrowdsOnCalendar
+        self.readsRideAlertsAloud = readsRideAlertsAloud
     }
 
     enum CodingKeys: String, CodingKey {
-        case parks, favoriteAttractionIDs, thresholds, includeShowsWithWaits, sort, recordsHistory, showsCrowdsOnCalendar
+        case parks, favoriteAttractionIDs, thresholds, includeShowsWithWaits, sort, recordsHistory, showsCrowdsOnCalendar, readsRideAlertsAloud
     }
 
     public init(from decoder: any Decoder) throws {
@@ -308,6 +312,7 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         sort = container.value(.sort, default: .longestWait)
         recordsHistory = container.value(.recordsHistory, default: true)
         showsCrowdsOnCalendar = container.value(.showsCrowdsOnCalendar, default: true)
+        readsRideAlertsAloud = container.value(.readsRideAlertsAloud, default: true)
     }
 
     /// Destinations that need fetching, each listed once, in the order parks were added.

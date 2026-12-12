@@ -26,13 +26,35 @@ final class ParksModule: HubModule {
     func refresh() async { await store.refreshNow() }
     func stop() { store.stop() }
 
-    /// On a park day, and the evening before one, the plan sits across the top of the board.
+    /// Ride alerts that went off, and on a park day, or the evening before one, the plan,
+    /// across the top of the board.
     func banner() -> AnyView? {
-        guard let featured = store.featuredParkDay else { return nil }
-        return AnyView(ParkDayBanner(store: store, featured: featured) { [weak self] in
+        let alerts = store.shownAlerts()
+        let featured = store.featuredParkDay
+        guard !alerts.isEmpty || featured != nil else { return nil }
+        let open = { [weak self] in
             guard let self else { return }
             self.hub.open(self)
-        })
+        }
+        return AnyView(
+            VStack(spacing: 12) {
+                if !alerts.isEmpty {
+                    WaitAlertBanner(store: store, alerts: alerts, onOpen: open)
+                }
+                if let featured {
+                    ParkDayBanner(store: store, featured: featured, onTap: open)
+                }
+            }
+        )
+    }
+
+    /// A ride alert that went off lately, on the photo frame too.
+    func ambient() -> AnyView? {
+        guard let fired = store.shownAlerts().first else { return nil }
+        return AnyView(
+            Label(WaitAlerts.headline(fired), systemImage: "bell.fill")
+                .font(.title3.weight(.semibold))
+        )
     }
 }
 
@@ -62,6 +84,10 @@ final class ParksStore {
     private(set) var queueTimesDays: [String: [LocalDay: QueueTimesDay]] = [:]
     /// Set when Queue-Times' calendars could not be read last time they were tried.
     private(set) var queueTimesProblem: String?
+    /// The rides the family is waiting on, one alert each.
+    private(set) var waitAlerts: [WaitAlert] = []
+    /// Alerts that went off, for the board, which shows each for half an hour.
+    private(set) var firedAlerts: [FiredWaitAlert] = []
 
     private unowned let hub: HubModel
     private let provider: any ParksProvider
@@ -119,6 +145,10 @@ final class ParksStore {
         if !hub.isDemo {
             // The show times seen earlier today, so a launch in the evening still knows them.
             showtimeLog = SiriData.showtimeLogFile.load() ?? ShowtimeLog()
+            waitAlerts = SiriData.waitAlertsFile.load() ?? []
+        }
+        if DemoMode.showsRideAlert {
+            firedAlerts = [DemoMode.sampleRideAlert()]
         }
         hub.calendarService.onChange(module: "parks") { [weak self] in self?.reloadEvents() }
     }
@@ -460,6 +490,72 @@ final class ParksStore {
         AuroraShortcuts.updateAppShortcutParameters()
     }
 
+    // MARK: Ride alerts
+
+    /// The alert waiting on a ride, if any.
+    func waitAlert(for ride: LiveAttraction) -> WaitAlert? {
+        waitAlerts.first { $0.rideID == ride.id }
+    }
+
+    /// What an alert on the ride can wait for now.
+    func alertOptions(for ride: LiveAttraction, at now: Date = Date()) -> [WaitAlert.Trigger] {
+        WaitAlerts.options(for: ride, closes: closing(for: ride, at: now), now: now)
+    }
+
+    /// Waits on the ride, in place of any alert it had, until the end of the park's day.
+    func setWaitAlert(_ trigger: WaitAlert.Trigger, for ride: LiveAttraction, at now: Date = Date()) {
+        let alert = WaitAlert(
+            rideID: ride.id,
+            rideName: ride.name,
+            parkName: parkName(for: ride),
+            trigger: trigger,
+            setAt: now,
+            expires: WaitAlerts.expiry(at: now, timeZone: timeZone(for: ride), closing: closing(for: ride, at: now))
+        )
+        keepWaitAlerts(WaitAlerts.setting(alert, in: waitAlerts))
+    }
+
+    func removeWaitAlert(rideID: String) {
+        keepWaitAlerts(waitAlerts.filter { $0.rideID != rideID })
+    }
+
+    /// The alerts that went off lately and still belong on the board, newest first.
+    func shownAlerts(at now: Date = Date()) -> [FiredWaitAlert] {
+        firedAlerts.filter { $0.isShown(at: now) }.reversed()
+    }
+
+    func dismissAlert(_ fired: FiredWaitAlert) {
+        firedAlerts.removeAll { $0.id == fired.id }
+    }
+
+    /// Sets off the alerts whose moment has come, with the waits just fetched.
+    private func checkWaitAlerts(at now: Date = Date()) {
+        guard !waitAlerts.isEmpty else { return }
+        let result = WaitAlerts.check(waitAlerts, rides: attractions, now: now)
+        guard result.waiting.count != waitAlerts.count else { return }
+        keepWaitAlerts(result.waiting)
+        guard !result.fired.isEmpty else { return }
+        firedAlerts = firedAlerts.filter { $0.isShown(at: now) } + result.fired
+        hub.announce(result.fired, now: now)
+    }
+
+    /// Lets go of alerts whose day is over, and of news the board has shown long enough.
+    private func tidyWaitAlerts(at now: Date = Date()) {
+        if waitAlerts.contains(where: { now >= $0.expires }) {
+            keepWaitAlerts(waitAlerts.filter { now < $0.expires })
+        }
+        if firedAlerts.contains(where: { !$0.isShown(at: now) }) {
+            firedAlerts.removeAll { !$0.isShown(at: now) }
+        }
+    }
+
+    /// Keeps the alerts on disk too, so they outlast a restart. Demo mode keeps its own in memory.
+    private func keepWaitAlerts(_ alerts: [WaitAlert]) {
+        waitAlerts = alerts
+        guard !hub.isDemo else { return }
+        try? SiriData.waitAlertsFile.save(alerts)
+    }
+
     // MARK: Refreshing
 
     func start() {
@@ -470,6 +566,7 @@ final class ParksStore {
         // The featured park day changes with the clock: the evening preview starts at 5 PM.
         clockLoop.start(every: 60) { [weak self] in
             self?.updateFeaturedParkDay()
+            self?.tidyWaitAlerts()
             return .ok
         }
     }
@@ -524,6 +621,7 @@ final class ParksStore {
             updatedAt = Date()
             saveRideDirectory()
             recordHistory(for: updated)
+            checkWaitAlerts()
             let logged = showtimeLog
             for id in updated {
                 showtimeLog.record(live[id]?.attractions ?? [], at: Date())

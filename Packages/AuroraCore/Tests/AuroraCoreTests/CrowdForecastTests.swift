@@ -224,11 +224,15 @@ private func earlyDecemberWeek() -> ParkSchedule {
         #expect(ParksSettings().showsCrowdsOnCalendar)
         let older = try JSONDecoder().decode(ParksSettings.self, from: Data(#"{"recordsHistory": false}"#.utf8))
         #expect(older.showsCrowdsOnCalendar)
+        #expect(older.readsRideAlertsAloud)
         #expect(!older.recordsHistory)
         var settings = ParksSettings()
         settings.showsCrowdsOnCalendar = false
+        settings.readsRideAlertsAloud = false
         let data = try JSONEncoder().encode(settings)
-        #expect(try !JSONDecoder().decode(ParksSettings.self, from: data).showsCrowdsOnCalendar)
+        let loaded = try JSONDecoder().decode(ParksSettings.self, from: data)
+        #expect(!loaded.showsCrowdsOnCalendar)
+        #expect(!loaded.readsRideAlertsAloud)
     }
 
     @Test func schedulesSavedWithoutPricesStillLoad() throws {

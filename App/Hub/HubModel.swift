@@ -385,6 +385,17 @@ final class HubModel {
         speaker.stop()
     }
 
+    // MARK: Ride alerts
+
+    /// Reads ride alerts aloud as they go off: on an iPad, by day, while the emergency page
+    /// is closed, and never over the briefing or another alert. The board shows them anyway.
+    func announce(_ fired: [FiredWaitAlert], now: Date = Date()) {
+        guard !fired.isEmpty, !isPhone, settings.parks.readsRideAlertsAloud, !isShowingEmergency, !speaker.isSpeaking,
+              !NightSchedule.isNight(at: now, in: .current, settings: settings.hubMode)
+        else { return }
+        speaker.speak(SpokenAnswers.waitAlerts(fired), as: .rideAlert)
+    }
+
     /// The day the briefing last played by itself, so it plays once a day even if the app restarts.
     private var briefingLastPlayed: LocalDay? {
         get {
