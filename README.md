@@ -45,7 +45,7 @@ The parks are one part of the week. The same board runs the rest of it.
 
 <img src="docs/family-view.jpg" alt="The calendar's family view: columns for Mia, Sam, Mom and Dad, with Mia's pajama day across the top and Sam's soccer practice at 3:30, and a chip for each person above to show only their events" width="720">
 
-- **Calendar.** Family, week, month and agenda views of the calendars already on the iPad, so Google, iCloud and Outlook all work. Each person has a color and an emoji, and their events take on that color. The family view gives each person a column for the day, so it is clear from across the room who is where. Tap a person on the home board to see only their events, or pick one or more people at the top of the calendar. Tap to add or change an event.
+- **Calendar.** Family, week, month and agenda views of the calendars already on the iPad, so Google, iCloud and Outlook all work. Each person has a color and an emoji or a photo, and their events take on that color. The family view gives each person a column for the day, so it is clear from across the room who is where. Tap a person on the home board to see only their events, or pick one or more people at the top of the calendar. Tap to add or change an event.
 - **Dinner.** Tonight's dinner and the week's plan, from a meals calendar the whole family can edit. "What's for dinner?" has an answer on the wall.
 - **Countdowns.** "12 sleeps until Epic Universe!" Make a countdown right on the iPad, with no calendar needed, or pick any event from the calendar, such as the family trip or a holiday. A countdown made on the iPad can come round every year, for birthdays. Or choose a whole calendar, and every event in it becomes a countdown, so anyone can add one from their phone.
 - **Weather.** Current conditions, the next hours and the week ahead for the places you save. Severe and extreme National Weather Service warnings, such as a tornado warning, show as a banner across the board (US places only).
@@ -114,7 +114,7 @@ Do as much or as little as you like. A tile you haven't set up can be switched o
 
 1. **Calendar.** On the iPad, add your calendar account in Settings → Calendar → Accounts (from iPadOS 18, Settings → Apps → Calendar → Calendar Accounts). Switching on Calendars alone is enough. Then open Aurora and tap **Connect Calendar** on the calendar tile.
    Shared Google calendars only reach the iPad once you tick them at `calendar.google.com/calendar/syncselect`.
-2. **Family.** Tap the gear, then **Family**. Add each person. Under their name are the iPad's calendars, listed by account: switch on the ones that hold that person's events, or a whole account at once. Then pick their emoji and color. Their events take on their color, and tapping them on the home board shows only their events.
+2. **Family.** Tap the gear, then **Family**. Add each person. Under their name are the iPad's calendars, listed by account: switch on the ones that hold that person's events, or a whole account at once. Then pick their color, and a photo from the iPad's library or an emoji. Their events take on their color, and tapping them on the home board shows only their events.
 
 ### For the parks
 

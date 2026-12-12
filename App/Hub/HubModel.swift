@@ -42,6 +42,8 @@ final class HubModel {
     let speaker = BriefingSpeaker()
     /// Keeps a copy of the settings in the family's iCloud, in a copy of Aurora built with it.
     let cloudBackup: CloudBackup
+    /// The photos picked for family members, kept beside the settings.
+    let familyPhotos: FamilyPhotos
 
     @ObservationIgnored private(set) var modules: [any HubModule] = []
     private let store: SettingsStore
@@ -65,6 +67,7 @@ final class HubModel {
         self.calendarService = CalendarService(isDemo: isDemo)
         self.photoLibrary = PhotoLibrary()
         self.cloudBackup = CloudBackup(settingsFile: chosenStore.fileURL, isDemo: isDemo)
+        self.familyPhotos = FamilyPhotos(store: FamilyPhotoStore(besideSettingsFile: chosenStore.fileURL))
         self.modules = ModuleRegistry.makeModules(hub: self)
         assert(modules.map { $0.id } == ModuleRegistry.ids, "ModuleRegistry.ids is out of step with makeModules(hub:)")
         self.settings.reconcileModules(available: modules.map { $0.id })
@@ -96,8 +99,11 @@ final class HubModel {
         let changesEvents = copy.calendar.hiddenCalendarIDs != settings.calendar.hiddenCalendarIDs
             || copy.family.map(\.color) != settings.family.map(\.color)
             || copy.family.map(\.calendarIDs) != settings.family.map(\.calendarIDs)
+        let changesPhotos = copy.family.map(\.photoID) != settings.family.map(\.photoID)
         settings = copy
         persist()
+        // A photo replaced, or the person it was of removed, is not needed any more.
+        if changesPhotos { familyPhotos.removeUnused(keeping: settings.family) }
         if isActive {
             applyKeepAwake()
             syncModules()
@@ -115,6 +121,7 @@ final class HubModel {
         briefingChangedAt = Date()
         settings = copy
         persist()
+        familyPhotos.removeUnused(keeping: settings.family)
         guard isActive else { return }
         applyKeepAwake()
         // Any setting may have changed, so every tile starts over with the new ones.
