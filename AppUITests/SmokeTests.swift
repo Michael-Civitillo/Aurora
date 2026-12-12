@@ -398,18 +398,22 @@ final class SmokeTests: XCTestCase {
         scrollIntoView(choose)
         XCTAssertTrue(choose.exists, "Mia's page does not offer to choose a photo")
         choose.tap()
-        let libraryPhoto = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Photo,")).firstMatch
+        // One photo, such as "Photo, March 30, 2018, 7:14 PM": the grid around the photos
+        // is labeled with all of theirs, one after another.
+        let libraryPhoto = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND NOT (label CONTAINS %@)", "Photo,", ", Photo,")).firstMatch
         let picked: Bool
         if libraryPhoto.waitForExistence(timeout: 15) {
             record("99-pictures-library")
-            libraryPhoto.tap()
+            // The picker is drawn by another process, which can leave its photos looking
+            // unhittable to the test, so tap where the photo is.
+            libraryPhoto.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             picked = app.buttons["Remove Photo"].firstMatch.waitForExistence(timeout: 20)
         } else {
             print("No photo to pick. On screen: \(app.descendants(matching: .any).allElementsBoundByIndex.prefix(60).map { "\($0.elementType.rawValue) \($0.label)" })")
             picked = false
         }
-        if !picked, app.buttons["Cancel"].exists {
-            app.buttons["Cancel"].tap()
+        if !picked, let close = ["Cancel", "Close"].map({ app.buttons[$0] }).first(where: { $0.exists }) {
+            close.tap()
         }
         record("99b-pictures-person-library-photo", note: picked ? "a library photo was picked" : "no library photo could be picked")
     }
