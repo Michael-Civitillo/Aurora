@@ -209,8 +209,10 @@ struct FamilyMemberEditor: View {
                     .disabled(isPreparingPhoto)
                     if hasPhoto {
                         Button("Remove Photo", role: .destructive) {
+                            photoProblem = nil
                             binding(\.photoID).wrappedValue = nil
                         }
+                        .disabled(isPreparingPhoto)
                     }
                     EmojiGroupPicker(
                         groups: MemberEmoji.groups,
@@ -220,6 +222,8 @@ struct FamilyMemberEditor: View {
                     ) { emoji in
                         useEmoji(emoji)
                     }
+                    // A photo on its way would replace an emoji picked meanwhile.
+                    .disabled(isPreparingPhoto)
                 } header: {
                     Text("Picture")
                 } footer: {
@@ -304,9 +308,15 @@ struct FamilyMemberEditor: View {
         }
         do {
             guard let data = try await item.loadTransferable(type: Data.self) else { throw FamilyPhotoError.unreadable }
-            let id = try await hub.familyPhotos.add(data)
-            binding(\.photoID).wrappedValue = id
+            try await hub.familyPhotos.add(data) { id in
+                binding(\.photoID).wrappedValue = id
+            }
+        } catch is CancellationError {
+            // Nothing was asked of the family, so there is nothing to tell them.
+        } catch let problem as FamilyPhotoError {
+            photoProblem = problem.localizedDescription
         } catch {
+            // The library could not hand it over, such as a photo kept in iCloud while offline.
             photoProblem = FamilyPhotoError.unreadable.localizedDescription
         }
     }

@@ -1,5 +1,8 @@
 import Foundation
 import Testing
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 @testable import AuroraCore
 
 /// Photos picked for family members, in place of their emoji.
@@ -36,14 +39,46 @@ import Testing
             FamilyMember(name: "Mia", emoji: "🦄", photoID: kept, color: .orchid),
             FamilyMember(name: "Mom", emoji: "🌟", color: .coral),
         ]
-        let removed = store.removeUnused(keeping: family)
+        // A photo saved a moment ago, not yet given to anyone, is kept as well.
+        let justSaved = try store.save(Data("Dad".utf8), as: UUID())
+        #expect(store.contains(justSaved))
+        let removed = store.removeUnused(keeping: family, andAlso: [justSaved])
         #expect(Set(removed) == [replaced, removedPerson])
+        #expect(store.contains(justSaved))
+        #expect(!store.contains(replaced))
         #expect(store.data(for: kept) != nil)
         #expect(store.data(for: replaced) == nil)
         #expect(store.data(for: removedPerson) == nil)
         #expect(FileManager.default.fileExists(atPath: other.path))
         // With no folder yet, there is nothing to do.
         #expect(makeStore().removeUnused(keeping: []).isEmpty)
+    }
+
+    /// Photos are not in a backup, so taking one up keeps the photos this device has.
+    @Test func aBackupKeepsThePhotosOnThisDevice() {
+        let onDevice = UUID(), elsewhere = UUID(), alsoOnDevice = UUID()
+        let isOnDevice: (UUID) -> Bool = { $0 == onDevice || $0 == alsoOnDevice }
+        let mia = FamilyMember(name: "Mia", emoji: "🦄", photoID: onDevice, color: .orchid)
+        let sam = FamilyMember(name: "Sam", emoji: "🚀", photoID: alsoOnDevice, color: .ocean)
+        let mom = FamilyMember(name: "Mom", emoji: "🌟", color: .coral)
+        let current = [mia, sam, mom]
+
+        var backupMia = mia
+        backupMia.photoID = elsewhere      // picked on the other device
+        backupMia.emoji = "🦊"
+        var backupSam = sam
+        backupSam.photoID = nil            // an emoji on the other device
+        var backupMom = mom
+        backupMom.photoID = alsoOnDevice   // a photo this device has too
+        let newcomer = FamilyMember(name: "Gran", emoji: "👵", photoID: elsewhere, color: .mint)
+
+        let restored = [backupMia, backupSam, backupMom, newcomer].keepingPhotos(from: current, isOnDevice: isOnDevice)
+        #expect(restored.map(\.photoID) == [onDevice, alsoOnDevice, alsoOnDevice, elsewhere])
+        // Everything else comes from the backup.
+        #expect(restored[0].emoji == "🦊")
+        #expect(restored.map(\.name) == ["Mia", "Sam", "Mom", "Gran"])
+        // Someone left out of the backup is not brought back.
+        #expect([backupMom].keepingPhotos(from: current, isOnDevice: isOnDevice).map(\.name) == ["Mom"])
     }
 
     @Test func aPhotoIsSavedWithTheSettingsAndOlderFilesStillLoad() throws {
@@ -94,5 +129,23 @@ import Testing
         // A tiny face in a big photo still gets a square big enough to look sharp.
         let tiny = PhotoCrop.square(in: size, around: [CGRect(x: 500, y: 400, width: 10, height: 10)])
         #expect(tiny.width == 240)
+    }
+
+    /// The square is cut in whole pixels, as wide as it is tall, so it is never stretched.
+    @Test func theCropIsWholePixels() {
+        let crops = [
+            PhotoCrop.square(in: CGSize(width: 1200, height: 1600), around: [CGRect(x: 636.8, y: 10.4, width: 256, height: 255.7)]),
+            PhotoCrop.square(in: CGSize(width: 1199, height: 801), around: [CGRect(x: 300.3, y: 333.3, width: 77.7, height: 91.1)]),
+            PhotoCrop.square(in: CGSize(width: 333, height: 777)),
+            PhotoCrop.square(in: CGSize(width: 1001, height: 999)),
+        ]
+        for crop in crops {
+            #expect(crop.width == crop.height)
+            for value in [crop.minX, crop.minY, crop.width] {
+                #expect(value == value.rounded(), "\(crop) is not in whole pixels")
+            }
+        }
+        #expect(crops[0].maxX <= 1200 && crops[0].minY >= 0)
+        #expect(crops[0] == CGRect(x: 483, y: 0, width: 563, height: 563))
     }
 }
