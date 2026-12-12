@@ -79,7 +79,6 @@ final class ParksStore {
     @ObservationIgnored private let queueTimesClient = QueueTimesClient()
     /// Today's and tomorrow's events from the family's calendars, where park visits are found.
     @ObservationIgnored private var nearEvents: [AgendaEvent] = []
-    @ObservationIgnored private var parkLocations: [String: ParkLocation] = [:]
     @ObservationIgnored private var parkWeatherLoadedAt: [String: Date] = [:]
     /// Crowd estimates already worked out, by park and day. Each comes from the park's
     /// hours and Queue-Times' calendar, so a park's are cleared when either changes.
@@ -421,13 +420,7 @@ final class ParksStore {
         guard let park = featuredParkDay?.parkDay.park else { return }
         if let loaded = parkWeatherLoadedAt[park.id], Date().timeIntervalSince(loaded) < 1800 { return }
         do {
-            let location: ParkLocation
-            if let known = parkLocations[park.id] {
-                location = known
-            } else {
-                location = try await provider.location(ofPark: park.id)
-                parkLocations[park.id] = location
-            }
+            let location = try await hub.parkLocations.location(of: park.id)
             parkWeather[park.id] = try await weatherClient.report(for: location.place)
             parkWeatherLoadedAt[park.id] = Date()
             parkWeatherFailed.remove(park.id)

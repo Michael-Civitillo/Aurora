@@ -18,37 +18,41 @@ struct IdleScreenView: View {
     }
 }
 
-/// A slideshow from the chosen album with the clock, weather and the day's highlights
-/// on top. Without an album or Photos access, the clock sits on the aurora sky instead.
+/// A slideshow of the chosen photos with the clock, weather and the day's highlights on
+/// top. With no photos chosen, or no Photos access, the clock sits on the aurora sky.
 struct PhotoFrameView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.displayScale) private var displayScale
-    @State private var photo: ShownPhoto?
+    @State private var shown: ShownPhoto?
     /// The frame's size now, so photos asked for after a rotation still fill it sharply.
     @State private var frameSize = CGSize.zero
 
     private struct ShownPhoto: Equatable {
-        let image: UIImage
+        let photo: FramePhoto
         let number: Int
+
+        static func == (lhs: ShownPhoto, rhs: ShownPhoto) -> Bool {
+            lhs.number == rhs.number
+        }
     }
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                // A photo fills the frame, so the sky holds still under it.
-                AuroraBackground(theme: hub.theme, isPaused: photo != nil)
-                if let photo {
-                    KenBurnsImage(
-                        image: photo.image,
+                // A photo covers the frame, so the sky holds still under it.
+                AuroraBackground(theme: hub.theme, isPaused: shown != nil)
+                if let shown {
+                    FramedPhoto(
+                        photo: shown.photo,
                         seconds: Double(hub.settings.photoFrame.secondsPerPhoto),
-                        anchor: photo.number.isMultiple(of: 2) ? .topLeading : .bottomTrailing
+                        anchor: shown.number.isMultiple(of: 2) ? .topLeading : .bottomTrailing
                     )
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .clipped()
-                    .id(photo.number)
+                    .id(shown.number)
                     .transition(.opacity)
                 }
-                PhotoFrameOverlay(hasPhoto: photo != nil)
+                PhotoFrameOverlay(hasPhoto: shown != nil, caption: shown?.photo.caption)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .task(id: hub.settings.photoFrame) {
@@ -66,52 +70,74 @@ struct PhotoFrameView: View {
         .accessibilityAction(named: "Close photo frame") { hub.noteTouch() }
     }
 
-    /// Shows the album's photos one after another until the frame closes.
+    /// Shows the chosen photos one after another until the frame closes.
     private func showPhotos(filling size: CGSize) async {
         if frameSize == .zero {
             frameSize = size
         }
         let settings = hub.settings.photoFrame
-        hub.photoLibrary.refreshAccess()
-        guard let albumID = settings.albumID else {
-            photo = nil
+        let library = hub.photoLibrary
+        library.refreshAccess()
+        guard library.canRead, !settings.sources.isEmpty else {
+            shown = nil
             return
         }
-        var ids = hub.photoLibrary.photoIDs(inAlbum: albumID)
-        guard !ids.isEmpty else {
-            photo = nil
-            return
+        // Where the parks are, for the photos taken at them. Kept on the iPad once known.
+        var parks: [ParkLocation] = []
+        if settings.showsCaptions || settings.contains(.atTheParks) {
+            parks = await hub.parkLocations.locations(of: hub.settings.parks.parks.map(\.id))
         }
-        var position = 0
-        if settings.shuffles {
-            ids.shuffle()
-        } else if let last = hub.photoLibrary.lastShownPhotoIDs[albumID], let index = ids.firstIndex(of: last) {
-            // In order, the slideshow carries on after the photo it showed last time.
-            position = (index + 1) % ids.count
-        }
+        let slideshow = FrameSlideshow(reader: library.reader, settings: settings, parks: parks, resume: library.resumePoint)
+        let scale = displayScale
         var number = 0
-        var next = await hub.photoLibrary.image(for: ids[position], filling: frameSize, scale: displayScale)
+        var upcoming = await slideshow.next(fitting: frameSize, scale: scale)
         while !Task.isCancelled {
-            if let image = next {
+            if let photo = upcoming {
                 number += 1
                 withAnimation(.easeInOut(duration: 1.5)) {
-                    photo = ShownPhoto(image: image, number: number)
+                    shown = ShownPhoto(photo: photo, number: number)
                 }
-                hub.photoLibrary.lastShownPhotoIDs[albumID] = ids[position]
+                if let resume = photo.resume {
+                    library.resumePoint = resume
+                }
             }
-            position = (position + 1) % ids.count
-            let nextID = ids[position]
+            // The next photo loads while this one is on screen.
             let target = frameSize
-            async let upcoming = hub.photoLibrary.image(for: nextID, filling: target, scale: displayScale)
+            async let next = slideshow.next(fitting: target, scale: scale)
             try? await Task.sleep(for: .seconds(settings.secondsPerPhoto))
-            next = await upcoming
+            upcoming = await next
         }
     }
 }
 
-/// A photo that drifts and zooms slowly while it is on screen.
+/// A photo filling the frame, or one shown whole over a soft blurred copy of itself.
+private struct FramedPhoto: View {
+    let photo: FramePhoto
+    let seconds: Double
+    let anchor: UnitPoint
+
+    var body: some View {
+        ZStack {
+            if let backdrop = photo.backdrop {
+                Image(uiImage: backdrop)
+                    .resizable()
+                    .interpolation(.medium)
+                    .scaledToFill()
+                    .overlay(Color.black.opacity(0.25))
+            }
+            KenBurnsImage(image: photo.image, isWhole: photo.backdrop != nil, seconds: seconds, anchor: anchor)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(photo.caption.map { "Photo, \($0)" } ?? "Photo")
+        .accessibilityIdentifier("frame-photo")
+    }
+}
+
+/// A photo that drifts and zooms slowly while it is on screen. One shown whole zooms
+/// less, from its middle, so it stays nearly whole.
 private struct KenBurnsImage: View {
     let image: UIImage
+    let isWhole: Bool
     let seconds: Double
     let anchor: UnitPoint
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -120,8 +146,8 @@ private struct KenBurnsImage: View {
     var body: some View {
         Image(uiImage: image)
             .resizable()
-            .scaledToFill()
-            .scaleEffect(isZoomed && !reduceMotion ? 1.08 : 1, anchor: anchor)
+            .aspectRatio(contentMode: isWhole ? .fit : .fill)
+            .scaleEffect(isZoomed && !reduceMotion ? (isWhole ? 1.04 : 1.08) : 1, anchor: isWhole ? .center : anchor)
             .onAppear {
                 withAnimation(.linear(duration: seconds + 2)) {
                     isZoomed = true
@@ -135,6 +161,8 @@ private struct KenBurnsImage: View {
 private struct PhotoFrameOverlay: View {
     @Environment(HubModel.self) private var hub
     let hasPhoto: Bool
+    /// When and where the photo on screen was taken.
+    let caption: String?
 
     var body: some View {
         TimelineView(.everyMinute) { timeline in
@@ -153,6 +181,14 @@ private struct PhotoFrameOverlay: View {
                     .font(.title2.weight(.semibold))
                 ForEach(Array(ambientLines.enumerated()), id: \.offset) { _, line in
                     line
+                }
+                if let caption {
+                    Label(caption, systemImage: "photo")
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.top, 4)
+                        .id(caption)
+                        .transition(.opacity)
                 }
             }
             .foregroundStyle(.white)

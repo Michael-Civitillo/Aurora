@@ -38,6 +38,9 @@ final class HubModel {
     let calendarService: CalendarService
     /// The photo albums the photo frame can show.
     let photoLibrary: PhotoLibrary
+    /// Where each park is, for its weather on a park day and for the photos taken there.
+    /// Looked up once per park and kept on disk.
+    let parkLocations = ParkLocationCache(provider: ThemeParksWikiClient(), file: SiriData.parkLocationsFile)
     /// Reads the morning briefing aloud.
     let speaker = BriefingSpeaker()
     /// Keeps a copy of the settings in the family's iCloud, in a copy of Aurora built with it.
