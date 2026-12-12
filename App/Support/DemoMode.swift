@@ -1,5 +1,6 @@
 import AuroraCore
 import Foundation
+import UIKit
 
 /// A made-up family with a full calendar, for trying Aurora without setting anything up.
 ///
@@ -22,6 +23,12 @@ enum DemoMode {
     /// and tested. Launch with `-AuroraDemoParkDay YES` as well as `-AuroraDemo YES`.
     static var showsParkDay: Bool {
         isOn && UserDefaults.standard.bool(forKey: "AuroraDemoParkDay")
+    }
+
+    /// Gives Mom a sample photo in place of her emoji, so photos can be seen and tested.
+    /// Launch with `-AuroraDemoPhoto YES` as well as `-AuroraDemo YES`.
+    static var showsSamplePhoto: Bool {
+        isOn && UserDefaults.standard.bool(forKey: "AuroraDemoPhoto")
     }
 
     /// A made-up storm warning for Orlando, clearly marked as a sample.
@@ -47,8 +54,40 @@ enum DemoMode {
             .appendingPathComponent("AuroraDemo", isDirectory: true)
             .appendingPathComponent("settings.json")
         let store = SettingsStore(fileURL: file)
-        try? store.save(settings)
+        var demo = settings
+        if showsSamplePhoto, let photo = saveSamplePhoto(beside: file),
+           let index = demo.family.firstIndex(where: { $0.id == mom.id }) {
+            demo.family[index].photoID = photo
+        }
+        try? store.save(demo)
         return store
+    }
+
+    /// Draws a made-up photo of someone, makes it into a picture the way a photo picked from
+    /// the library is made into one, and saves it beside the demo's settings.
+    private static func saveSamplePhoto(beside settingsFile: URL) -> UUID? {
+        let size = CGSize(width: 1200, height: 900)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let photo = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.9) { context in
+            // A warm evening sky behind someone in a coral shirt.
+            let sky = [
+                UIColor(red: 0.99, green: 0.84, blue: 0.62, alpha: 1).cgColor,
+                UIColor(red: 0.55, green: 0.78, blue: 0.95, alpha: 1).cgColor,
+            ] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: sky, locations: [0, 1]) {
+                context.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
+            UIColor(red: 1, green: 0.42, blue: 0.42, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 380, y: 560, width: 440, height: 520)).fill()
+            UIColor(red: 0.96, green: 0.80, blue: 0.66, alpha: 1).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 480, y: 250, width: 240, height: 290)).fill()
+            UIColor(red: 0.35, green: 0.22, blue: 0.15, alpha: 1).setFill()
+            UIBezierPath(arcCenter: CGPoint(x: 600, y: 330), radius: 130, startAngle: .pi, endAngle: 0, clockwise: true).fill()
+        }
+        guard let picture = FamilyPhotos.square(from: photo) else { return nil }
+        let id = UUID(uuidString: "00000000-0000-4000-8000-0000000000A0")!
+        return try? FamilyPhotoStore(besideSettingsFile: settingsFile).save(picture, as: id)
     }
 
     private static let mia = FamilyMember(
