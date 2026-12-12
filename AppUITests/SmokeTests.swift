@@ -293,6 +293,127 @@ final class SmokeTests: XCTestCase {
         tap("Home")
     }
 
+    /// Pictures: a photo in place of a person's emoji, wherever their picture shows, and
+    /// the emoji to choose from in groups, for a person and for a countdown.
+    @MainActor
+    func testPicturesForPeopleAndCountdowns() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        // Mom's picture is a sample photo, made into a picture as one from the library is.
+        app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoPhoto", "YES"]
+        app.launch()
+        noteLaunch("pictures")
+
+        // Her photo on the board, beside everyone else's emoji
+        let momAvatar = app.buttons["Mom's calendar"].firstMatch
+        XCTAssertTrue(momAvatar.waitForExistence(timeout: 40), "The family is missing from the board")
+        XCTAssertTrue(text("Soccer practice").waitForExistence(timeout: 10), "The demo family's events are missing")
+        record("90-pictures-home")
+
+        // And on the calendar: the family at the top, each event's row, and her column
+        momAvatar.tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "Mom's avatar did not open the calendar")
+        record("91-pictures-calendar-mom")
+        tap("All")
+        tap("Agenda")
+        record("92-pictures-calendar-agenda")
+        tap("Family")
+        XCTAssertTrue(app.otherElements["family-day"].waitForExistence(timeout: 10), "The family view did not open")
+        let momColumn = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Photo of Mom")).firstMatch
+        XCTAssertTrue(momColumn.waitForExistence(timeout: 10), "Mom's photo is missing from the family view")
+        record("93-pictures-calendar-family")
+        tap("Home")
+
+        // Settings, Family: her row, then her page, with her photo above the emoji
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the home board from the calendar")
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
+        tap("Family")
+        XCTAssertTrue(app.navigationBars["Family"].waitForExistence(timeout: 10), "The Family page did not open")
+        record("94-pictures-family")
+        let momRow = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Mom")).firstMatch
+        XCTAssertTrue(momRow.waitForExistence(timeout: 10), "Mom is missing from the Family page")
+        momRow.tap()
+        XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 10), "The person editor did not open")
+        let removePhoto = app.buttons["Remove Photo"].firstMatch
+        scrollIntoView(removePhoto)
+        XCTAssertTrue(removePhoto.exists, "Mom's page does not offer to remove her photo")
+        record("95-pictures-person-photo")
+
+        // Another group of emoji, then one of them in place of the photo
+        let animals = app.buttons["Animals"].firstMatch
+        scrollIntoView(animals)
+        XCTAssertTrue(animals.exists, "The emoji are not in groups")
+        animals.tap()
+        XCTAssertTrue(animals.isSelected, "Animals is not shown as the group on show")
+        record("96-pictures-person-animals")
+        let fox = app.buttons["🦊"].firstMatch
+        if fox.waitForExistence(timeout: 5) {
+            fox.tap()
+            XCTAssertTrue(waitUntilGone(removePhoto), "Picking an emoji did not replace the photo")
+            XCTAssertTrue(fox.isSelected, "The emoji picked is not shown as chosen")
+        } else {
+            XCTFail("The Animals group does not offer 🦊: \(app.buttons.allElementsBoundByIndex.prefix(80).map(\.label))")
+        }
+        record("97-pictures-person-emoji")
+        tap("Done")
+        XCTAssertTrue(app.navigationBars["Family"].waitForExistence(timeout: 10), "Did not return to the Family page")
+        app.navigationBars["Family"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Did not return to Settings from Family")
+        tap("Done")
+        XCTAssertTrue(waitUntilGone(app.navigationBars["Settings"]), "Settings did not close")
+
+        // A countdown's pictures come in groups too
+        XCTAssertTrue(text("Countdowns").waitForExistence(timeout: 15), "Did not return to the home board")
+        text("Countdowns").tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The countdowns screen did not open")
+        tap("Add countdown")
+        tap("New Countdown")
+        XCTAssertTrue(app.navigationBars["New Countdown"].waitForExistence(timeout: 10), "The countdown editor did not open")
+        let trips = app.buttons["Trips"].firstMatch
+        scrollIntoView(trips)
+        XCTAssertTrue(trips.exists, "The countdown's pictures are not in groups")
+        trips.tap()
+        let suitcase = app.buttons["🧳"].firstMatch
+        if suitcase.waitForExistence(timeout: 5) {
+            suitcase.tap()
+            XCTAssertTrue(suitcase.isSelected, "The picture picked is not shown as chosen")
+        } else {
+            XCTFail("The Trips group does not offer 🧳: \(app.buttons.allElementsBoundByIndex.prefix(80).map(\.label))")
+        }
+        record("98-pictures-countdown")
+        tap("Cancel")
+        tap("Home")
+
+        // A photo from the library, as far as this simulator allows: its library and the
+        // picker that shows it are Apple's, so a missing photo here is noted, not failed.
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the home board from countdowns")
+        app.buttons["Settings"].tap()
+        tap("Family")
+        let miaRow = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Mia")).firstMatch
+        XCTAssertTrue(miaRow.waitForExistence(timeout: 10), "Mia is missing from the Family page")
+        miaRow.tap()
+        let choose = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Choose a Photo")).firstMatch
+        scrollIntoView(choose)
+        XCTAssertTrue(choose.exists, "Mia's page does not offer to choose a photo")
+        choose.tap()
+        let libraryPhoto = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Photo,")).firstMatch
+        let picked: Bool
+        if libraryPhoto.waitForExistence(timeout: 15) {
+            record("99-pictures-library")
+            libraryPhoto.tap()
+            picked = app.buttons["Remove Photo"].firstMatch.waitForExistence(timeout: 20)
+        } else {
+            print("No photo to pick. On screen: \(app.descendants(matching: .any).allElementsBoundByIndex.prefix(60).map { "\($0.elementType.rawValue) \($0.label)" })")
+            picked = false
+        }
+        if !picked, app.buttons["Cancel"].exists {
+            app.buttons["Cancel"].tap()
+        }
+        record("99b-pictures-person-library-photo", note: picked ? "a library photo was picked" : "no library photo could be picked")
+    }
+
     /// Moving and resizing tiles: a tile dragged onto another trades places with it, a
     /// bar dragged sideways makes a column wider, and Reset puts everything back.
     @MainActor
