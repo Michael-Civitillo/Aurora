@@ -55,6 +55,9 @@ final class HubModel {
     /// passed waits for the next day instead of playing at once.
     @ObservationIgnored private var briefingChangedAt: Date?
     @ObservationIgnored private var runningModuleIDs: Set<String> = []
+    /// Set when a family photo stops being used, until settings that no longer use it are
+    /// saved. Deleting it any sooner could leave the saved settings pointing at nothing.
+    @ObservationIgnored private var hasUnusedPhotos = false
     @ObservationIgnored private var isActive = false
 
     init(store: SettingsStore? = nil) {
@@ -99,11 +102,10 @@ final class HubModel {
         let changesEvents = copy.calendar.hiddenCalendarIDs != settings.calendar.hiddenCalendarIDs
             || copy.family.map(\.color) != settings.family.map(\.color)
             || copy.family.map(\.calendarIDs) != settings.family.map(\.calendarIDs)
-        let changesPhotos = copy.family.map(\.photoID) != settings.family.map(\.photoID)
+        // A photo replaced, or the person it was of removed, is not needed any more.
+        if copy.family.map(\.photoID) != settings.family.map(\.photoID) { hasUnusedPhotos = true }
         settings = copy
         persist()
-        // A photo replaced, or the person it was of removed, is not needed any more.
-        if changesPhotos { familyPhotos.removeUnused(keeping: settings.family) }
         if isActive {
             applyKeepAwake()
             syncModules()
@@ -116,12 +118,15 @@ final class HubModel {
     func restore(_ restored: HubSettings) {
         var copy = restored
         copy.reconcileModules(available: modules.map { $0.id })
+        // Photos are not part of a backup, so its people keep the photos they have here.
+        copy.family = copy.family.keepingPhotos(from: settings.family) { familyPhotos.isOnDevice($0) }
         isArranging = false
         // A briefing time that has passed today waits for tomorrow.
         briefingChangedAt = Date()
+        // Photos of anyone the backup leaves out go, once the backup's settings are saved.
+        hasUnusedPhotos = true
         settings = copy
         persist()
-        familyPhotos.removeUnused(keeping: settings.family)
         guard isActive else { return }
         applyKeepAwake()
         // Any setting may have changed, so every tile starts over with the new ones.
@@ -139,6 +144,11 @@ final class HubModel {
             saveProblem = nil
         } catch {
             saveProblem = error.localizedDescription
+            return
+        }
+        if hasUnusedPhotos {
+            hasUnusedPhotos = false
+            familyPhotos.removeUnused(keeping: settings.family)
         }
     }
 
