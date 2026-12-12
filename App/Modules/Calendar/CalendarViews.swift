@@ -762,10 +762,7 @@ private struct PersonChip: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 if let emoji {
-                    MemberAvatar(emoji: emoji, photoID: photoID, color: color, size: 30, emojiFont: .system(size: 17))
-                        .overlay {
-                            Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.5)
-                        }
+                    MemberAvatar(emoji: emoji, photoID: photoID, color: color, size: 30, emojiFont: .system(size: 17), outline: 1.5)
                         .accessibilityHidden(true)
                 } else if let symbol {
                     Image(systemName: symbol)

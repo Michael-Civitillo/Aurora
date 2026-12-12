@@ -13,6 +13,9 @@ final class FamilyPhotos {
     /// Ids with no file on this device, such as one in a backup taken up from another, so a
     /// missing photo is looked for once rather than at every redraw.
     private var missing: Set<UUID> = []
+    /// Photos being saved, or saved and not yet given to their person. Clearing out leaves
+    /// them alone, so a photo is never deleted on its way to the person it is for.
+    private var pending: Set<UUID> = []
 
     init(store: FamilyPhotoStore) {
         self.store = store
@@ -36,19 +39,33 @@ final class FamilyPhotos {
         image(for: member.photoID) != nil
     }
 
+    /// True when the photo is on this device.
+    func isOnDevice(_ id: UUID) -> Bool {
+        store.contains(id)
+    }
+
     /// Cuts a square around the faces in a photo picked from the library, shrinks it to the
-    /// size a round picture needs, and saves it. Returns the id to give the person.
-    func add(_ picked: Data) async throws -> UUID {
+    /// size a round picture needs, saves it, and hands its id to `use`, which gives it to
+    /// the person. Until then, clearing out leaves it alone.
+    func add(_ picked: Data, then use: (UUID) -> Void) async throws {
+        let id = UUID()
+        pending.insert(id)
+        defer { pending.remove(id) }
         let store = self.store
-        return try await Task.detached(priority: .userInitiated) {
+        try await Task.detached(priority: .userInitiated) {
             guard let square = FamilyPhotos.square(from: picked) else { throw FamilyPhotoError.unreadable }
-            return try store.save(square)
+            do {
+                try store.save(square, as: id)
+            } catch {
+                throw FamilyPhotoError.notSaved(error.localizedDescription)
+            }
         }.value
+        use(id)
     }
 
     /// Deletes the photos nobody in the family uses any more.
     func removeUnused(keeping family: [FamilyMember]) {
-        for id in store.removeUnused(keeping: family) {
+        for id in store.removeUnused(keeping: family, andAlso: pending) {
             images[id] = nil
         }
     }
@@ -67,8 +84,9 @@ final class FamilyPhotos {
               let upright = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else { return nil }
         let size = CGSize(width: upright.width, height: upright.height)
-        let crop = PhotoCrop.square(in: size, around: faces(in: upright)).integral
-        guard let cropped = upright.cropping(to: crop), crop.width > 0 else { return nil }
+        // Whole pixels, as wide as it is tall, so nothing is stretched below.
+        let crop = PhotoCrop.square(in: size, around: faces(in: upright))
+        guard crop.width > 0, let cropped = upright.cropping(to: crop) else { return nil }
 
         let side = min(maxSide, crop.width)
         let format = UIGraphicsImageRendererFormat()
@@ -99,9 +117,14 @@ final class FamilyPhotos {
 
 enum FamilyPhotoError: LocalizedError {
     case unreadable
+    /// The photo was read, but this device could not save it, as when it is out of space.
+    case notSaved(String)
 
     var errorDescription: String? {
-        "That photo couldn't be read. Try another one."
+        switch self {
+        case .unreadable: "That photo couldn't be read. Try another one."
+        case .notSaved(let reason): "That photo couldn't be saved. \(reason)"
+        }
     }
 }
 
@@ -115,20 +138,37 @@ struct MemberAvatar: View {
     let size: CGFloat
     /// The emoji's size, set by each place to suit its circle. Nil makes it about half the circle.
     let emojiFont: Font?
+    /// Whose picture it is, which VoiceOver reads for a photo.
+    let name: String?
+    /// The width of a white ring around the outside, which sets the picture apart from what
+    /// is behind it, as on the home board. A photo's ring in their color sits inside it.
+    let outline: CGFloat
 
-    init(_ member: FamilyMember, size: CGFloat, emojiFont: Font? = nil) {
-        self.init(emoji: member.emoji, photoID: member.photoID, color: member.color, size: size, emojiFont: emojiFont)
+    init(_ member: FamilyMember, size: CGFloat, emojiFont: Font? = nil, outline: CGFloat = 0) {
+        self.init(emoji: member.emoji, photoID: member.photoID, color: member.color, size: size, emojiFont: emojiFont, name: member.name, outline: outline)
     }
 
-    init(emoji: String, photoID: UUID? = nil, color: PaletteColor, size: CGFloat, emojiFont: Font? = nil) {
+    init(emoji: String, photoID: UUID? = nil, color: PaletteColor, size: CGFloat, emojiFont: Font? = nil, name: String? = nil, outline: CGFloat = 0) {
         self.emoji = emoji
         self.photoID = photoID
         self.color = color
         self.size = size
         self.emojiFont = emojiFont
+        self.name = name
+        self.outline = outline
     }
 
     var body: some View {
+        picture
+            .overlay {
+                if outline > 0 {
+                    Circle().strokeBorder(.white.opacity(0.7), lineWidth: outline)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var picture: some View {
         if let photo = hub.familyPhotos.image(for: photoID) {
             Image(uiImage: photo)
                 .renderingMode(.original)
@@ -136,8 +176,9 @@ struct MemberAvatar: View {
                 .scaledToFill()
                 .frame(width: size, height: size)
                 .clipShape(Circle())
-                .overlay(Circle().strokeBorder(Color(color), lineWidth: max(2, size * 0.06)))
-                .accessibilityLabel("Photo")
+                // Thick enough to read as their color even on the smallest pictures.
+                .overlay(Circle().inset(by: outline).strokeBorder(Color(color), lineWidth: min(4, max(2, size * 0.07))))
+                .accessibilityLabel(name.map { $0.isEmpty ? "Photo" : "Photo of \($0)" } ?? "Photo")
         } else {
             Text(emoji)
                 .font(emojiFont ?? .system(size: size * 0.54))

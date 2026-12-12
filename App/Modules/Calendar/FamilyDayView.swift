@@ -105,7 +105,8 @@ struct FamilyDayView: View {
                 photoID: column.member?.photoID,
                 color: column.member?.color ?? .sunshine,
                 size: 46,
-                emojiFont: .title2
+                emojiFont: .title2,
+                name: column.member?.name
             )
             VStack(alignment: .leading, spacing: 0) {
                 Text(column.member.map { $0.name.isEmpty ? "Someone" : $0.name } ?? "Everyone")
