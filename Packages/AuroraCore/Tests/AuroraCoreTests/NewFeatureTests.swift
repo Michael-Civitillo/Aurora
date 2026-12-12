@@ -388,7 +388,7 @@ private func timed(_ id: String, _ title: String, hour: Double, day offset: Int 
         #expect(settings.photoFrame.isEnabled)
         #expect(settings.photoFrame.startAfterMinutes == 10)
         #expect(settings.photoFrame.secondsPerPhoto == 15)
-        #expect(settings.photoFrame.albumID == nil)
+        #expect(settings.photoFrame.sources.isEmpty)
         #expect(settings.countdowns.unit == .sleeps)
         #expect(settings.countdowns.calendarIDs.isEmpty)
         #expect(settings.meals.calendarID == nil)
@@ -424,7 +424,16 @@ private func timed(_ id: String, _ title: String, hour: Double, day offset: Int 
         var settings = HubSettings()
         settings.countdowns = CountdownSettings(calendarIDs: ["countdowns"], unit: .days)
         settings.meals = MealSettings(calendarID: "meals")
-        settings.photoFrame = PhotoFrameSettings(isEnabled: false, albumID: "album-1", albumName: "Family", startAfterMinutes: 5, secondsPerPhoto: 30, shuffles: false)
+        settings.photoFrame = PhotoFrameSettings(
+            isEnabled: false,
+            sources: [.album(id: "album-1", name: "Family"), .onThisDay, .atTheParks, .allPhotos],
+            startAfterMinutes: 5,
+            secondsPerPhoto: 30,
+            shuffles: false,
+            skipsScreenshots: false,
+            showsWholePhotos: false,
+            showsCaptions: false
+        )
         settings.weather.showsAlerts = false
         try store.save(settings)
         #expect(store.load() == settings)

@@ -507,6 +507,54 @@ final class SmokeTests: XCTestCase {
         tap("Home")
     }
 
+    /// The photo frame with the simulator's own sample photos: allow access when iPadOS
+    /// asks, choose the whole library and both kinds of memories, and preview the frame.
+    @MainActor
+    func testChoosingPhotosForTheFrame() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.resetAuthorizationStatus(for: .photos)
+        app.launchArguments = ["-AuroraDemo", "YES"]
+        app.launch()
+        noteLaunch("photos")
+
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 40), "The home board did not appear")
+        app.buttons["Settings"].tap()
+        tap("Photo frame")
+        XCTAssertTrue(app.navigationBars["Photo frame"].waitForExistence(timeout: 10), "The Photo frame page did not open")
+        tap("Choose photos from this iPad…")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons
+            .matching(NSPredicate(format: "label CONTAINS %@", "Full Access")).firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 20), "iPadOS did not ask for photo access")
+        // Newer versions of iPadOS ask a second time, to be sure.
+        for _ in 0..<2 where allow.waitForExistence(timeout: 5) {
+            allow.tap()
+            sleep(1)
+        }
+
+        tap("Photos to show")
+        XCTAssertTrue(app.navigationBars["Photos to show"].waitForExistence(timeout: 10), "The photo picker did not open")
+        for source in ["All photos", "On this day", "At the parks"] {
+            tap(source)
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", source)).firstMatch
+            XCTAssertTrue(row.isSelected, "Choosing \(source) did not stick")
+        }
+        record("85-photos-to-show")
+        app.navigationBars["Photos to show"].buttons.element(boundBy: 0).tap()
+        let chosen = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "All photos, On this day and At the parks")).firstMatch
+        XCTAssertTrue(chosen.waitForExistence(timeout: 10), "The Photo frame page does not say which photos were chosen")
+
+        tap("Preview the photo frame")
+        XCTAssertTrue(app.otherElements["photo-frame"].waitForExistence(timeout: 10), "The photo frame did not appear")
+        // A new simulator comes with a few sample photos. They are noted, not required.
+        let photo = app.descendants(matching: .any)["frame-photo"]
+        let hasPhoto = photo.waitForExistence(timeout: 20)
+        record("86-photo-frame-photos", note: hasPhoto ? "a photo is showing" : "no photo showed within 20 seconds")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "The photo frame did not close")
+    }
+
     /// Park day mode, learned waits and the morning briefing. Demo mode moves the demo
     /// family's Magic Kingdom day to today.
     @MainActor

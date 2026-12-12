@@ -42,6 +42,11 @@ enum SiriData {
         JSONFile(url: folder.appendingPathComponent("showtimes.json"))
     }
 
+    /// Where each park is. Parks don't move, so each is looked up once.
+    static var parkLocationsFile: JSONFile<[ParkLocation]> {
+        JSONFile(url: folder.appendingPathComponent("park-locations.json"))
+    }
+
     /// The saved settings, with the tile list lined up with this build's tiles as the hub
     /// does when it starts, so tiles not saved yet count as switched on.
     static func settings() -> HubSettings {
@@ -257,7 +262,8 @@ enum SiriData {
     }
 
     private static func parkForecast(parkID: String) async -> [HourlyWeather] {
-        guard let location = try? await ThemeParksWikiClient().location(ofPark: parkID),
+        let places = ParkLocationCache(provider: ThemeParksWikiClient(), file: parkLocationsFile)
+        guard let location = try? await places.location(of: parkID),
               let report = try? await OpenMeteoClient().report(for: location.place)
         else { return [] }
         return report.hourly

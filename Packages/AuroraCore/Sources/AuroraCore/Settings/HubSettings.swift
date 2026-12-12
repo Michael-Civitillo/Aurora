@@ -479,48 +479,6 @@ public struct BriefingSettings: Hashable, Codable, Sendable {
     }
 }
 
-/// What the hub shows when nobody has touched it for a while.
-public struct PhotoFrameSettings: Hashable, Codable, Sendable {
-    public var isEnabled: Bool
-    /// The Photos album to show. Without one, the clock and weather show on the sky.
-    public var albumID: String?
-    /// The album's name, kept so Settings can show it before Photos access is checked.
-    public var albumName: String?
-    public var startAfterMinutes: Int
-    public var secondsPerPhoto: Int
-    public var shuffles: Bool
-
-    public init(
-        isEnabled: Bool = true,
-        albumID: String? = nil,
-        albumName: String? = nil,
-        startAfterMinutes: Int = 10,
-        secondsPerPhoto: Int = 15,
-        shuffles: Bool = true
-    ) {
-        self.isEnabled = isEnabled
-        self.albumID = albumID
-        self.albumName = albumName
-        self.startAfterMinutes = startAfterMinutes
-        self.secondsPerPhoto = secondsPerPhoto
-        self.shuffles = shuffles
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case isEnabled, albumID, albumName, startAfterMinutes, secondsPerPhoto, shuffles
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        isEnabled = container.value(.isEnabled, default: true)
-        albumID = container.value(.albumID, default: nil)
-        albumName = container.value(.albumName, default: nil)
-        startAfterMinutes = min(max(container.value(.startAfterMinutes, default: 10), 1), 120)
-        secondsPerPhoto = min(max(container.value(.secondsPerPhoto, default: 15), 5), 600)
-        shuffles = container.value(.shuffles, default: true)
-    }
-}
-
 /// Loads and saves `HubSettings` as a JSON file.
 public struct SettingsStore: Sendable {
     public let fileURL: URL
