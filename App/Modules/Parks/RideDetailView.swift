@@ -80,6 +80,8 @@ struct RideDetailView: View {
                     }
                 }
 
+                WaitAlertCard(ride: ride, store: store, now: now)
+
                 if !ride.forecast.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Predicted waits today")

@@ -31,6 +31,8 @@ struct ParksSettingsView: View {
                 Text("Any park the feed covers can be followed, not only the Orlando ones. Tap Edit to reorder or remove.")
             }
 
+            WaitAlertSettingsSection(store: store)
+
             Section {
                 Toggle("Include character greetings", isOn: hub.binding(\.parks.includeShowsWithWaits))
             } footer: {

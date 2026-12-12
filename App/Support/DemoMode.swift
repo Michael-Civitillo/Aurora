@@ -31,6 +31,25 @@ enum DemoMode {
         isOn && UserDefaults.standard.bool(forKey: "AuroraDemoPhoto")
     }
 
+    /// Shows a ride alert that has just gone off, so its banner can be seen and tested.
+    /// Launch with `-AuroraDemoRideAlert YES` as well as `-AuroraDemo YES`.
+    static var showsRideAlert: Bool {
+        isOn && UserDefaults.standard.bool(forKey: "AuroraDemoRideAlert")
+    }
+
+    /// Slinky Dog Dash, down to a 25 minute wait just now.
+    static func sampleRideAlert(now: Date = Date()) -> FiredWaitAlert {
+        let alert = WaitAlert(
+            rideID: "399aa0a1-98e2-4d2b-b297-2b451e9665e1",
+            rideName: "Slinky Dog Dash",
+            parkName: "Disney's Hollywood Studios",
+            trigger: .waitAtMost(30),
+            setAt: now.addingTimeInterval(-3600),
+            expires: now.addingTimeInterval(6 * 3600)
+        )
+        return FiredWaitAlert(alert: alert, wait: 25, firedAt: now)
+    }
+
     /// A made-up storm warning for Orlando, clearly marked as a sample.
     static func sampleAlert(now: Date = Date()) -> WeatherAlert {
         WeatherAlert(

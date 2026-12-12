@@ -1,11 +1,15 @@
 import AuroraCore
 import SwiftUI
 
-/// The briefing's words over the board while they are read aloud, so little ones can
-/// read along. Stop ends it early.
+/// The briefing's words, or a ride alert's, over the board while they are read aloud,
+/// so little ones can read along. Stop ends it early.
 struct BriefingOverlay: View {
     @Environment(HubModel.self) private var hub
-    let text: String
+    let speech: Speech
+
+    private var isRideAlert: Bool {
+        speech.kind == .rideAlert
+    }
 
     var body: some View {
         ZStack {
@@ -14,11 +18,11 @@ struct BriefingOverlay: View {
                 .onTapGesture { hub.stopBriefing() }
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 14) {
-                    Image(systemName: "waveform")
+                    Image(systemName: isRideAlert ? "bell.and.waves.left.and.right.fill" : "waveform")
                         .font(.title.weight(.bold))
-                        .foregroundStyle(PaletteColor.grape.ink)
+                        .foregroundStyle(isRideAlert ? PaletteColor.mint.ink : PaletteColor.grape.ink)
                         .symbolEffect(.variableColor.iterative)
-                    Text("Today in Aurora")
+                    Text(isRideAlert ? "Ride alert" : "Today in Aurora")
                         .font(.title2.weight(.heavy))
                     Spacer(minLength: 12)
                     Button {
@@ -30,7 +34,7 @@ struct BriefingOverlay: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                 }
-                Text(text)
+                Text(speech.text)
                     .font(.title2.weight(.semibold))
                     .lineSpacing(6)
                     .minimumScaleFactor(0.6)
@@ -38,10 +42,10 @@ struct BriefingOverlay: View {
             }
             .padding(30)
             .frame(maxWidth: 760)
-            .hubCard(tint: .grape)
+            .hubCard(tint: isRideAlert ? .mint : .grape)
             .adaptivePadding(40)
             .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("briefing")
+            .accessibilityIdentifier(isRideAlert ? "ride-alert-speech" : "briefing")
         }
     }
 }

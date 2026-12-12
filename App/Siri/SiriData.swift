@@ -47,6 +47,11 @@ enum SiriData {
         JSONFile(url: folder.appendingPathComponent("park-locations.json"))
     }
 
+    /// The rides the family asked to hear about, kept by the parks tile.
+    static var waitAlertsFile: JSONFile<[WaitAlert]> {
+        JSONFile(url: folder.appendingPathComponent("wait-alerts.json"))
+    }
+
     /// The saved settings, with the tile list lined up with this build's tiles as the hub
     /// does when it starts, so tiles not saved yet count as switched on.
     static func settings() -> HubSettings {

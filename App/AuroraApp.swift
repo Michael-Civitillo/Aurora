@@ -43,14 +43,14 @@ struct RootView: View {
                 .animation(.easeInOut(duration: 1.2), value: hub.idleScreen)
             }
             .overlay {
-                // The morning briefing's words, while they are read aloud.
+                // The morning briefing's words, or a ride alert's, while they are read aloud.
                 ZStack {
-                    if let text = hub.speaker.text {
-                        BriefingOverlay(text: text)
+                    if let speech = hub.speaker.speech {
+                        BriefingOverlay(speech: speech)
                             .transition(.opacity)
                     }
                 }
-                .animation(.easeInOut(duration: 0.4), value: hub.speaker.text)
+                .animation(.easeInOut(duration: 0.4), value: hub.speaker.speech)
             }
             // A tile's screen covers an iPad's board. On a phone it is a sheet, which a
             // swipe down closes, as phone screens do.

@@ -135,6 +135,13 @@ struct RideRow: View {
                         .foregroundStyle(PaletteColor.mint.ink)
                         .lineLimit(sizeClass == .compact ? 2 : 1)
                 }
+                if let alert = store.waitAlert(for: attraction) {
+                    Label(WaitAlerts.describe(alert.trigger), systemImage: "bell.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(PaletteColor.ocean.ink)
+                        .lineLimit(1)
+                        .accessibilityLabel("Ride alert: \(WaitAlerts.describe(alert.trigger))")
+                }
             }
             Spacer(minLength: 0)
         }

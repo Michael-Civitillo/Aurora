@@ -1,13 +1,28 @@
 import AVFoundation
 import Observation
 
-/// Reads the briefing aloud with the iPad's own voice, and keeps the words on screen
-/// while it does.
+/// Words Aurora reads aloud, and what they are, for the card shown while they are read.
+struct Speech: Equatable {
+    enum Kind: Equatable {
+        case briefing
+        case rideAlert
+    }
+
+    let kind: Kind
+    let text: String
+}
+
+/// Reads the briefing and ride alerts aloud with the iPad's own voice, and keeps the
+/// words on screen while it does.
 @MainActor
 @Observable
 final class BriefingSpeaker {
-    /// The words being read, or nil when nothing is.
-    private(set) var text: String?
+    /// What is being read, or nil when nothing is.
+    private(set) var speech: Speech?
+
+    var isSpeaking: Bool {
+        speech != nil
+    }
 
     @ObservationIgnored private let synthesizer = AVSpeechSynthesizer()
     @ObservationIgnored private let listener = SpeechListener()
@@ -19,9 +34,9 @@ final class BriefingSpeaker {
         listener.onFinish = { [weak self] in self?.spokenToTheEnd() }
     }
 
-    func speak(_ text: String) {
+    func speak(_ text: String, as kind: Speech.Kind = .briefing) {
         stop()
-        self.text = text
+        speech = Speech(kind: kind, text: text)
         startedAt = Date()
         // Spoken audio plays even with the iPad's sound muted for alerts, and lowers any music.
         let session = AVAudioSession.sharedInstance()
@@ -46,8 +61,8 @@ final class BriefingSpeaker {
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
-        guard text != nil else { return }
-        text = nil
+        guard speech != nil else { return }
+        speech = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
@@ -70,8 +85,8 @@ final class BriefingSpeaker {
 
     /// Leaves the words up a moment after the voice stops.
     private func spokenToTheEnd() {
-        // No briefing is over this soon: this is word of the one before, which ended
-        // just as this one began.
+        // Nothing Aurora says is over this soon: this is word of what it said before,
+        // which ended just as this began.
         guard Date().timeIntervalSince(startedAt) > 1 else { return }
         closing?.cancel()
         closing = Task { [weak self] in
