@@ -76,25 +76,32 @@ public enum PaletteColor: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// Someone in the household. Their color and emoji mark their events across the hub.
+/// Someone in the household. Their color and their emoji or photo mark their events
+/// across the hub.
 public struct FamilyMember: Identifiable, Hashable, Codable, Sendable {
     public var id: UUID
     public var name: String
     public var emoji: String
+    /// A photo picked on this device, shown in place of the emoji. The photo itself is a
+    /// file beside the settings (see `FamilyPhotoStore`), not part of them, so the settings
+    /// and their iCloud backup stay small. Where the file is missing, such as on another
+    /// device that took up the backup, the emoji shows instead.
+    public var photoID: UUID?
     public var color: PaletteColor
     /// Calendars whose events belong to this person.
     public var calendarIDs: Set<String>
 
-    public init(id: UUID = UUID(), name: String, emoji: String, color: PaletteColor, calendarIDs: Set<String> = []) {
+    public init(id: UUID = UUID(), name: String, emoji: String, photoID: UUID? = nil, color: PaletteColor, calendarIDs: Set<String> = []) {
         self.id = id
         self.name = name
         self.emoji = emoji
+        self.photoID = photoID
         self.color = color
         self.calendarIDs = calendarIDs
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, emoji, color, calendarIDs
+        case id, name, emoji, photoID, color, calendarIDs
     }
 
     public init(from decoder: any Decoder) throws {
@@ -102,6 +109,7 @@ public struct FamilyMember: Identifiable, Hashable, Codable, Sendable {
         id = container.value(.id, default: UUID())
         name = container.value(.name, default: "")
         emoji = container.value(.emoji, default: "🙂")
+        photoID = container.value(.photoID, default: nil)
         color = container.value(.color, default: .sky)
         calendarIDs = container.value(.calendarIDs, default: [])
     }

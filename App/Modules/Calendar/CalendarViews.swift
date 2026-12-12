@@ -53,10 +53,7 @@ struct EventRow: View {
                 Pill(text: "Now", color: Color(PaletteColor.mint))
             }
             if let member {
-                Text(member.emoji)
-                    .font(.title3)
-                    .frame(width: 38, height: 38)
-                    .background(Color(member.color), in: Circle())
+                MemberAvatar(member, size: 38, emojiFont: .title3)
                     .accessibilityLabel(member.name)
             }
         }
@@ -412,7 +409,7 @@ struct CalendarDetailView: View {
                 chosenFilter = .all
             }
             ForEach(hub.settings.family) { member in
-                PersonChip(title: member.name.isEmpty ? "Someone" : member.name, emoji: member.emoji, color: member.color, isSelected: picked.members.contains(member.id)) {
+                PersonChip(title: member.name.isEmpty ? "Someone" : member.name, emoji: member.emoji, photoID: member.photoID, color: member.color, isSelected: picked.members.contains(member.id)) {
                     var next = picked
                     next.toggle(member.id)
                     chosenFilter = next
@@ -432,10 +429,7 @@ struct CalendarDetailView: View {
     private func linkPrompt(_ member: FamilyMember) -> some View {
         let name = member.name.isEmpty ? "this person" : member.name
         return VStack(spacing: 14) {
-            Text(member.emoji)
-                .font(.system(size: 44))
-                .frame(width: 84, height: 84)
-                .background(Color(member.color), in: Circle())
+            MemberAvatar(member, size: 84, emojiFont: .system(size: 44))
                 .accessibilityHidden(true)
             Text("No calendars linked to \(name) yet")
                 .font(.title2.weight(.bold))
@@ -757,6 +751,8 @@ struct CalendarDetailView: View {
 private struct PersonChip: View {
     let title: String
     var emoji: String?
+    /// A family member's photo, shown in place of the emoji where this device has it.
+    var photoID: UUID?
     var symbol: String?
     let color: PaletteColor
     let isSelected: Bool
@@ -766,10 +762,7 @@ private struct PersonChip: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 if let emoji {
-                    Text(emoji)
-                        .font(.system(size: 17))
-                        .frame(width: 30, height: 30)
-                        .background(Color(color), in: Circle())
+                    MemberAvatar(emoji: emoji, photoID: photoID, color: color, size: 30, emojiFont: .system(size: 17))
                         .overlay {
                             Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.5)
                         }
