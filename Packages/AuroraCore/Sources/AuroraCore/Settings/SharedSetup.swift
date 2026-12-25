@@ -171,7 +171,8 @@ public struct SharedSetup: Hashable, Codable, Sendable {
         // nothing about, as before they have a name, isn't beside anyone yet.
         if let order = peopleOrder?.value {
             var seen = Set<String>()
-            peopleOrder?.value = order.map { successor(of: $0) ?? $0 }.filter { people[$0] != nil && seen.insert($0).inserted }
+            let places = order.map { successor(of: $0) ?? $0 }.filter { people[$0] != nil && seen.insert($0).inserted }
+            peopleOrder?.value = places
         }
     }
 
