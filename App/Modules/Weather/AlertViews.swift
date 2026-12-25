@@ -133,6 +133,7 @@ struct AlertBanner: View {
 /// Every alert for a place, with the weather service's description and advice.
 struct AlertList: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.dynamicTypeSize) private var typeSize
     let alerts: [WeatherAlert]
     let timeZone: TimeZone
     let now: Date
@@ -146,7 +147,7 @@ struct AlertList: View {
                             Image(systemName: alert.kind.symbol)
                                 .font(.title2.weight(.bold))
                                 .foregroundStyle(alert.severity.color)
-                                .frame(width: 36)
+                                .frame(minWidth: 36)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(alert.event)
                                     .font(.title3.weight(.bold))
@@ -155,7 +156,7 @@ struct AlertList: View {
                                     .joined(separator: "  ·  "))
                                     .font(.subheadline)
                                     .foregroundStyle(.subdued)
-                                    .lineLimit(2)
+                                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                             }
                         }
                         if let instruction = alert.instruction, !instruction.isEmpty {
@@ -166,7 +167,9 @@ struct AlertList: View {
                             Text(Self.tidy(details))
                                 .font(.callout)
                                 .foregroundStyle(.subdued)
-                                .lineLimit(8)
+                                // The start of a long description. The largest text says so
+                                // little in eight lines that it gets them all.
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : 8)
                         }
                     }
                     if alert.id != alerts.last?.id {

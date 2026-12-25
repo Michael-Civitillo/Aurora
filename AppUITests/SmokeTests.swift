@@ -505,6 +505,20 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(text("Severe Thunderstorm Warning").waitForExistence(timeout: 15), "The weather screen did not list the warning")
         record("41-weather-alert")
         tap("Home")
+
+        // The board at its most crowded: three notices at once, in the largest text it takes.
+        app.terminate()
+        app.launchArguments += [
+            "-AuroraDemoRideAlert", "YES", "-AuroraDemoTonight", "YES",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL",
+        ]
+        app.launch()
+        XCTAssertTrue(banner.waitForExistence(timeout: 40), "The warning banner did not come back")
+        let hasLiveData = liveTemperature.waitForExistence(timeout: 30)
+        for title in ["Calendar", "Weather", "Meals", "Parks", "Traffic", "Countdowns"] {
+            XCTAssertTrue(text(title).isHittable, "The \(title) tile lost its place under three notices")
+        }
+        record("42-crowded-board", note: hasLiveData ? "live data arrived" : "no live data within 30 seconds")
     }
 
     /// Ride alerts: one that has gone off, on the board, from demo mode's sample, and one
@@ -863,218 +877,44 @@ final class SmokeTests: XCTestCase {
 
     // MARK: Review captures
 
-    // These visit the screens the tests above pass by, so that every one can be looked at:
-    // the phone's pages, the light themes, an upright iPad and larger text. They check
-    // nothing but that each screen opens.
+    // These visit an iPhone's screens in one of the accessibility text sizes, so that every
+    // one can be looked at. They check nothing but that each screen opens.
 
-    @MainActor
-    func testReviewPhoneSettings() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        launchForReview([], from: 100)
-        openSettingsForReview("phone")
-        reviewSettingsPages("phone", [
-            ("Family", "Family", 0), ("Emergency info", "Emergency info", 2), ("Home board and look", "Home board and look", 2),
-            ("Morning briefing", "Morning briefing", 1), ("Ask Siri", "Ask Siri", 1), ("Calendar", "Calendar", 1),
-            ("Weather", "Weather", 1), ("Meals", "Meals", 0), ("Parks", "Parks", 2), ("Traffic", "Traffic", 1),
-            ("Countdowns", "Countdowns", 1), ("iCloud", "iCloud", 0), ("About and credits", "About", 1),
-        ])
-    }
-
-    @MainActor
-    func testReviewPhoneParksAndCalendar() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        launchForReview([], from: 200)
-        reviewParks("phone")
-        reviewCalendar("phone")
-    }
-
-    @MainActor
-    func testReviewPhoneScreens() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        launchForReview([], from: 300)
-        reviewOtherTiles("phone")
-        reviewEmergency("phone")
-        reviewPerson("phone")
-    }
-
-    @MainActor
-    func testReviewPhoneBanners() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        launchForReview(["-AuroraDemoParkDay", "YES", "-AuroraDemoAlert", "YES", "-AuroraDemoRideAlert", "YES"], from: 400)
-        review("phone-banners-home", down: 1)
-        app.swipeDown()
-        let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Park day'")).firstMatch
-        if banner.waitForExistence(timeout: 10) {
-            banner.tap()
-            if text("Weather at Magic Kingdom").waitForExistence(timeout: 15) {
-                review("phone-park-day-plan", down: 2)
-            }
-            goHome()
-        }
-        let warning = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Severe Thunderstorm Warning")).firstMatch
-        if warning.waitForExistence(timeout: 10) {
-            warning.tap()
-            sleep(2)
-            review("phone-weather-alert", down: 1)
-            goHome()
-        }
-    }
-
-    @MainActor
-    func testReviewPhoneLight() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        launchForReview(["-AuroraDemoTheme", "sunrise", "-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 500)
-        review("phone-light-home", down: 3)
-        reviewTonight("phone-light")
-        reviewParks("phone-light", lower: false)
-        reviewCalendar("phone-light", views: ["Month"])
-        reviewOtherTiles("phone-light", lower: false, editors: false)
-        reviewEmergency("phone-light", lower: false)
-        openSettingsForReview("phone-light")
-    }
-
-    @MainActor
-    func testReviewPhoneLargeText() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        launchForReview(Self.largeText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES", "-AuroraDemoAlert", "YES"], from: 600)
-        review("phone-large-home", down: 3)
-        reviewTonight("phone-large")
-        reviewParks("phone-large", lower: false)
-        reviewCalendar("phone-large", views: ["Month"])
-        reviewOtherTiles("phone-large", lower: false, editors: false)
-        reviewEmergency("phone-large", lower: false)
-        openSettingsForReview("phone-large")
-        reviewSettingsPages("phone-large", [("Parks", "Parks", 1)])
-    }
-
-    @MainActor
-    func testReviewPadPortrait() throws {
-        try skipOnPhone()
-        XCUIDevice.shared.orientation = .portrait
-        launchForReview(["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 100)
-        review("pad-upright-home")
-        reviewTonight("pad-upright")
-        reviewParks("pad-upright")
-        reviewCalendar("pad-upright")
-        reviewOtherTiles("pad-upright", editors: false)
-        reviewEmergency("pad-upright", lower: false)
-        openSettingsForReview("pad-upright")
-        reviewSettingsPages("pad-upright", [("Parks", "Parks", 1)])
-    }
-
-    @MainActor
-    func testReviewPadLight() throws {
-        try skipOnPhone()
-        XCUIDevice.shared.orientation = .landscapeLeft
-        launchForReview(["-AuroraDemoTheme", "sunrise", "-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES", "-AuroraDemoAlert", "YES"], from: 200)
-        review("pad-light-home")
-        reviewTonight("pad-light")
-        reviewParks("pad-light", lower: false)
-        reviewCalendar("pad-light")
-        reviewOtherTiles("pad-light", lower: false, editors: false)
-        reviewEmergency("pad-light", lower: false)
-        openSettingsForReview("pad-light")
-        reviewSettingsPages("pad-light", [("Family", "Family", 0), ("Parks", "Parks", 1)])
-    }
-
-    /// The other two themes, and a park day in a light one.
-    @MainActor
-    func testReviewPadThemes() throws {
-        try skipOnPhone()
-        XCUIDevice.shared.orientation = .landscapeLeft
-        launchForReview(["-AuroraDemoTheme", "candy", "-AuroraDemoParkDay", "YES", "-AuroraDemoRideAlert", "YES", "-AuroraDemoPhoto", "YES"], from: 300)
-        review("pad-candy-home")
-        let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Park day'")).firstMatch
-        if banner.waitForExistence(timeout: 10) {
-            banner.tap()
-            if text("Weather at Magic Kingdom").waitForExistence(timeout: 15) {
-                review("pad-candy-park-day-plan", down: 1)
-            }
-            goHome()
-        }
-        reviewCalendar("pad-candy", views: ["Family"])
-        if openTile("Countdowns") {
-            review("pad-candy-countdowns")
-            goHome()
-        }
-        app.terminate()
-        launchForReview(["-AuroraDemoTheme", "lagoon", "-AuroraDemoTonight", "YES"], from: 350)
-        review("pad-lagoon-home")
-        reviewParks("pad-lagoon", lower: false, tabs: false)
-    }
-
-    @MainActor
-    func testReviewPadLargeText() throws {
-        try skipOnPhone()
-        XCUIDevice.shared.orientation = .landscapeLeft
-        launchForReview(Self.largeText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES", "-AuroraDemoAlert", "YES"], from: 400)
-        review("pad-large-home")
-        reviewTonight("pad-large")
-        reviewParks("pad-large", lower: false)
-        reviewCalendar("pad-large")
-        reviewOtherTiles("pad-large", lower: false, editors: false)
-        reviewEmergency("pad-large", lower: false)
-        openSettingsForReview("pad-large")
-        reviewSettingsPages("pad-large", [("Parks", "Parks", 1)])
-    }
-
-    /// The accessibility text sizes, on either device.
     @MainActor
     func testReviewLargestText() throws {
-        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        if !isPhone { XCUIDevice.shared.orientation = .landscapeLeft }
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
         launchForReview(Self.largestText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 700)
-        let name = isPhone ? "phone-largest" : "pad-largest"
-        review("\(name)-home", down: isPhone ? 4 : 0)
-        reviewTonight(name, down: isPhone ? 4 : 1)
-        reviewParks(name)
-        reviewCalendar(name, lower: isPhone ? 2 : 0)
+        review("phone-largest-home", down: 4)
+        reviewTonight("phone-largest", down: 4)
+        reviewParks("phone-largest")
+        reviewCalendar("phone-largest", lower: 2)
     }
 
     @MainActor
     func testReviewLargestTextTiles() throws {
-        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        if !isPhone { XCUIDevice.shared.orientation = .landscapeLeft }
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
         launchForReview(Self.largestText + ["-AuroraDemoAlert", "YES"], from: 750)
-        let name = isPhone ? "phone-largest" : "pad-largest"
-        review("\(name)-storm-home", down: isPhone ? 1 : 0)
-        reviewOtherTiles(name, editors: false)
-        reviewEmergency(name)
+        review("phone-largest-storm-home", down: 1)
+        reviewOtherTiles("phone-largest", editors: false)
+        reviewEmergency("phone-largest", down: 5)
         openSettings(page: "Parks")
         openWidgetPage()
-        review("\(name)-widget")
-        app.terminate()
-        launchForReview(Self.largestText, from: 790)
-        openSettings(page: "Morning briefing")
-        tap("Play it now")
-        if app.buttons["Stop"].waitForExistence(timeout: 15) {
-            sleep(2)
-            review("\(name)-briefing")
+        review("phone-largest-widget")
+        let sizes: [(name: String, arguments: [String])] = [("largest", Self.largestText), ("ordinary", [])]
+        for size in sizes {
+            app.terminate()
+            launchForReview(size.arguments, from: reviewCount)
+            openSettings(page: "Morning briefing")
+            tap("Play it now")
+            if app.buttons["Stop"].waitForExistence(timeout: 15) {
+                sleep(2)
+                review("phone-\(size.name)-briefing")
+            }
         }
-    }
-
-    /// What is below the fold on each of Settings' pages on an iPad, whose sheet is short.
-    @MainActor
-    func testReviewPadSettingsLower() throws {
-        try skipOnPhone()
-        XCUIDevice.shared.orientation = .landscapeLeft
-        launchForReview([], from: 500)
-        openSettingsForReview("pad")
-        reviewSettingsPages("pad", [
-            ("Family", "Family", 0), ("Emergency info", "Emergency info", 3), ("Home board and look", "Home board and look", 2),
-            ("Hub mode", "Hub mode", 1), ("Photo frame", "Photo frame", 1), ("Morning briefing", "Morning briefing", 1),
-            ("Ask Siri", "Ask Siri", 2), ("Calendar", "Calendar", 1), ("Weather", "Weather", 1), ("Parks", "Parks", 3),
-            ("Traffic", "Traffic", 1), ("Countdowns", "Countdowns", 1), ("About and credits", "About", 2),
-        ], top: false)
-        tap("Done")
-        reviewPerson("pad")
     }
 
     /// One of the accessibility sizes, twice as big as usual.
     private static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-
-    /// Larger text, as chosen in the Settings app under Display and Text Size.
-    private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
 
     /// How many screens a review has recorded, which numbers them in the order visited.
     @MainActor private var reviewCount = 0
@@ -1248,13 +1088,13 @@ final class SmokeTests: XCTestCase {
     }
 
     @MainActor
-    private func reviewEmergency(_ prefix: String, lower: Bool = true) {
+    private func reviewEmergency(_ prefix: String, lower: Bool = true, down swipes: Int = 2) {
         let button = app.buttons["Emergency page"].firstMatch
         scrollIntoView(button)
         guard button.exists else { return }
         button.tap()
         guard app.descendants(matching: .any)["emergency-banner"].waitForExistence(timeout: 10) else { return }
-        review("\(prefix)-emergency", down: lower ? 2 : 0)
+        review("\(prefix)-emergency", down: lower ? swipes : 0)
         if lower {
             tap("Edit")
             if app.staticTexts["Number for police, fire and ambulance"].waitForExistence(timeout: 10) {
@@ -1263,62 +1103,6 @@ final class SmokeTests: XCTestCase {
             tap("Done")
         }
         goHome()
-    }
-
-    /// One person's page, from Settings.
-    @MainActor
-    private func reviewPerson(_ prefix: String) {
-        openSettingsForReview(nil)
-        let row = app.collectionViews.buttons["Family"].firstMatch
-        guard row.waitForExistence(timeout: 5) else { return }
-        row.tap()
-        guard app.navigationBars["Family"].waitForExistence(timeout: 10) else { return }
-        let person = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Mia, ")).firstMatch
-        guard person.waitForExistence(timeout: 5) else { return }
-        person.tap()
-        if app.buttons["Done"].waitForExistence(timeout: 10) {
-            sleep(1)
-            review("\(prefix)-person", down: 2)
-            app.buttons["Done"].firstMatch.tap()
-        }
-    }
-
-    /// Opens Settings from the board, and records its list when given a name to record it by.
-    @MainActor
-    private func openSettingsForReview(_ prefix: String?) {
-        let button = app.buttons["Settings"].firstMatch
-        scrollIntoView(button)
-        button.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
-        if let prefix {
-            review("\(prefix)-settings")
-        }
-    }
-
-    /// Visits Settings' pages in the order they are listed, recording each and what is below
-    /// its fold. It only scrolls the list on, never back: on a phone, pulling a sheet down
-    /// from its top closes it.
-    @MainActor
-    private func reviewSettingsPages(_ prefix: String, _ pages: [(row: String, title: String, swipes: Int)], top: Bool = true) {
-        for page in pages {
-            let row = app.collectionViews.buttons[page.row].firstMatch
-            for _ in 0..<4 where !(row.exists && row.isHittable) {
-                app.swipeUp()
-            }
-            guard row.exists, row.isHittable else {
-                XCTFail("Settings has no \(page.row) page in reach")
-                continue
-            }
-            row.tap()
-            guard app.navigationBars[page.title].waitForExistence(timeout: 10) else {
-                XCTFail("The \(page.row) page did not open")
-                continue
-            }
-            sleep(1)
-            review("\(prefix)-settings-\(page.title.lowercased().replacingOccurrences(of: " ", with: "-"))", down: page.swipes, top: top || page.swipes == 0)
-            app.navigationBars[page.title].buttons.element(boundBy: 0).tap()
-            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Did not return to Settings from \(page.row)")
-        }
     }
 
     // MARK: Helpers

@@ -242,6 +242,7 @@ struct WeatherTile: View {
                             summary(report, now: timeline.date, days: 0, showsHours: false)
                             // Under a couple of notices there is room for the weather now and no more.
                             CurrentConditions(report: report, now: timeline.date, isLarge: false)
+                            CurrentConditions(report: report, now: timeline.date, isLarge: false, isBrief: true)
                         }
                     }
                 } else if store.places.isEmpty {
@@ -342,6 +343,9 @@ struct CurrentConditions: View {
     let report: WeatherReport
     let now: Date
     let isLarge: Bool
+    /// On a tile with no height to spare, the place and the range are left out rather than
+    /// put beneath.
+    var isBrief = false
 
     var body: some View {
         if let current = report.current {
@@ -359,8 +363,15 @@ struct CurrentConditions: View {
                     range(alignment: .trailing, font: .footnote)
                 }
                 VStack(alignment: .leading, spacing: 12) {
-                    sky(current, name: name, spacing: 16)
-                    range(alignment: .leading, font: .subheadline)
+                    VStack(alignment: .leading, spacing: 2) {
+                        sky(current, name: nil, spacing: 16)
+                        // The whole width, so that a long word doesn't break in two.
+                        Text(name)
+                            .font(skyFont)
+                    }
+                    if !isBrief {
+                        range(alignment: .leading, font: .subheadline)
+                    }
                 }
             }
         } else {
@@ -368,7 +379,12 @@ struct CurrentConditions: View {
         }
     }
 
-    private func sky(_ current: CurrentWeather, name: String, spacing: CGFloat) -> some View {
+    private var skyFont: Font {
+        isLarge ? .title2.weight(.semibold) : .headline
+    }
+
+    /// The symbol and the temperature, with the sky's name under the temperature.
+    private func sky(_ current: CurrentWeather, name: String?, spacing: CGFloat) -> some View {
         HStack(spacing: spacing) {
             Image(systemName: current.condition.symbolName(isDay: current.isDay))
                 .weatherSymbol()
@@ -383,8 +399,10 @@ struct CurrentConditions: View {
                     .fixedSize()
                     .contentTransition(.numericText(value: current.temperatureC))
                     .animation(.smooth(duration: 0.6), value: current.temperatureC)
-                Text(name)
-                    .font(isLarge ? .title2.weight(.semibold) : .headline)
+                if let name {
+                    Text(name)
+                        .font(skyFont)
+                }
             }
         }
     }

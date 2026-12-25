@@ -344,11 +344,11 @@ private struct BannerContact: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     // Text that can't be dialed, such as two numbers, is still shown for the sitter.
+                    // It takes the lines it needs, as a number cut short is no use to anyone.
                     Text(phone.isEmpty ? "No number" : phone)
                         .font(.title2.weight(.heavy))
                         .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
                 }
                 Spacer(minLength: 8)
@@ -438,6 +438,9 @@ private struct ContactRow: View {
     var body: some View {
         let phone = contact.phone.trimmingCharacters(in: .whitespacesAndNewlines)
         let canCall = PhoneNumber.dialable(phone) != nil
+        // On a phone the number goes under the name, where it has room. So does text longer
+        // than any one number.
+        let isStacked = sizeClass == .compact || phone.count > 20
         // Text that can't be dialed, such as two numbers, is still shown for the sitter.
         let number = Text(phone.isEmpty ? "No number" : phone)
             .font(.title2.weight(.bold))
@@ -453,19 +456,20 @@ private struct ContactRow: View {
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.subdued)
                     }
-                    // On a phone the number sits under the name, where it has room.
-                    if sizeClass == .compact {
+                    if isStacked {
+                        // As many lines as it needs: a number cut short is no use to anyone.
                         number
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
                     }
                 }
                 Spacer(minLength: 12)
-                if sizeClass != .compact {
+                if !isStacked {
+                    // The number has its room first, and the name wraps in what is left.
                     number
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.5)
+                        .layoutPriority(1)
                 }
                 if canCall {
                     // A phone calls the number; an iPad shows a code for a phone to scan.
@@ -490,18 +494,30 @@ private struct ContactRow: View {
 
 /// One person's allergies, medicines and notes, on their color.
 private struct HealthCard: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let member: FamilyMember
     let note: HealthNote
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            MemberAvatar(member, size: 56, emojiFont: .system(size: 30))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 10) {
-                Text(member.name.isEmpty ? "Someone" : member.name)
-                    .font(.title3.weight(.bold))
-                ForEach(note.lines, id: \.topic) { line in
-                    HealthLineView(line: line)
+        Group {
+            if typeSize.isAccessibilitySize, sizeClass == .compact {
+                // The largest text needs all of a phone's width, so only the name goes beside
+                // the picture.
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 16) {
+                        picture
+                        name
+                    }
+                    lines
+                }
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    picture
+                    VStack(alignment: .leading, spacing: 10) {
+                        name
+                        lines
+                    }
                 }
             }
         }
@@ -509,16 +525,34 @@ private struct HealthCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(member.color).opacity(0.14), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
+
+    private var picture: some View {
+        MemberAvatar(member, size: 56, emojiFont: .system(size: 30))
+            .accessibilityHidden(true)
+    }
+
+    private var name: some View {
+        Text(member.name.isEmpty ? "Someone" : member.name)
+            .font(.title3.weight(.bold))
+    }
+
+    private var lines: some View {
+        ForEach(note.lines, id: \.topic) { line in
+            HealthLineView(line: line)
+        }
+    }
 }
 
 private struct HealthLineView: View {
+    /// As wide as the widest symbol, so the words line up under each other.
+    @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 24
     let line: HealthLine
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol)
                 .foregroundStyle(.ink(color))
-                .frame(width: 24)
+                .frame(width: symbolWidth)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline.weight(.bold))

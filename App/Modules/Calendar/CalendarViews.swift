@@ -85,7 +85,7 @@ struct EventChip: View {
     var showsTime = true
     /// The day the chip sits on, so a longer event's later days don't repeat its start time.
     var day: LocalDay?
-    /// How many lines the title may take: two beside a time, and one without, unless said
+    /// How many lines the title may take: three over a time, and one without, unless said
     /// otherwise.
     var titleLines: Int?
 
@@ -93,7 +93,7 @@ struct EventChip: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(event.title)
                 .font(.caption.weight(.semibold))
-                .lineLimit(titleLines ?? (showsTime ? 2 : 1))
+                .lineLimit(titleLines ?? (showsTime ? 3 : 1))
             if showsTime, !event.isAllDay {
                 Text(timeText)
                     .font(.caption2)

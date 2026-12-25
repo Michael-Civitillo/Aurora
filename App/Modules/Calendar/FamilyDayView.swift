@@ -81,8 +81,11 @@ struct FamilyDayView: View {
             }
             GeometryReader { area in
                 // The day fits without scrolling when there is room, with an hour never
-                // shorter than a comfortable touch target.
-                let hourHeight = max(52, (area.size.height - 16) / CGFloat(hours.count))
+                // shorter than a comfortable touch target. When there isn't, a whole number
+                // of hours shows, so that the first one's label isn't cut in half.
+                let room = max(area.size.height - 16, 52)
+                let shown = min(CGFloat(hours.count), (room / 52).rounded(.down))
+                let hourHeight = room / shown
                 ScrollViewReader { scroller in
                     ScrollView(.vertical) {
                         grid(hours: hours, placed: placed, columnWidth: columnWidth, hourHeight: hourHeight)
@@ -191,7 +194,9 @@ struct FamilyDayView: View {
                 .frame(width: columnWidth, height: height, alignment: .topLeading)
             }
         }
-        .overlay(alignment: .topLeading) {
+        // Behind the events: drawn over the name of what is on now, it would look as though
+        // that had been crossed out.
+        .background(alignment: .topLeading) {
             if isToday {
                 let hour = Double(NightSchedule.minuteOfDay(for: now, in: .current)) / 60
                 if hours.contains(Int(hour)) {
@@ -202,7 +207,7 @@ struct FamilyDayView: View {
         }
     }
 
-    /// A line across every column at the current time.
+    /// A line at the current time, across every column with nothing on.
     private var nowLine: some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: gutter - 5)

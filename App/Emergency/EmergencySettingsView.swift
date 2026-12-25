@@ -23,6 +23,7 @@ struct EmergencyContactReference: Identifiable, Hashable {
 /// Where a family fills in the emergency page. Everything stays on this iPad.
 struct EmergencySettingsView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var editingContact: EmergencyContactReference?
     @State private var editingHealth: FamilyMember?
 
@@ -170,7 +171,12 @@ struct EmergencySettingsView: View {
     }
 
     private func contactRow(_ contact: EmergencyContact) -> some View {
-        HStack(spacing: 12) {
+        let number = Text(contact.phone.isEmpty ? "No number" : contact.phone)
+            .monospacedDigit()
+            .foregroundStyle(.subdued)
+        // Beside the name, or under it in the largest text, which would break it into pieces.
+        let isStacked = typeSize.isAccessibilitySize
+        return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(contact.name.isEmpty ? "New person" : contact.name)
                     .foregroundStyle(Color.primary)
@@ -179,11 +185,10 @@ struct EmergencySettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.subdued)
                 }
+                if isStacked { number }
             }
             Spacer()
-            Text(contact.phone.isEmpty ? "No number" : contact.phone)
-                .monospacedDigit()
-                .foregroundStyle(.subdued)
+            if !isStacked { number }
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Color(.tertiaryLabel))

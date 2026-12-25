@@ -30,6 +30,7 @@ final class RadarModel {
 struct RadarCard: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     let place: Place
     @State private var model = RadarModel()
     @State private var frameIndex = 0
@@ -40,30 +41,29 @@ struct RadarCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            // The largest text leaves a phone no room for the time beside the title. That goes
+            // by the text size and not by what fits, or the heading would jump as the times
+            // go by.
+            let isStacked = typeSize.isAccessibilitySize && sizeClass == .compact
             HStack(spacing: 12) {
                 SectionTitle("Rain radar", symbol: "cloud.rain.fill")
-                    .lineLimit(1)
+                    .lineLimit(isStacked ? nil : 1)
                     .layoutPriority(1)
                 Spacer(minLength: 8)
-                if let frame = currentFrame {
-                    Text(frameLabel(frame))
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(.subdued)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
+                if !isStacked { frameTime }
                 Button {
                     isPlaying.toggle()
                 } label: {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .font(.headline)
+                        .capsTextSize()
                         .frame(width: 40, height: 40)
                         .background(.regularMaterial, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isPlaying ? "Pause the radar" : "Play the radar")
             }
+            if isStacked { frameTime }
             ZStack {
                 if let maps = model.maps {
                     RadarMapView(place: place, maps: maps, frames: frames, visibleIndex: frameIndex)
@@ -104,6 +104,19 @@ struct RadarCard: View {
                 guard !Task.isCancelled else { return }
                 frameIndex = isNewest ? 0 : frameIndex + 1
             }
+        }
+    }
+
+    /// When the map on show is from.
+    @ViewBuilder
+    private var frameTime: some View {
+        if let frame = currentFrame {
+            Text(frameLabel(frame))
+                .font(.headline)
+                .monospacedDigit()
+                .foregroundStyle(.subdued)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
     }
 

@@ -17,22 +17,22 @@ struct BriefingOverlay: View {
                 .ignoresSafeArea()
                 .onTapGesture { hub.stopBriefing() }
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 14) {
-                    Image(systemName: isRideAlert ? "bell.and.waves.left.and.right.fill" : "waveform")
-                        .font(.title.weight(.bold))
-                        .foregroundStyle(isRideAlert ? PaletteColor.mint.ink : PaletteColor.grape.ink)
-                        .symbolEffect(.variableColor.iterative)
-                    Text(isRideAlert ? "Ride alert" : "Today in Aurora")
-                        .font(.title2.weight(.heavy))
-                    Spacer(minLength: 12)
-                    Button {
-                        hub.stopBriefing()
-                    } label: {
-                        Label("Stop", systemImage: "stop.fill")
-                            .font(.headline)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) {
+                        mark
+                        title
+                        Spacer(minLength: 12)
+                        stopButton
                     }
-                    .prominentButtonStyle()
-                    .controlSize(.large)
+                    // A phone has no room for the title beside the button.
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 14) {
+                            mark
+                            Spacer(minLength: 12)
+                            stopButton
+                        }
+                        title
+                    }
                 }
                 // A long briefing is in smaller type, to show all at once. One that would be too
                 // small to read along with scrolls instead.
@@ -52,6 +52,29 @@ struct BriefingOverlay: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(isRideAlert ? "ride-alert-speech" : "briefing")
         }
+    }
+
+    private var mark: some View {
+        Image(systemName: isRideAlert ? "bell.and.waves.left.and.right.fill" : "waveform")
+            .font(.title.weight(.bold))
+            .foregroundStyle(isRideAlert ? PaletteColor.mint.ink : PaletteColor.grape.ink)
+            .symbolEffect(.variableColor.iterative)
+    }
+
+    private var title: some View {
+        Text(isRideAlert ? "Ride alert" : "Today in Aurora")
+            .font(.title2.weight(.heavy))
+    }
+
+    private var stopButton: some View {
+        Button {
+            hub.stopBriefing()
+        } label: {
+            Label("Stop", systemImage: "stop.fill")
+                .font(.headline)
+        }
+        .prominentButtonStyle()
+        .controlSize(.large)
     }
 
     private func words(_ font: Font) -> some View {

@@ -180,9 +180,10 @@ struct StarredWaitsContent<Refresh: View>: View {
 }
 
 private extension View {
-    /// A widget and its rows stay the size they are, so the text in them can only grow so far.
+    /// A widget's rows stay the size they are, with room for a ride's name on two lines. Any
+    /// bigger, and there would be room for only the first few letters.
     func fitsWidget() -> some View {
-        dynamicTypeSize(...DynamicTypeSize.xLarge)
+        dynamicTypeSize(...DynamicTypeSize.large)
     }
 }
 
