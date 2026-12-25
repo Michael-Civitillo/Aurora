@@ -23,6 +23,8 @@ on:
   push:
     paths:
       - "App/**"
+      - "Shared/**"
+      - "AuroraWidgets/**"
       - "AppUITests/**"
       - "Aurora.xcodeproj/**"
       - "Config/**"
