@@ -44,6 +44,12 @@ enum DemoMode {
         isOn && UserDefaults.standard.bool(forKey: "AuroraDemoTonight")
     }
 
+    /// The theme to show the demo in, by its id, such as `sunrise`. Launch with
+    /// `-AuroraDemoTheme sunrise` as well as `-AuroraDemo YES`.
+    static var theme: String? {
+        isOn ? UserDefaults.standard.string(forKey: "AuroraDemoTheme") : nil
+    }
+
     /// Tonight's pick from made-up waits, drives and shows, weighed up as real ones are.
     static func sampleTonight(today: LocalDay = .today) -> TonightsPick {
         func at(_ hour: Double) -> Date {
@@ -222,6 +228,9 @@ enum DemoMode {
         settings.hubMode.dimAtNight = false
         settings.hubMode.returnHomeAfterSeconds = 0
         settings.photoFrame.isEnabled = false
+        if let theme {
+            settings.themeID = theme
+        }
         return settings
     }
 

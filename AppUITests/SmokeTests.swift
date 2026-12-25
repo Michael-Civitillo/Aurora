@@ -861,6 +861,428 @@ final class SmokeTests: XCTestCase {
         record("97-phone-widget")
     }
 
+    // MARK: Review captures
+
+    // These visit the screens the tests above pass by, so that every one can be looked at:
+    // the phone's pages, the light themes, an upright iPad and larger text. They check
+    // nothing but that each screen opens.
+
+    @MainActor
+    func testReviewPhoneSettings() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
+        launchForReview([], from: 100)
+        openSettingsForReview("phone")
+        reviewSettingsPages("phone", [
+            ("Family", "Family", 0), ("Emergency info", "Emergency info", 2), ("Home board and look", "Home board and look", 2),
+            ("Morning briefing", "Morning briefing", 1), ("Ask Siri", "Ask Siri", 1), ("Calendar", "Calendar", 1),
+            ("Weather", "Weather", 1), ("Meals", "Meals", 0), ("Parks", "Parks", 2), ("Traffic", "Traffic", 1),
+            ("Countdowns", "Countdowns", 1), ("iCloud", "iCloud", 0), ("About and credits", "About", 1),
+        ])
+    }
+
+    @MainActor
+    func testReviewPhoneParksAndCalendar() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
+        launchForReview([], from: 200)
+        reviewParks("phone")
+        reviewCalendar("phone")
+    }
+
+    @MainActor
+    func testReviewPhoneScreens() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
+        launchForReview([], from: 300)
+        reviewOtherTiles("phone")
+        reviewEmergency("phone")
+        reviewPerson("phone")
+    }
+
+    @MainActor
+    func testReviewPhoneBanners() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
+        launchForReview(["-AuroraDemoParkDay", "YES", "-AuroraDemoAlert", "YES", "-AuroraDemoRideAlert", "YES"], from: 400)
+        review("phone-banners-home", down: 1)
+        app.swipeDown()
+        let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Park day'")).firstMatch
+        if banner.waitForExistence(timeout: 10) {
+            banner.tap()
+            if text("Weather at Magic Kingdom").waitForExistence(timeout: 15) {
+                review("phone-park-day-plan", down: 2)
+            }
+            goHome()
+        }
+        let warning = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Severe Thunderstorm Warning")).firstMatch
+        if warning.waitForExistence(timeout: 10) {
+            warning.tap()
+            sleep(2)
+            review("phone-weather-alert", down: 1)
+            goHome()
+        }
+    }
+
+    @MainActor
+    func testReviewPhoneLight() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
+        launchForReview(["-AuroraDemoTheme", "sunrise", "-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 500)
+        review("phone-light-home", down: 3)
+        reviewTonight("phone-light")
+        reviewParks("phone-light", lower: false)
+        reviewCalendar("phone-light", views: ["Month"])
+        reviewOtherTiles("phone-light", lower: false, editors: false)
+        reviewEmergency("phone-light", lower: false)
+        openSettingsForReview("phone-light")
+    }
+
+    @MainActor
+    func testReviewPhoneLargeText() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
+        launchForReview(Self.largeText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 600)
+        review("phone-large-home", down: 3)
+        reviewTonight("phone-large")
+        reviewParks("phone-large", lower: false)
+        reviewCalendar("phone-large", views: ["Month"])
+        reviewOtherTiles("phone-large", lower: false, editors: false)
+        reviewEmergency("phone-large", lower: false)
+        openSettingsForReview("phone-large")
+        reviewSettingsPages("phone-large", [("Parks", "Parks", 1)])
+    }
+
+    @MainActor
+    func testReviewPadPortrait() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .portrait
+        launchForReview(["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 100)
+        review("pad-upright-home")
+        reviewTonight("pad-upright")
+        reviewParks("pad-upright")
+        reviewCalendar("pad-upright")
+        reviewOtherTiles("pad-upright", editors: false)
+        reviewEmergency("pad-upright", lower: false)
+        openSettingsForReview("pad-upright")
+        reviewSettingsPages("pad-upright", [("Parks", "Parks", 1)])
+    }
+
+    @MainActor
+    func testReviewPadLight() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        launchForReview(["-AuroraDemoTheme", "sunrise", "-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES", "-AuroraDemoAlert", "YES"], from: 200)
+        review("pad-light-home")
+        reviewTonight("pad-light")
+        reviewParks("pad-light", lower: false)
+        reviewCalendar("pad-light")
+        reviewOtherTiles("pad-light", lower: false, editors: false)
+        reviewEmergency("pad-light", lower: false)
+        openSettingsForReview("pad-light")
+        reviewSettingsPages("pad-light", [("Family", "Family", 0), ("Parks", "Parks", 1)])
+    }
+
+    /// The other two themes, and a park day in a light one.
+    @MainActor
+    func testReviewPadThemes() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        launchForReview(["-AuroraDemoTheme", "candy", "-AuroraDemoParkDay", "YES", "-AuroraDemoPhoto", "YES"], from: 300)
+        review("pad-candy-home")
+        let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Park day'")).firstMatch
+        if banner.waitForExistence(timeout: 10) {
+            banner.tap()
+            if text("Weather at Magic Kingdom").waitForExistence(timeout: 15) {
+                review("pad-candy-park-day-plan", down: 1)
+            }
+            goHome()
+        }
+        reviewCalendar("pad-candy", views: ["Family"])
+        if openTile("Countdowns") {
+            review("pad-candy-countdowns")
+            goHome()
+        }
+        app.terminate()
+        launchForReview(["-AuroraDemoTheme", "lagoon", "-AuroraDemoTonight", "YES"], from: 350)
+        review("pad-lagoon-home")
+        reviewParks("pad-lagoon", lower: false, tabs: false)
+    }
+
+    @MainActor
+    func testReviewPadLargeText() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        launchForReview(Self.largeText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 400)
+        review("pad-large-home")
+        reviewTonight("pad-large")
+        reviewParks("pad-large", lower: false)
+        reviewCalendar("pad-large")
+        reviewOtherTiles("pad-large", lower: false, editors: false)
+        reviewEmergency("pad-large", lower: false)
+        openSettingsForReview("pad-large")
+        reviewSettingsPages("pad-large", [("Parks", "Parks", 1)])
+    }
+
+    /// What is below the fold on each of Settings' pages on an iPad, whose sheet is short.
+    @MainActor
+    func testReviewPadSettingsLower() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        launchForReview([], from: 500)
+        openSettingsForReview("pad")
+        reviewSettingsPages("pad", [
+            ("Family", "Family", 0), ("Emergency info", "Emergency info", 3), ("Home board and look", "Home board and look", 2),
+            ("Hub mode", "Hub mode", 1), ("Photo frame", "Photo frame", 1), ("Morning briefing", "Morning briefing", 1),
+            ("Ask Siri", "Ask Siri", 2), ("Calendar", "Calendar", 1), ("Weather", "Weather", 1), ("Parks", "Parks", 3),
+            ("Traffic", "Traffic", 1), ("Countdowns", "Countdowns", 1), ("About and credits", "About", 2),
+        ], top: false)
+        tap("Done")
+        reviewPerson("pad")
+    }
+
+    /// Larger text, as chosen in the Settings app under Display and Text Size.
+    private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryExtraExtraExtraLarge"]
+
+    /// How many screens a review has recorded, which numbers them in the order visited.
+    @MainActor private var reviewCount = 0
+
+    @MainActor
+    private func launchForReview(_ arguments: [String], from start: Int) {
+        reviewCount = start
+        app = XCUIApplication()
+        app.launchArguments = ["-AuroraDemo", "YES"] + arguments
+        app.launch()
+        XCTAssertTrue(text("Calendar").waitForExistence(timeout: 40), "The board did not appear")
+        _ = liveTemperature.waitForExistence(timeout: 30)
+        // The drives and the park's forecast follow the waits.
+        sleep(4)
+    }
+
+    /// Records the screen, and then what is below the fold, a swipe at a time.
+    @MainActor
+    private func review(_ name: String, down swipes: Int = 0, top: Bool = true) {
+        if top {
+            reviewCount += 1
+            record("\(reviewCount)-\(name)")
+        }
+        for _ in 0..<swipes {
+            app.swipeUp()
+            reviewCount += 1
+            record("\(reviewCount)-\(name)-lower")
+        }
+    }
+
+    /// Touches the first thing in reach whose label has this in it, a button if there is one.
+    /// What is behind an open sheet can carry the same label, and can't be touched.
+    @MainActor
+    @discardableResult
+    private func touch(_ label: String) -> Bool {
+        let contains = NSPredicate(format: "label CONTAINS %@", label)
+        _ = app.descendants(matching: .any).matching(contains).firstMatch.waitForExistence(timeout: 6)
+        for query in [app.buttons.matching(contains), app.staticTexts.matching(contains)] {
+            for element in query.allElementsBoundByIndex where element.isHittable {
+                element.tap()
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Opens a tile's screen from the board. False when it didn't open.
+    @MainActor
+    private func openTile(_ title: String) -> Bool {
+        let tile = text(title)
+        scrollIntoView(tile)
+        guard tile.exists else { return false }
+        tile.tap()
+        guard app.buttons["Home"].waitForExistence(timeout: 15) else { return false }
+        sleep(2)
+        return true
+    }
+
+    @MainActor
+    private func goHome() {
+        let home = app.buttons["Home"].firstMatch
+        if home.exists { home.tap() }
+        _ = app.buttons["Settings"].waitForExistence(timeout: 15)
+        sleep(1)
+    }
+
+    @MainActor
+    private func reviewTonight(_ prefix: String) {
+        let pick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tonight's pick")).firstMatch
+        scrollIntoView(pick)
+        guard pick.exists else { return }
+        pick.tap()
+        if text("How the others compare").waitForExistence(timeout: 15) {
+            review("\(prefix)-tonight", down: 1)
+        }
+        goHome()
+    }
+
+    /// The parks: the starred rides, one ride, and each tab.
+    @MainActor
+    private func reviewParks(_ prefix: String, lower: Bool = true, tabs: Bool = true) {
+        guard openTile("Parks") else { return }
+        touch("Favorites")
+        sleep(1)
+        review("\(prefix)-parks-favorites")
+        if touch("TRON Lightcycle / Run"), app.buttons["Done"].waitForExistence(timeout: 10) {
+            sleep(1)
+            review("\(prefix)-ride", down: lower ? 1 : 0)
+            app.buttons["Done"].firstMatch.tap()
+            sleep(1)
+        }
+        if tabs {
+            if touch("Shows") {
+                sleep(1)
+                review("\(prefix)-parks-shows")
+            }
+            if touch("Crowds") {
+                sleep(2)
+                review("\(prefix)-parks-crowds", down: lower ? 1 : 0)
+            }
+            // A phone has the parks' own tabs off the side of the screen.
+            let park = app.buttons["Magic Kingdom Park"].firstMatch
+            if park.exists {
+                if !park.isHittable {
+                    let from = app.buttons["Crowds"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -280, dy: 0)))
+                    sleep(1)
+                }
+                park.tap()
+                sleep(2)
+                review("\(prefix)-parks-one-park", down: lower ? 1 : 0)
+            }
+        }
+        goHome()
+    }
+
+    /// The calendar in each of its views. A phone picks the view from a menu in the title bar.
+    @MainActor
+    private func reviewCalendar(_ prefix: String, views: [String] = ["Month", "Agenda", "Family"]) {
+        guard openTile("Calendar") else { return }
+        review("\(prefix)-calendar-week")
+        for view in views {
+            let menu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "View, ")).firstMatch
+            let item = app.buttons[view].firstMatch
+            if menu.exists {
+                menu.tap()
+            }
+            guard item.waitForExistence(timeout: 5) else { continue }
+            item.tap()
+            sleep(2)
+            review("\(prefix)-calendar-\(view.lowercased())")
+        }
+        goHome()
+    }
+
+    /// The weather, the drives, dinner and the countdowns, with the countdown editors.
+    @MainActor
+    private func reviewOtherTiles(_ prefix: String, lower: Bool = true, editors: Bool = true) {
+        if openTile("Weather") {
+            review("\(prefix)-weather", down: lower ? 2 : 0)
+            goHome()
+        }
+        if openTile("Traffic") {
+            sleep(4)
+            review("\(prefix)-traffic", down: lower ? 1 : 0)
+            goHome()
+        }
+        if openTile("Meals") {
+            review("\(prefix)-meals", down: lower ? 1 : 0)
+            goHome()
+        }
+        if openTile("Countdowns") {
+            review("\(prefix)-countdowns")
+            if editors {
+                tap("Add countdown")
+                tap("New Countdown")
+                if app.navigationBars["New Countdown"].waitForExistence(timeout: 10) {
+                    review("\(prefix)-countdown-new", down: 1)
+                    tap("Cancel")
+                }
+                tap("Add countdown")
+                tap("Pick from Calendar")
+                if app.navigationBars["Pick from Calendar"].waitForExistence(timeout: 10) {
+                    sleep(1)
+                    review("\(prefix)-countdown-pick")
+                    tap("Done")
+                }
+            }
+            goHome()
+        }
+    }
+
+    @MainActor
+    private func reviewEmergency(_ prefix: String, lower: Bool = true) {
+        let button = app.buttons["Emergency page"].firstMatch
+        scrollIntoView(button)
+        guard button.exists else { return }
+        button.tap()
+        guard app.descendants(matching: .any)["emergency-banner"].waitForExistence(timeout: 10) else { return }
+        review("\(prefix)-emergency", down: lower ? 2 : 0)
+        if lower {
+            tap("Edit")
+            if app.staticTexts["Number for police, fire and ambulance"].waitForExistence(timeout: 10) {
+                review("\(prefix)-emergency-edit", down: 2)
+            }
+            tap("Done")
+        }
+        goHome()
+    }
+
+    /// One person's page, from Settings.
+    @MainActor
+    private func reviewPerson(_ prefix: String) {
+        openSettingsForReview(nil)
+        let row = app.collectionViews.buttons["Family"].firstMatch
+        guard row.waitForExistence(timeout: 5) else { return }
+        row.tap()
+        guard app.navigationBars["Family"].waitForExistence(timeout: 10) else { return }
+        let person = app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Mia, ")).firstMatch
+        guard person.waitForExistence(timeout: 5) else { return }
+        person.tap()
+        if app.buttons["Done"].waitForExistence(timeout: 10) {
+            sleep(1)
+            review("\(prefix)-person", down: 2)
+            app.buttons["Done"].firstMatch.tap()
+        }
+    }
+
+    /// Opens Settings from the board, and records its list when given a name to record it by.
+    @MainActor
+    private func openSettingsForReview(_ prefix: String?) {
+        let button = app.buttons["Settings"].firstMatch
+        scrollIntoView(button)
+        button.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
+        if let prefix {
+            review("\(prefix)-settings")
+        }
+    }
+
+    /// Visits Settings' pages in the order they are listed, recording each and what is below
+    /// its fold. It only scrolls the list on, never back: on a phone, pulling a sheet down
+    /// from its top closes it.
+    @MainActor
+    private func reviewSettingsPages(_ prefix: String, _ pages: [(row: String, title: String, swipes: Int)], top: Bool = true) {
+        for page in pages {
+            let row = app.collectionViews.buttons[page.row].firstMatch
+            for _ in 0..<4 where !(row.exists && row.isHittable) {
+                app.swipeUp()
+            }
+            guard row.exists, row.isHittable else {
+                XCTFail("Settings has no \(page.row) page in reach")
+                continue
+            }
+            row.tap()
+            guard app.navigationBars[page.title].waitForExistence(timeout: 10) else {
+                XCTFail("The \(page.row) page did not open")
+                continue
+            }
+            sleep(1)
+            review("\(prefix)-settings-\(page.title.lowercased().replacingOccurrences(of: " ", with: "-"))", down: page.swipes, top: top || page.swipes == 0)
+            app.navigationBars[page.title].buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "Did not return to Settings from \(page.row)")
+        }
+    }
+
     // MARK: Helpers
 
     /// Opens one of Settings' pages from the board. Its row can be below the fold, where the
