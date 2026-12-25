@@ -195,3 +195,85 @@ private func orlandoReport() throws -> WeatherReport {
         #expect(WeatherAdvice.tips(for: days[4], staysDry: true) == WeatherAdvice.tips(for: days[4]))
     }
 }
+
+/// Tips through the day, which leave out what is over.
+@Suite struct TipsForTheRestOfTodayTests {
+    /// Thanksgiving in Orlando and the first hours of the day after, from midnight on.
+    private func forecast(
+        _ temperature: (Int) -> Double,
+        wet: ClosedRange<Int>? = nil,
+        _ condition: WeatherCondition = .rain,
+        uv: Double? = nil
+    ) -> WeatherReport {
+        let hours = (0..<30).map { hour in
+            let isWet = wet?.contains(hour) == true
+            return HourlyWeather(
+                time: instant(nov26Orlando + Double(hour) * 3600),
+                temperatureC: temperature(hour),
+                precipitationChance: isWet ? 70 : 5,
+                condition: isWet ? condition : .overcast,
+                isDay: (7..<18).contains(hour)
+            )
+        }
+        let today = hours.prefix(24)
+        let day = DailyWeather(
+            day: LocalDay(year: 2026, month: 11, day: 26),
+            highC: today.map(\.temperatureC).max() ?? 0,
+            lowC: today.map(\.temperatureC).min() ?? 0,
+            precipitationChance: today.compactMap(\.precipitationChance).max(),
+            condition: today.first { $0.condition.isWet }?.condition ?? .overcast,
+            uvIndexMax: uv
+        )
+        return WeatherReport(place: .orlando, timeZoneID: "America/New_York", fetchedAt: instant(nov26Orlando), current: nil, hourly: hours, daily: [day])
+    }
+
+    private func tips(_ report: WeatherReport, at hour: Double) -> [String] {
+        WeatherAdvice.tips(for: report, at: instant(nov26Orlando + hour * 3600)).map(\.text)
+    }
+
+    @Test func rainThatHasPassedNeedsNoUmbrella() {
+        let wetMorning = forecast({ _ in 20 }, wet: 5...8)
+        #expect(tips(wetMorning, at: 4) == ["Bring an umbrella."])
+        #expect(tips(wetMorning, at: 8.5) == ["Bring an umbrella."])
+        #expect(tips(wetMorning, at: 16).isEmpty)
+        // The day as a whole still has it.
+        #expect(WeatherAdvice.tips(for: wetMorning.daily[0]).map(\.text) == ["Bring an umbrella."])
+
+        let stormyAfternoon = forecast({ _ in 28 }, wet: 14...17, .thunderstorm)
+        #expect(tips(stormyAfternoon, at: 9) == ["Storms likely. Plan some indoor time."])
+        #expect(tips(stormyAfternoon, at: 20).isEmpty)
+
+        // Rain after midnight is tomorrow's.
+        let wetNight = forecast({ _ in 20 }, wet: 25...27)
+        #expect(tips(wetNight, at: 20).isEmpty)
+    }
+
+    @Test func aJacketIsForTheHoursThatAreCool() {
+        let coolDawn = forecast({ $0 < 9 ? 10 : 22 })
+        #expect(tips(coolDawn, at: 6.5) == ["Jacket weather in the morning."])
+        #expect(tips(coolDawn, at: 13).isEmpty)
+        let coolEvening = forecast({ $0 < 19 ? 20 : 11 })
+        #expect(tips(coolEvening, at: 13) == ["Jacket weather this evening."])
+        #expect(tips(coolEvening, at: 20) == ["Jacket weather this evening."])
+        let coolDay = forecast({ _ in 12 })
+        #expect(tips(coolDay, at: 8) == ["Jacket weather today."])
+        // Ten degrees at midnight and colder by the hour, with no warm part to come.
+        let coldFront = forecast({ 10 - Double($0) / 4 })
+        #expect(tips(coldFront, at: 16) == ["Bundle up. It stays cold."])
+    }
+
+    @Test func heatAndSunAreOverByEvening() {
+        let scorcher = forecast({ (11...17).contains($0) ? 34 : 26 }, uv: 10)
+        #expect(tips(scorcher, at: 10) == ["Hot one. Pack water.", "Strong sun. Sunscreen on."])
+        #expect(tips(scorcher, at: 16.5) == ["Hot one. Pack water."])
+        #expect(tips(scorcher, at: 19).isEmpty)
+    }
+
+    @Test func withoutItsHoursTheDayItselfStands() {
+        var report = forecast({ _ in 20 }, wet: 5...8)
+        report.hourly = []
+        #expect(tips(report, at: 16) == ["Bring an umbrella."])
+        // A forecast from last week says nothing about today.
+        #expect(tips(report, at: 24 * 8).isEmpty)
+    }
+}

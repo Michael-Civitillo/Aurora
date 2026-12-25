@@ -39,7 +39,7 @@ Aurora starts with the four Walt Disney World parks and the three Universal Orla
 
 Put the visit on the family calendar, named for the park: "Magic Kingdom day", "EPCOT with Grandma", "🎢 Epic Universe". Aurora does the rest.
 
-<img src="docs/park-day.jpg" alt="The home board on a Magic Kingdom day: a banner across the top with when the park closes, how quiet it should be, the drive, no rain expected and the next show" width="49%"> <img src="docs/briefing.jpg" alt="The morning briefing over the home board, with the words being read aloud and a Stop button" width="49%">
+<img src="docs/park-day.jpg" alt="The home board on a Magic Kingdom day: a banner across the top with when the park closes, how busy it should be, the drive, no rain expected and the next show" width="49%"> <img src="docs/briefing.jpg" alt="The morning briefing over the home board, with the words being read aloud and a Stop button" width="49%">
 
 - **The evening before,** the board previews the day: "Tomorrow: Magic Kingdom. Opens 8:00 AM, rain likely 3:00 PM to 5:00 PM."
 - **On the day,** a banner across the top keeps the essentials in view: the park's hours and early entry, how busy it should be, the drive, when rain is likely, and the next parade or fireworks.

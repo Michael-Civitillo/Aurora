@@ -18,7 +18,7 @@ enum BriefingComposer {
                     currentC: report.current?.temperatureC,
                     condition: report.current?.condition ?? today?.condition,
                     highC: today?.highC,
-                    tip: today.flatMap { WeatherAdvice.tips(for: $0).first?.text }
+                    tip: WeatherAdvice.tips(for: report, at: now).first?.text
                 )
             }
             if let home = weather.places.first, settings.weather.showsAlerts {

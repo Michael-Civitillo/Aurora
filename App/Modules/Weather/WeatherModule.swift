@@ -268,9 +268,7 @@ struct WeatherTile: View {
             if showsHours {
                 HourStrip(hours: report.upcomingHours(from: now, count: 5), timeZone: report.timeZone)
             }
-            if let today = report.today(at: now) {
-                TipList(tips: Array(WeatherAdvice.tips(for: today).prefix(tipCount)))
-            }
+            TipList(tips: Array(WeatherAdvice.tips(for: report, at: now).prefix(tipCount)))
             if days > 0 {
                 Divider()
                 ForEach(report.upcomingDays(from: now, count: days + 1).dropFirst()) { day in
@@ -484,15 +482,18 @@ struct TipList: View {
     let tips: [WeatherTip]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(tips) { tip in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: tip.symbol)
-                        .frame(width: symbolWidth)
-                        .accessibilityHidden(true)
-                    Text(tip.text)
+        // An empty stack would still have a gap of its own.
+        if !tips.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(tips) { tip in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: tip.symbol)
+                            .frame(width: symbolWidth)
+                            .accessibilityHidden(true)
+                        Text(tip.text)
+                    }
+                    .font(.subheadline.weight(.semibold))
                 }
-                .font(.subheadline.weight(.semibold))
             }
         }
     }
@@ -581,9 +582,7 @@ struct WeatherDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 // The large type needs an iPad's width.
                 CurrentConditions(report: report, now: now, isLarge: sizeClass != .compact)
-                if let today = report.today(at: now) {
-                    TipList(tips: WeatherAdvice.tips(for: today))
-                }
+                TipList(tips: WeatherAdvice.tips(for: report, at: now))
                 FreshnessLabel(updated: report.fetchedAt, problem: store.problem)
             }
             .adaptivePadding(24)

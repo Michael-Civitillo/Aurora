@@ -173,7 +173,7 @@ enum SiriData {
                     currentC: report.current?.temperatureC,
                     condition: report.current?.condition ?? day?.condition,
                     highC: day?.highC,
-                    tip: day.flatMap { WeatherAdvice.tips(for: $0).first?.text }
+                    tip: WeatherAdvice.tips(for: report, at: now).first?.text
                 )
                 briefing.alertTimeZone = report.timeZone
             }

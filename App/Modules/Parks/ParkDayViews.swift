@@ -241,7 +241,10 @@ struct ParkDayPlanView: View {
                 if let day = report.daily.first(where: { $0.day == featured.parkDay.day }) {
                     // No umbrella for rain that comes while the park is closed.
                     let hasClosed = plan.hours.map { now >= $0.closes } ?? false
-                    TipList(tips: WeatherAdvice.tips(for: day, staysDry: hasClosed || plan.staysDry == true))
+                    let staysDry = hasClosed || plan.staysDry == true
+                    TipList(tips: featured.isTomorrow
+                        ? WeatherAdvice.tips(for: day, staysDry: staysDry)
+                        : WeatherAdvice.tips(for: report, at: now, staysDry: staysDry))
                 }
             } else if store.parkWeatherFailed.contains(park.id) {
                 Text("The forecast for the park isn't available right now. Aurora will try again soon.")

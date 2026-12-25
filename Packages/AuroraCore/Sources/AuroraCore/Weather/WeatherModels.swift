@@ -364,16 +364,65 @@ public struct WeatherTip: Identifiable, Hashable, Sendable {
 }
 
 public enum WeatherAdvice {
-    /// Up to three tips for the day, most useful first.
+    /// Cooler than this, in Celsius, and it is jacket weather.
+    private static let jacketBelow: Double = 13
+
+    /// Up to three tips for a whole day, most useful first.
     ///
     /// - Parameter staysDry: True when the hours that matter should stay dry, such as those a
     ///   park is open, though the day as a whole has some rain. Rain is left out then. See
     ///   `RainOutlook.staysDry`.
     public static func tips(for day: DailyWeather, staysDry: Bool = false) -> [WeatherTip] {
+        // A day is at its coolest around dawn.
+        tips(for: day, staysDry: staysDry, jacketTime: "in the morning")
+    }
+
+    /// Up to three tips for what is left of today, going by the hours still to come. The day's
+    /// own figures run from midnight to midnight, so in the evening they still count the rain
+    /// that fell before breakfast, and the sun at noon.
+    ///
+    /// - Parameter staysDry: As for a whole day.
+    public static func tips(for report: WeatherReport, at now: Date, staysDry: Bool = false) -> [WeatherTip] {
+        guard var today = report.today(at: now) else { return [] }
+        let midnight = today.day.adding(days: 1).start(in: report.timeZone)
+        let hours = report.hourly.filter { $0.time.addingTimeInterval(3600) > now && $0.time < midnight }
+        guard let next = hours.first else { return tips(for: today, staysDry: staysDry) }
+        let temperatures = hours.map(\.temperatureC)
+        today.highC = temperatures.max() ?? today.highC
+        today.lowC = temperatures.min() ?? today.lowC
+        today.precipitationChance = hours.compactMap(\.precipitationChance).max() ?? today.precipitationChance
+        today.condition = (hours.first { isStorm($0.condition) } ?? hours.first { $0.condition.isWet } ?? next).condition
+        // The sun is at its strongest from about 10 to 4.
+        if hourOfDay(now, in: report.timeZone) >= 16 {
+            today.uvIndexMax = nil
+        }
+        return tips(for: today, staysDry: staysDry, jacketTime: jacketTime(in: hours, timeZone: report.timeZone))
+    }
+
+    /// When it is jacket weather, of the hours left today.
+    private static func jacketTime(in hours: [HourlyWeather], timeZone: TimeZone) -> String {
+        guard let cool = hours.first(where: { $0.temperatureC < jacketBelow }) else { return "today" }
+        let hour = hourOfDay(cool.time, in: timeZone)
+        if hour >= 17 { return "this evening" }
+        if hours.allSatisfy({ $0.temperatureC < jacketBelow }) { return "today" }
+        return hour < 12 ? "in the morning" : "this evening"
+    }
+
+    private static func hourOfDay(_ date: Date, in timeZone: TimeZone) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.component(.hour, from: date)
+    }
+
+    private static func isStorm(_ condition: WeatherCondition) -> Bool {
+        condition == .thunderstorm || condition == .thunderstormWithHail
+    }
+
+    private static func tips(for day: DailyWeather, staysDry: Bool, jacketTime: String) -> [WeatherTip] {
         var tips: [WeatherTip] = []
         if staysDry {
             // Nothing to say about rain.
-        } else if day.condition == .thunderstorm || day.condition == .thunderstormWithHail {
+        } else if isStorm(day.condition) {
             tips.append(WeatherTip(symbol: "cloud.bolt.fill", text: "Storms likely. Plan some indoor time."))
         } else if (day.precipitationChance ?? 0) >= 50 || day.condition.isWet {
             tips.append(WeatherTip(symbol: "umbrella.fill", text: "Bring an umbrella."))
@@ -382,8 +431,8 @@ public enum WeatherAdvice {
             tips.append(WeatherTip(symbol: "thermometer.sun.fill", text: "Hot one. Pack water."))
         } else if day.highC < 10 {
             tips.append(WeatherTip(symbol: "thermometer.snowflake", text: "Bundle up. It stays cold."))
-        } else if day.lowC < 13 {
-            tips.append(WeatherTip(symbol: "thermometer.low", text: "Jacket weather in the morning."))
+        } else if day.lowC < jacketBelow {
+            tips.append(WeatherTip(symbol: "thermometer.low", text: "Jacket weather \(jacketTime)."))
         }
         if (day.uvIndexMax ?? 0) >= 6 {
             tips.append(WeatherTip(symbol: "sun.max.fill", text: "Strong sun. Sunscreen on."))
