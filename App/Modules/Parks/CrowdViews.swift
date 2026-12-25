@@ -316,7 +316,8 @@ struct CrowdCalendarView: View {
                     .font(.caption.weight(.bold))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.55)
+                    // "Very busy" in the largest text these squares take.
+                    .minimumScaleFactor(0.45)
                     .padding(.horizontal, 2)
             }
             .foregroundStyle(isDarkContent ? Color.black.opacity(0.75) : Color.white)

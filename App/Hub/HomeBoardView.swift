@@ -13,10 +13,8 @@ struct HomeBoardView: View {
     var body: some View {
         // Every minute the board looks at its notices again, so one that has ended gives its
         // place back to the tiles, even when nothing else changes.
-        TimelineView(.everyMinute) { _ in
-            // The time itself, and not when the minute began: a warning from a moment ago
-            // must not wait for the next one.
-            Board(now: Date())
+        TimelineView(.everyMinute) { timeline in
+            Board(minute: timeline.date)
         }
         // The tiles have fixed sizes, and each opens a screen that scrolls.
         .capsTextSize()
@@ -27,11 +25,13 @@ struct HomeBoardView: View {
     }
 }
 
-/// The header, the notices in effect at `now`, and the tiles.
+/// The header, the notices in effect, and the tiles.
 private struct Board: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
-    let now: Date
+    /// The minute on the clock, which draws the board again as it changes. The notices don't
+    /// go by it: one can come at any moment in between, and is on the board at once.
+    let minute: Date
 
     var body: some View {
         if sizeClass == .compact {
@@ -127,7 +127,8 @@ private struct Board: View {
 
     /// Urgent news from the tiles, such as a tornado warning.
     private var notices: [AnyView] {
-        hub.enabledModules.flatMap { $0.notices(at: now) }
+        let now = Date()
+        return hub.enabledModules.flatMap { $0.notices(at: now) }
     }
 
     /// A backup in iCloud to bring back, or word that one was.

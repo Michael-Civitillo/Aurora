@@ -897,7 +897,7 @@ final class SmokeTests: XCTestCase {
         for number in numbers {
             XCTAssertLessThan(number.frame.height, line * 1.5, "\(number.label) is broken over several lines")
         }
-        app.swipeUp()
+        scrollIntoView(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Dr. Rivera")).firstMatch)
         record("102-phone-largest-emergency-lower")
         tap("Home")
 

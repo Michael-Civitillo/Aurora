@@ -81,6 +81,13 @@ jobs:
         device: ${{ fromJSON((inputs.devices == 'iPad' || contains(github.event.head_commit.message, '[ui smoke ipad')) && '["iPad"]' || (inputs.devices == 'iPhone' || contains(github.event.head_commit.message, '[ui smoke iphone')) && '["iPhone"]' || '["iPad", "iPhone"]') }}
     steps:
       - uses: actions/checkout@v5
+      - name: Set the clock to Orlando's
+        # Simulators take the Mac's time zone, and GitHub's Macs keep UTC. The demo family lives
+        # in Orlando, so the clock, their calendar, the forecast and the parks' hours only
+        # agree on screen when the Mac is there too.
+        run: |
+          sudo systemsetup -settimezone America/New_York || true
+          date
       - name: Pick a simulator
         id: simulator
         env:
