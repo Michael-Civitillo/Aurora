@@ -38,6 +38,15 @@ public struct Place: Identifiable, Hashable, Codable, Sendable {
         [region, country].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
+    /// How far another place is as the crow flies, in meters, which is near enough on a globe
+    /// taken to be round.
+    public func distance(to other: Place) -> Double {
+        let (here, there) = (latitude * .pi / 180, other.latitude * .pi / 180)
+        let across = (other.longitude - longitude) * .pi / 180
+        let halfChord = pow(sin((there - here) / 2), 2) + cos(here) * cos(there) * pow(sin(across / 2), 2)
+        return 2 * 6_371_000 * asin(min(1, halfChord.squareRoot()))
+    }
+
     public static let orlando = Place(
         id: "om-4167147",
         name: "Orlando",

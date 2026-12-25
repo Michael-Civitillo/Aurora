@@ -9,6 +9,7 @@ DEVELOPMENT_TEAM = ABCDE12345
 AURORA_BUNDLE_PREFIX = com.yourname
 
 // Optional: keep a backup of Aurora's settings in your own iCloud, so a new
-// install gets its setup back. This needs a paid Apple Developer membership.
+// install gets its setup back, and share the family, parks, starred rides and
+// ride alerts between your devices. This needs a paid Apple Developer membership.
 // With a free Apple ID, leave the line as it is and the app builds without it.
 // AURORA_ICLOUD = YES

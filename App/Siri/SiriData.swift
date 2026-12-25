@@ -343,6 +343,7 @@ enum SiriData {
         var live: DestinationLive?
         var schedules: [ParkSchedule] = []
         var forecast: [HourlyWeather]?
+        var place: Place?
     }
 
     /// The evening each park would give the family. The resorts and the drives are asked
@@ -380,6 +381,8 @@ enum SiriData {
         guard resortsNow.values.contains(where: { $0.live != nil || !$0.schedules.isEmpty }) else { return [] }
         let showtimes = showtimeLogFile.load()
         let crowds = crowdCalendarFile.load() ?? [:]
+        // With no home to drive from, the town the weather is for says which parks are near.
+        let town = settings.traffic.home ?? settings.weather.places.first
         return parks.map { park -> ParkEvening in
             let resort = resortsNow[park.destinationID]
             let attractions = resort?.live?.attractions ?? []
@@ -389,6 +392,7 @@ enum SiriData {
                 attractions: showtimes?.restoring(attractions, at: now) ?? attractions,
                 queueTimes: Dictionary((crowds[park.id] ?? []).map { ($0.day, $0) }, uniquingKeysWith: { $1 }),
                 drive: seconds[park.id],
+                distance: resort?.place.flatMap { place in town?.distance(to: place) },
                 forecast: resort?.forecast,
                 starred: settings.parks.favoriteAttractionIDs,
                 now: now,
@@ -401,8 +405,10 @@ enum SiriData {
         async let live = liveNow(destinationID)
         async let schedules = allSchedules(destinationID)
         async let forecast = parkForecast(parkID: park.id, places: places)
+        // Asked for by the forecast as well, and the two share one answer.
+        let place = try? await places.location(of: park.id).place
         let hours = await forecast
-        return ResortNow(destinationID: destinationID, live: await live, schedules: await schedules, forecast: hours.isEmpty ? nil : hours)
+        return ResortNow(destinationID: destinationID, live: await live, schedules: await schedules, forecast: hours.isEmpty ? nil : hours, place: place)
     }
 
     private static func liveNow(_ destinationID: String) async -> DestinationLive? {

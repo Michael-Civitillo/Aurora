@@ -239,11 +239,12 @@ final class HubModel {
     }
 
     /// The drive to a park right now, in seconds, when the traffic tile is on and has one
-    /// no older than `age`. An old drive says nothing about the roads right now.
-    func liveDrive(to parkID: String, within age: TimeInterval = TrafficStore.refreshInterval * 3) -> TimeInterval? {
+    /// newer than `age`, or than three of its refreshes. An old drive says nothing about the
+    /// roads right now.
+    func liveDrive(to parkID: String, within age: TimeInterval? = nil) -> TimeInterval? {
         guard settings.enabledModuleIDs.contains("traffic"),
               let estimate = module(of: TrafficModule.self)?.store.estimates[parkID],
-              Date().timeIntervalSince(estimate.fetchedAt) < age
+              Date().timeIntervalSince(estimate.fetchedAt) < age ?? TrafficStore.refreshInterval * 3
         else { return nil }
         return estimate.seconds
     }

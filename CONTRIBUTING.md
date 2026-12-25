@@ -4,10 +4,11 @@ Aurora is meant to be changed. This guide covers how the code is arranged, how t
 
 ## How the code is arranged
 
-Aurora has two parts.
+Aurora has two main parts, and a widget.
 
 - **`Packages/AuroraCore`** holds everything that needs no screen: models, the clients that read the feeds, and the logic behind each tile (sorting rides, grouping events into days, deciding when it is night). It builds on Linux as well as on Apple platforms, so its tests run anywhere.
 - **`App`** is the SwiftUI app. It turns AuroraCore's models into screens and talks to the parts of iPadOS that AuroraCore cannot, such as the calendar.
+- **`AuroraWidgets`** is the starred waits widget, an extension that runs on its own while the app is closed. What it has in common with the app is in **`Shared`**, which is built into both, so code there can't use anything an extension may not, such as `UIApplication.shared`. The two leave files for each other in the folder `Shared/SharedFolder.swift` finds.
 
 When you add behavior, put the logic in AuroraCore with a test and keep the view thin. A rule such as "rides that are down sort below rides that are running" belongs in AuroraCore. How a row looks belongs in the app.
 
@@ -71,7 +72,7 @@ A module's own options need a home in `HubSettings` (in AuroraCore). Give every 
 
 ## Adding a Siri question
 
-Siri questions live in `App/Siri`. Write the sentence Siri speaks as a function in `SpokenAnswers` (in AuroraCore), with a test, then add an `AppIntent` that calls it and a phrase in `AuroraShortcuts`. Every phrase must contain `\(.applicationName)`. Siri can ask while Aurora is closed, so read data fresh through `SiriData` rather than from the running app.
+Siri questions live in `App/Siri`. Write the sentence Siri speaks as a function in `SpokenAnswers` (in AuroraCore), with a test, then add an `AppIntent` that calls it and a phrase in `AuroraShortcuts`. Every phrase must contain `\(.applicationName)`. Siri can ask while Aurora is closed, so read data fresh through `SiriData` rather than from the running app. An app can have ten shortcuts at most, and Aurora has ten, so a new question needs to take the place of one of them or become another phrase of one.
 
 ## Adding to the morning briefing
 
@@ -97,22 +98,23 @@ How strong each color's wash can be, and how deep or light its ink must be, is w
 
 - **Run the tests** before you open a pull request: `swift test --package-path Packages/AuroraCore` for the logic, and Command-U in Xcode for the smoke test that opens every screen. If you add a screen, add a visit to it in `AppUITests/SmokeTests.swift`.
 - **The smoke test on GitHub runs when it is asked for.** It takes a Mac most of half an hour to open every screen on both devices, so it does not run on every push. It runs for pushes to main, from the Actions tab, and for a push to another branch whose commit message asks for it. The comment at the top of `.github/workflows/ui-smoke.yml` lists what a commit message can ask for: one device, an Intel Mac, only some of the tests, or a trace of a screen that stops responding. Command-U on your own Mac is quicker.
-- **Be a good guest of the feeds.** They are free community services. Do not refresh faster than the existing modules do (two minutes for waits, fifteen for weather), and keep the backoff after failures. The rain radar fetches each map tile once and keeps it, because RainViewer's free service allows about a hundred requests a minute; keep it that way. Queue-Times' crowd calendar is read from its web pages, so be gentlest of all with it: twice a day at most, one page at a time, and always credited with a link.
+- **Be a good guest of the feeds.** They are free community services. Do not refresh faster than the existing modules do (two minutes for waits, fifteen for weather, and a quarter of an hour for the widget), and keep the backoff after failures. The rain radar fetches each map tile once and keeps it, because RainViewer's free service allows about a hundred requests a minute; keep it that way. Queue-Times' crowd calendar is read from its web pages, so be gentlest of all with it: twice a day at most, one page at a time, and always credited with a link.
 - **No secrets in the repository.** Aurora needs no API keys. Signing details belong in `Config/Local.xcconfig`, which git ignores.
 - **Original artwork only.** Do not add logos, characters, fonts or imagery that belong to Disney, Universal or anyone else. Park and ride names appear as plain text, to identify them.
 - **Use `.subdued` for secondary text, not `.secondary`.** On a card, `.secondary` disappears inside a scroll view. `SubduedStyle` in `App/Theme/Theme.swift` explains why.
 - **Keep it readable from across the room.** Large type, strong contrast, and touch targets a child can hit. Never rely on color alone: pair it with a number, a word or an icon.
 - **Fit a phone as well as an iPad.** Aurora runs on both, and on an iPad in a narrow window. Read `horizontalSizeClass` for layout (`.compact` is a phone or a narrow window), use `adaptivePadding()` for a screen's margins, and avoid fixed widths that won't fit 350 points. Keep wall-display behaviors behind `hub.isPhone`.
-- **Respect privacy.** No analytics, no accounts, and nothing about a family leaves their iPad. The one exception is the settings backup a family can keep in their own iCloud, which they can switch off.
+- **Respect privacy.** No analytics, no accounts, and nothing about a family leaves their devices. The one exception is their own iCloud, for the settings backup and for what their devices share, and they can switch off either.
+- **Decide what a new setting belongs to.** Most settings belong to the device they are made on. The family, the parks, the starred rides and the ride alerts belong to the family, and are the same on all their devices: `SharedSetup` in AuroraCore holds those, with the rules for putting two devices' copies together. Raise `DeviceSharing.formatVersion` only for a change that older versions would misread.
 - **Keep the emergency page in reach.** It is never dimmed, closed, or covered by the photo frame or the briefing, and it should read clearly from arm's length in every theme.
 
 ## Regenerating the Xcode project
 
-You rarely need to. `Aurora.xcodeproj` points at the `App` folder as a whole, so adding and removing files does not change it. To change the project's structure (a new target, a new package), edit `scripts/generate_project.rb` and run it:
+You rarely need to. `Aurora.xcodeproj` points at the `App`, `Shared` and `AuroraWidgets` folders as a whole, so adding and removing files does not change it. To change the project's structure (a new target, a new package), edit `scripts/generate_project.rb` and run it:
 
 ```sh
 gem install xcodeproj
 ruby scripts/generate_project.rb
 ```
 
-Build settings are plain text in `Config/Aurora.xcconfig`.
+Build settings are plain text in `Config`: `Aurora.xcconfig` for the app, `AuroraWidgets.xcconfig` for the widget, and `Shared.xcconfig` for what both need.

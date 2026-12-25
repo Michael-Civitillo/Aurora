@@ -21,12 +21,13 @@ INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPort
 // On iPhone the board is a list to scroll, which reads best upright.
 INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait
 
-// iCloud backup of the settings. It is off unless Local.xcconfig says
+// iCloud, for a backup of the settings and for sharing the family's setup
+// between their devices. It is off unless Local.xcconfig says
 // AURORA_ICLOUD = YES, because iCloud needs a paid Apple Developer membership
 // and a free Apple ID cannot sign an app that uses it.
 AURORA_ICLOUD = NO
-// The iCloud store the backups go in, under your team. It is the same whatever
-// the bundle prefix, so a copy installed under a new prefix finds the backup.
+// The iCloud store both go in, under your team. It is the same whatever the
+// bundle prefix, so a copy installed under a new prefix finds the backup.
 AURORA_ICLOUD_STORE = aurora.settings
 AURORA_ENTITLEMENTS_YES = Config/AuroraCloud.entitlements
 AURORA_ENTITLEMENTS_NO = Config/Aurora.entitlements

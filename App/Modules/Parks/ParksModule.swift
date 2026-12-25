@@ -98,6 +98,8 @@ final class ParksStore {
     private(set) var tonight: TonightsPick?
     /// The day the family put tonight's pick away, so it stays off the board until tomorrow.
     private var tonightPutAwayOn: LocalDay?
+    /// Where each resort is, by its first followed park.
+    @ObservationIgnored private var resortPlaces: [String: Place] = [:]
     /// Set as the pick's banner is tapped. The parks screen opens on the Tonight tab, then
     /// clears this.
     @ObservationIgnored var opensTonight = false
@@ -513,6 +515,8 @@ final class ParksStore {
         // Before any hours are in, there is nothing to say yet, rather than nothing to go to.
         if parks.contains(where: { schedules[$0.id] != nil }) {
             let live = showtimeLog.restoring(attractions, at: now)
+            // With no home to drive from, the town the weather is for says which parks are near.
+            let home = hub.settings.traffic.home ?? hub.settings.weather.places.first
             let evenings = parks.map { park -> ParkEvening in
                 var evening = ParkEvening(
                     park: park,
@@ -521,6 +525,7 @@ final class ParksStore {
                     queueTimes: queueTimesDays[park.id] ?? [:],
                     // As Aurora opens, the last drives stand in until the new ones are in.
                     drive: hub.liveDrive(to: park.id, within: 2 * 3600),
+                    distance: resortPlaces[park.destinationID].flatMap { resort in home?.distance(to: resort) },
                     forecast: forecastForTonight(at: park),
                     starred: settings.favoriteAttractionIDs,
                     now: now,
@@ -537,6 +542,19 @@ final class ParksStore {
         }
         if pick != tonight {
             tonight = pick
+        }
+    }
+
+    /// Finds where the followed resorts are, for telling the near ones from the far. Each
+    /// is looked up once and kept.
+    private func locateResorts() async {
+        guard !hub.isDemo else { return }
+        var resorts = Set(resortPlaces.keys)
+        let missing = followedParks.filter { resorts.insert($0.destinationID).inserted }
+        guard !missing.isEmpty else { return }
+        for location in await hub.parkLocations.locations(of: missing.map(\.id)) {
+            guard let park = missing.first(where: { $0.id == location.id }) else { continue }
+            resortPlaces[park.destinationID] = location.place
         }
     }
 
@@ -643,11 +661,15 @@ final class ParksStore {
         )
         changeRideWatch { $0.set(alert) }
         hub.deviceSync.alertSet(alert)
-        // A phone goes in a pocket, so the news has to come as a notification. An iPad on
-        // the wall shows it and says it, and asks only when the family wants one there too.
-        if hub.isPhone, !hub.isDemo, hub.settings.parks.notifiesRideAlerts {
-            Task { await hub.notifier.askIfNeeded() }
-        }
+        askToNotify()
+    }
+
+    /// Asks to send notifications, once, when a phone has an alert waiting. A phone goes in a
+    /// pocket, so its news has to come as one. An iPad on the wall shows it and says it, and
+    /// asks only when the family wants a notification there too.
+    private func askToNotify() {
+        guard hub.isPhone, !hub.isDemo, hub.settings.parks.notifiesRideAlerts, !rideWatch.waiting.isEmpty else { return }
+        Task { await hub.notifier.askIfNeeded() }
     }
 
     func removeWaitAlert(rideID: String) {
@@ -657,7 +679,11 @@ final class ParksStore {
 
     /// Takes up the alerts the family set or stopped on another device.
     func takeUpShared(_ alerts: [WaitAlert], at now: Date) {
+        // iCloud can bring them while Aurora is in the background, where the widget may have
+        // sent one off since. What is on disk knows, and what is in memory doesn't.
+        reloadRideWatch()
         changeRideWatch { $0.takeUp(alerts, now: now) }
+        askToNotify()
     }
 
     /// The alerts that went off lately and still belong on the board, newest first.
@@ -713,9 +739,11 @@ final class ParksStore {
     func leaveScreen() {
         guard !hub.isDemo else { return }
         updateWidget()
-        if let widgetSetup, let updatedAt,
+        // Unless the widget has newer ones, as when the feed couldn't be reached from here.
+        if let widgetSetup, let updatedAt, let file = SharedFolder.starredWaitsFile,
+           file.load().map({ $0.updatedAt < updatedAt }) ?? true,
            let waits = StarredWaits.make(widgetSetup, live: Array(live.values), previous: nil, now: updatedAt, homeTimeZone: .current) {
-            try? SharedFolder.starredWaitsFile?.save(waits)
+            try? file.save(waits)
             WidgetCenter.shared.reloadTimelines(ofKind: StarredWaitsState.widgetKind)
         }
         // With other devices to share with, one of them may set an alert while this one is away.
@@ -728,8 +756,9 @@ final class ParksStore {
 
     /// Leaves the widget the starred rides and how to show them, when they have changed.
     private func updateWidget() {
-        // Before the first waits are in, the rides' names and resorts aren't known.
-        guard !hub.isDemo, !live.isEmpty, let file = SharedFolder.widgetSetupFile else { return }
+        // Before the first waits are in, the rides' names and resorts aren't known. With no
+        // parks followed there are none to wait for.
+        guard !hub.isDemo, !live.isEmpty || followedParks.isEmpty, let file = SharedFolder.widgetSetupFile else { return }
         let settings = hub.settings.parks
         let starred = settings.favoriteAttractionIDs
         let listed = RideDirectory.entries(from: Array(live.values), parks: followedParks).filter { starred.contains($0.id) }
@@ -794,6 +823,7 @@ final class ParksStore {
             live = [:]
             problem = nil
             updatedAt = nil
+            updateWidget()
             return .ok
         }
 
@@ -833,6 +863,7 @@ final class ParksStore {
         // is fetched when it opens again.
         guard !Task.isCancelled else { return .failed }
         await refreshSchedulesIfNeeded(for: destinationIDs)
+        await locateResorts()
         updateFeaturedParkDay()
         updateTonight()
         updateWidget()

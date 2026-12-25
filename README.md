@@ -14,14 +14,18 @@ Aurora is free and open source, with no accounts, no server and no analytics. Th
 
 ## Should we go tonight?
 
-Aurora is made for families who live close enough that a park visit gets decided the same afternoon. Everything that decision needs is already on the board.
+Aurora is made for families who live close enough that a park visit gets decided the same afternoon. From 2 PM, the board weighs it all up and says which park, and when to leave: "Tonight's pick: EPCOT. Leave by 7:40 PM."
+
+**Tonight's pick** is the park whose evening comes out best: the time you'd have there after the drive, less the time in line, in the rain and driving home, with more for a night show you can still make and for your starred rides. Tap it to see why, how the other parks compare, and which ones aren't worth it tonight. Leave out the parks you have no passes for in Settings, and put the pick away until tomorrow with a tap. It keeps quiet on a park day, and once it is too late to go.
+
+Everything that goes into it is on the board too.
 
 | You're wondering | Aurora shows |
 |---|---|
 | **Which park is quiet?** | A crowd level for every park you follow: very quiet, quiet, busy or very busy, for today and the two weeks ahead, from [Queue-Times.com](https://queue-times.com)'s crowd calendar. Each day on the family calendar carries one too, so a glance at tomorrow says whether it's a good day to go. |
 | **How long are the lines?** | Live waits for the rides you starred, right on the home board. Open the parks tile for every ride in every park you follow. |
 | **Ride now, or later?** | A better time to ride, shown only when waiting would save real time: "About 40 min around 9 PM". Aurora uses the park's own predictions where it publishes them (Disney's, so far), and otherwise the typical waits it learns for each ride, hour by hour. A ride's screen charts the rest of its day. |
-| **Is the line short yet?** | Pick a wait on a ride's screen, such as 30 minutes, and Aurora tells you when the line gets there, or when a ride that went down is running again. The news goes across the top of the board, and the iPad says it aloud by day: "Slinky Dog Dash at Hollywood Studios is down to a 25 minute wait." |
+| **Is the line short yet?** | Pick a wait on a ride's screen, such as 30 minutes, and Aurora tells you when the line gets there, or when a ride that went down is running again. The news goes across the top of the board, and the iPad says it aloud by day: "Slinky Dog Dash at Hollywood Studios is down to a 25 minute wait." On an iPhone it comes as a notification, [though it can come late](#on-the-wall-and-in-your-pocket). |
 | **How's the drive?** | Live drive times from home to each park, with traffic from Apple Maps. Each drive is green, yellow or red by how much slower than usual it is, and its full screen draws the route. |
 | **Will it rain on us?** | The hours ahead, an animated rain radar of the last hour, and a tip for the day, such as "Storms likely. Plan some indoor time." On a park day, the forecast is the park's own. |
 | **How late is it open? When are the fireworks?** | Today's hours for each park, and one list of today's parades and fireworks across all of them. The shows of a holiday party or other ticketed event are kept apart. |
@@ -58,6 +62,7 @@ The parks are one part of the week. The same board runs the rest of it.
 
 Siri answers out loud, even when Aurora isn't on screen, which helps when your hands are full:
 
+- "Which park should we go to tonight in Aurora?"
 - "What's the wait for Slinky Dog Dash in Aurora?"
 - "How long is the drive to Magic Kingdom in Aurora?"
 - "When does Magic Kingdom close in Aurora?"
@@ -76,12 +81,15 @@ The board turns to portrait on the iPad and stacks into a list on the iPhone.
 
 - **A board you arrange.** A clock, the date, and one tile per feature, each washed in its own color, on a slowly shifting northern-lights sky. Touch and hold a tile to arrange the board: drag tiles to new places, and drag the bars between them to make them bigger or smaller. Switch tiles on and off, pick a theme, and choose units and a 12 or 24 hour clock. Tiles stay quiet about when they last updated unless the data is old or something went wrong.
 - **Hub mode.** Keeps the screen awake, dims it at night, and returns to the home board when nobody is using it.
-- **On iPhone too.** The tiles stack in a list to scroll, pulled down to refresh. Touch and hold a tile to put the list in order and choose how tall each tile is. Each screen fits a phone and opens as a sheet that a swipe closes, drive times start from wherever the phone is, and on the emergency page a number calls straight from the phone. The parts that make an iPad a wall display stay on the iPad: keeping the screen awake, dimming at night, the photo frame, and reading the briefing and ride alerts aloud by themselves. Each device keeps its own settings.
+- **On iPhone too.** The tiles stack in a list to scroll, pulled down to refresh. Touch and hold a tile to put the list in order and choose how tall each tile is. Each screen fits a phone and opens as a sheet that a swipe closes, drive times start from wherever the phone is, and on the emergency page a number calls straight from the phone. The parts that make an iPad a wall display stay on the iPad: keeping the screen awake, dimming at night, the photo frame, and reading the briefing and ride alerts aloud by themselves.
+- **Waits on your Lock Screen.** A widget shows your starred rides' waits on the Lock Screen or the Home Screen, with that park's rides first on a park day. It asks for new waits about every quarter of an hour while the parks are open, says when they are from, and has an arrow to ask right now.
+- **Ride alerts in your pocket.** On an iPhone, a ride alert comes as a notification while Aurora isn't open. Aurora has no server to send one, so the phone has to look for itself, and iOS decides when it may. The news can come late, by an hour or more at times. The widget looks each time it refreshes, which Apple puts at every 15 to 60 minutes, so adding it helps. While Aurora is open, it looks every two minutes.
+- **Set up once.** Built with iCloud, Aurora shares your family, the parks you follow, your starred rides and your ride alerts with every iPad and iPhone signed in to the same iCloud account. Star a ride on the phone and it is on the wall, and an alert set on the iPad goes off on the phone at the park. The board's layout, photos, linked calendars, the emergency page and the rest stay with each device. It is optional, like the backup, and has a switch in Settings.
 - **iCloud backup.** Built with iCloud, Aurora keeps a copy of its settings in your own iCloud and updates it whenever something changes. Install Aurora again, or on a new iPad signed in to the same iCloud account, and the setup comes back by itself. An iPad and an iPhone each keep a backup of their own. It is optional and needs the paid Apple Developer Program; [Get Aurora](#get-aurora) has the one line that switches it on.
 
 ## Your family's details stay home
 
-Aurora has no accounts, no server and no analytics. Settings stay on the device, and calendar events and photos never leave it. If you build Aurora with iCloud backup, a copy of the settings, the emergency page's details among them, is kept in your own iCloud account and nowhere else; a switch in Settings turns that off. The start of each drive goes only to Apple Maps. [Where the data comes from](#where-the-data-comes-from) lists every service Aurora reads.
+Aurora has no accounts, no server and no analytics. Settings stay on the device, and calendar events and photos never leave it. If you build Aurora with iCloud, a copy of the settings, the emergency page's details among them, is kept in your own iCloud account and nowhere else, and so are the names, parks and rides your devices share; two switches in Settings turn those off. The start of each drive goes only to Apple Maps. [Where the data comes from](#where-the-data-comes-from) lists every service Aurora reads.
 
 ## Get Aurora
 
@@ -96,14 +104,14 @@ You need:
 Steps:
 
 1. Clone this repository and open `Aurora.xcodeproj`.
-2. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`. Fill in your Apple team ID and a bundle prefix of your own, such as `com.yourname`. Git ignores this file, so your details stay on your Mac.
+2. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`. Fill in your Apple team ID and a bundle prefix of your own, such as `com.yourname`. Git ignores this file, so your details stay on your Mac. Aurora and its widget share a folder through an app group named after the prefix, which Xcode registers with your team the first time you build.
 3. Connect the iPad or iPhone, choose it as the run destination, and press Run. To try it without one, choose an iPad or iPhone simulator instead.
 
 Installing again updates the app and keeps your setup, as long as `Config/Local.xcconfig` holds the same team and bundle prefix. That file is not in the repository, so keep a copy of it for the next time you clone. With a different prefix, the iPad gets a second, empty copy of Aurora beside the first.
 
-**Back up your setup to iCloud.** With the paid Apple Developer Program, add the line `AURORA_ICLOUD = YES` to `Config/Local.xcconfig` and install again. Aurora then saves its settings to your own iCloud, and a new install on a device signed in to the same iCloud account takes them up by itself, even under a different bundle prefix. Calendar and photo access are asked for again, since iPadOS keeps those per app. A free Apple ID cannot sign an app that uses iCloud, so leave the line out with one.
+**Back up your setup to iCloud, and share it between devices.** With the paid Apple Developer Program, add the line `AURORA_ICLOUD = YES` to `Config/Local.xcconfig` and install again, on each device. Aurora then shares the family, parks, starred rides and ride alerts between them, and saves its settings to your own iCloud, so a new install on a device signed in to the same iCloud account takes them up by itself, even under a different bundle prefix. Calendar and photo access are asked for again, since iPadOS keeps those per app. A free Apple ID cannot sign an app that uses iCloud, so leave the line out with one.
 
-**Try it before setting anything up.** Launch with the demo family to see a full board: in Xcode choose Product → Scheme → Edit Scheme, select Run, and add `-AuroraDemo YES` under Arguments Passed On Launch. Demo mode uses made-up events, made-up typical waits and its own throwaway settings. Weather and waits stay live. Add `-AuroraDemoParkDay YES` as well to move the demo family's Magic Kingdom day to today. Add `-AuroraDemoPhoto YES` to give Mom a sample photo in place of her emoji, and `-AuroraDemoRideAlert YES` to show a ride alert that has just gone off.
+**Try it before setting anything up.** Launch with the demo family to see a full board: in Xcode choose Product → Scheme → Edit Scheme, select Run, and add `-AuroraDemo YES` under Arguments Passed On Launch. Demo mode uses made-up events, made-up typical waits and its own throwaway settings. Weather and waits stay live. Add `-AuroraDemoParkDay YES` as well to move the demo family's Magic Kingdom day to today. Add `-AuroraDemoTonight YES` to show a sample of tonight's pick at any hour, `-AuroraDemoPhoto YES` to give Mom a sample photo in place of her emoji, and `-AuroraDemoRideAlert YES` to show a ride alert that has just gone off.
 
 Aurora is open source so that other families can run it and reshape it. Version 1.0 is the first release, and it is a young project, so expect some rough edges and please [report them](https://github.com/Michael-Civitillo/Aurora/issues). [CHANGELOG.md](CHANGELOG.md) lists what each version brings.
 
@@ -119,7 +127,7 @@ Do as much or as little as you like. A tile you haven't set up can be switched o
 
 ### For the parks
 
-3. **Parks.** Open the parks tile and star the rides your family cares about. To follow other parks, tap the gear, then **Parks**. To hear when a line gets short, open a ride and pick a wait under **Ride alert**.
+3. **Parks.** Open the parks tile and star the rides your family cares about. To follow other parks, tap the gear, then **Parks**. To hear when a line gets short, open a ride and pick a wait under **Ride alert**. If you don't have passes to all of them, choose the **Parks to pick from** for tonight's pick on the same page, and **Waits widget** there has the steps to add the widget.
 4. **Traffic.** Tap **Use This iPad's Location** on the traffic tile, or choose an address instead: tap the gear, then **Traffic**.
 5. **Weather.** Tap the gear, then **Weather**, and add your town. The first place in the list is the one on the home board.
 6. **Park days.** Put the visit on the calendar, named for the park, as an all-day event or one that lasts three hours or more: "Magic Kingdom day", "EPCOT with Grandma", "🎢 Epic Universe". Shorter events, such as a dining reservation, do not count.
@@ -141,7 +149,7 @@ Do as much or as little as you like. A tile you haven't set up can be switched o
 | Data | Source | Notes |
 |---|---|---|
 | Ride waits, park hours and show times | [ThemeParks.wiki](https://themeparks.wiki) | A free community project. The numbers are unofficial, and can lag or be wrong. Show times cover today only: Disney lists the whole day, and Universal posts its times in the morning. |
-| Weather | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, licensed CC BY 4.0. No key needed. On a park day, also the forecast at the park. |
+| Weather | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use, licensed CC BY 4.0. No key needed. On a park day, also the forecast at the park, and from noon on other days, one for each resort for tonight's pick. |
 | Weather warnings | [National Weather Service](https://www.weather.gov/documentation/services-web-api) | Free and public, for the United States and its territories. |
 | Drive times | Apple Maps, through MapKit | Live traffic. The start of each drive, this iPad's location or an address you choose, goes only to Apple Maps. |
 | Rain radar | [RainViewer](https://www.rainviewer.com/api.html) | Free for personal and educational use, with credit. The free maps cover the last two hours and stop at a regional zoom, so Aurora enlarges them for closer views. |
@@ -162,6 +170,8 @@ Aurora is meant to be changed. Its logic is covered by unit tests, and a smoke t
 | Path | Contents |
 |---|---|
 | `App/` | The app for iPad and iPhone, written in SwiftUI. Each feature lives in its own folder under `App/Modules`. |
+| `AuroraWidgets/` | The starred waits widget. |
+| `Shared/` | What the app and the widget both use: the folder they share, notifications, and the widget's drawing. |
 | `AppUITests/` | A smoke test that launches the app with the demo family and opens every screen. |
 | `Packages/AuroraCore/` | Models, feed clients and logic with no user interface. It builds on macOS, iOS and Linux, and holds the unit tests. |
 | `Config/` | Build settings as text. `Local.xcconfig` holds your signing details and is not committed. |
@@ -182,6 +192,7 @@ swift run --package-path Packages/AuroraCore aurora waits "Magic Kingdom"
 swift run --package-path Packages/AuroraCore aurora hours
 swift run --package-path Packages/AuroraCore aurora shows "Magic Kingdom"
 swift run --package-path Packages/AuroraCore aurora crowds "Magic Kingdom"
+swift run --package-path Packages/AuroraCore aurora tonight
 swift run --package-path Packages/AuroraCore aurora weather Orlando
 swift run --package-path Packages/AuroraCore aurora alerts Orlando
 ```

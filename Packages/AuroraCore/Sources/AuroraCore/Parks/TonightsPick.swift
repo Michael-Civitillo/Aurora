@@ -20,6 +20,9 @@ public struct ParkEvening: Hashable, Sendable {
     public var crowd: CrowdLevel?
     /// The drive there right now, with traffic, in seconds.
     public var drive: TimeInterval?
+    /// How far the park is from home as the crow flies, in meters, which tells a park down
+    /// the road from one a flight away when there is no drive to go by.
+    public var distance: Double?
     /// The hours ahead at the park, or nil without a forecast.
     public var forecast: [HourlyWeather]?
     /// Today's parades, fireworks and evening shows that need no separate ticket.
@@ -34,6 +37,7 @@ public struct ParkEvening: Hashable, Sendable {
         averageWait: Int? = nil,
         crowd: CrowdLevel? = nil,
         drive: TimeInterval? = nil,
+        distance: Double? = nil,
         forecast: [HourlyWeather]? = nil,
         shows: [ShowTimes] = [],
         starredRidesOpen: Int = 0,
@@ -44,6 +48,7 @@ public struct ParkEvening: Hashable, Sendable {
         self.averageWait = averageWait
         self.crowd = crowd
         self.drive = drive
+        self.distance = distance
         self.forecast = forecast
         self.shows = shows
         self.starredRidesOpen = starredRidesOpen
@@ -67,6 +72,7 @@ extension ParkEvening {
         attractions: [LiveAttraction],
         queueTimes: [LocalDay: QueueTimesDay] = [:],
         drive: TimeInterval? = nil,
+        distance: Double? = nil,
         forecast: [HourlyWeather]? = nil,
         starred: Set<String> = [],
         now: Date,
@@ -91,6 +97,7 @@ extension ParkEvening {
             averageWait: ParkBoard.pulse(for: park.id, in: attractions).averageWait,
             crowd: crowd?.level,
             drive: drive,
+            distance: distance,
             forecast: forecast,
             shows: lineup.regular,
             starredRidesOpen: attractions.filter { $0.parkID == park.id && $0.status == .operating && starred.contains($0.id) }.count,
@@ -175,7 +182,7 @@ public struct TonightsPick: Hashable, Sendable {
         case closesTooSoon(Date)
         /// The drive is longer than two hours.
         case tooFar(TimeInterval)
-        /// Aurora knows no drive there and it is on another clock, so it isn't near.
+        /// Aurora knows no drive there, and it is far off or on another clock.
         case noDrive
     }
 
@@ -224,6 +231,8 @@ public struct TonightsPick: Hashable, Sendable {
     static let longestVisit: TimeInterval = 4 * 3600
     /// Farther than this is a trip, not an evening.
     static let longestDrive: TimeInterval = 2 * 3600
+    /// With no drive to go by, a park beyond this many meters, about 95 miles, is too far.
+    static let farthestWithNoDrive = 150_000.0
     /// How many lines a family stands in of an evening.
     static let ridesPerEvening = 3
     /// What a night show, and each starred ride that is running, adds in minutes.
@@ -243,7 +252,7 @@ public struct TonightsPick: Hashable, Sendable {
     /// far away as the farthest that is, so it is neither favored nor left out.
     ///
     /// - Parameter homeTimeZone: The clock at home. With no drive to go by, a park on
-    ///   another clock is taken to be too far away.
+    ///   another clock is taken to be too far away, as is one known to be far off.
     public static func make(from evenings: [ParkEvening], at now: Date, homeTimeZone: TimeZone) -> TonightsPick {
         let farthest = evenings.compactMap(\.drive).filter { $0 <= longestDrive }.max() ?? 0
         var options: [(order: Int, option: Option)] = []
@@ -275,7 +284,7 @@ public struct TonightsPick: Hashable, Sendable {
         let zone = evening.timeZone
         if let drive = evening.drive {
             guard drive <= longestDrive else { return .failure(NotTonight(drawback: .tooFar(drive))) }
-        } else if zone.secondsFromGMT(for: now) != homeTimeZone.secondsFromGMT(for: now) {
+        } else if zone.secondsFromGMT(for: now) != homeTimeZone.secondsFromGMT(for: now) || (evening.distance ?? 0) > farthestWithNoDrive {
             return .failure(NotTonight(drawback: .noDrive))
         }
         let drive = evening.drive ?? assumedDrive

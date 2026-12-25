@@ -222,6 +222,23 @@ private let luminous = ShowTimes(name: "Luminous The Symphony of Us", times: [at
         #expect(found.passedOver.map(\.drawback) == [.noDrive])
     }
 
+    @Test func withNoDrivesAParkAFlightAwayIsFarOnTheSameClock() {
+        // A family in New York that follows the Orlando parks shares their clock.
+        let newYorkCity = Place(name: "New York", latitude: 40.7128, longitude: -74.0060)
+        #expect((1_490_000..<1_530_000).contains(newYorkCity.distance(to: .orlando)))
+        #expect(Place.orlando.distance(to: .orlando) == 0)
+        var epcot = evening("EPCOT", drive: nil)
+        epcot.distance = newYorkCity.distance(to: .orlando)
+        #expect(pick([epcot]).passedOver.map(\.drawback) == [.noDrive])
+        // Half an hour down the road, it is an evening out.
+        epcot.distance = 30_000
+        #expect(pick([epcot]).best?.park.name == "EPCOT")
+        // A drive Apple Maps knows says more than the distance does.
+        epcot.distance = 200_000
+        epcot.drive = 100 * 60
+        #expect(pick([epcot]).best?.park.name == "EPCOT")
+    }
+
     @Test func aParkWithNoHoursIsPassedOver() {
         let found = pick([evening("Closed", closes: nil), evening("EPCOT")])
         #expect(names(found) == ["EPCOT"])

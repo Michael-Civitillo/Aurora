@@ -237,8 +237,8 @@ struct TonightView: View {
     }
 
     private func pills(_ option: TonightsPick.Option) -> [PillContent] {
-        let clock = { (date: Date) in ClockText.time(date, style: style, in: option.timeZone) }
-        var pills = [PillContent(text: "Open until \(clock(option.closes))", symbol: "clock.fill", color: Color(PaletteColor.mint))]
+        let closes = ClockText.time(option.closes, style: style, in: option.timeZone)
+        var pills = [PillContent(text: "Open until \(closes)", symbol: "clock.fill", color: Color(PaletteColor.mint))]
         if let wait = option.averageWait {
             let band = hub.settings.parks.thresholds.band(forMinutes: wait)
             pills.append(PillContent(text: "\(wait) min average wait", symbol: "person.3.fill", color: band.color))
@@ -252,9 +252,6 @@ struct TonightView: View {
         if let rain = TonightText.rain(option, style: style) {
             let isDry = option.rain?.isEmpty ?? true
             pills.append(PillContent(text: rain, symbol: isDry ? "sun.max.fill" : "cloud.rain.fill", color: Color(isDry ? PaletteColor.sunshine : .ocean)))
-        }
-        if let show = option.show {
-            pills.append(PillContent(text: "\(show.name) \(clock(show.time))", symbol: "sparkles", color: Color(PaletteColor.grape)))
         }
         return pills
     }

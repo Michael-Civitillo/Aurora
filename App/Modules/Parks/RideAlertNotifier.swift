@@ -34,10 +34,10 @@ final class RideAlertNotifier: NSObject {
         permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
-    /// Shows the system's question, unless it has been answered already.
+    /// Shows the system's question, unless it has been answered already or nobody is looking.
     func askIfNeeded() async {
         await refresh()
-        guard permission == .notDetermined else { return }
+        guard permission == .notDetermined, UIApplication.shared.applicationState == .active else { return }
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         await refresh()
     }

@@ -551,10 +551,7 @@ final class SmokeTests: XCTestCase {
         record("82-ride-alert-dismissed")
 
         // Settings: the alerts, and the page about the widget with its preview
-        app.buttons["Settings"].tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
-        tap("Parks")
-        XCTAssertTrue(app.navigationBars["Parks"].waitForExistence(timeout: 10), "The Parks page did not open")
+        openSettings(page: "Parks")
         openWidgetPage()
         record("83-ride-alert-widget")
     }
@@ -591,10 +588,7 @@ final class SmokeTests: XCTestCase {
 
         // Settings: the parks it picks from
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the home board from parks")
-        app.buttons["Settings"].tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
-        tap("Parks")
-        XCTAssertTrue(app.navigationBars["Parks"].waitForExistence(timeout: 10), "The Parks page did not open")
+        openSettings(page: "Parks")
         let parksToPick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Parks to pick from")).firstMatch
         scrollIntoView(parksToPick)
         XCTAssertTrue(parksToPick.exists, "The Parks page has no choice of parks to pick from")
@@ -867,17 +861,25 @@ final class SmokeTests: XCTestCase {
         tap("Home")
 
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the board from parks")
-        app.buttons["Settings"].tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
-        let parks = app.navigationBars["Settings"].exists ? app.collectionViews.buttons["Parks"].firstMatch : app.buttons["Parks"].firstMatch
-        scrollIntoView(parks)
-        parks.tap()
-        XCTAssertTrue(app.navigationBars["Parks"].waitForExistence(timeout: 10), "The Parks page did not open")
+        openSettings(page: "Parks")
         openWidgetPage()
         record("97-phone-widget")
     }
 
     // MARK: Helpers
+
+    /// Opens one of Settings' pages from the board. Its row can be below the fold, where the
+    /// board behind the sheet has something of the same name.
+    @MainActor
+    private func openSettings(page: String) {
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
+        let row = app.collectionViews.buttons[page].firstMatch
+        scrollIntoView(row)
+        XCTAssertTrue(row.exists, "Settings has no \(page) page")
+        row.tap()
+        XCTAssertTrue(app.navigationBars[page].waitForExistence(timeout: 10), "The \(page) page did not open")
+    }
 
     /// From Settings' Parks page, opens the page about the starred waits widget.
     @MainActor
