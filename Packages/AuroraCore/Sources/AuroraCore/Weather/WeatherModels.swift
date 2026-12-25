@@ -356,9 +356,14 @@ public struct WeatherTip: Identifiable, Hashable, Sendable {
 
 public enum WeatherAdvice {
     /// Up to three tips for the day, most useful first.
-    public static func tips(for day: DailyWeather) -> [WeatherTip] {
+    ///
+    /// - Parameter staysDry: True when no rain is expected in the hours that matter, such as
+    ///   those a park is open, though the day as a whole has some. Rain is left out then.
+    public static func tips(for day: DailyWeather, staysDry: Bool = false) -> [WeatherTip] {
         var tips: [WeatherTip] = []
-        if day.condition == .thunderstorm || day.condition == .thunderstormWithHail {
+        if staysDry {
+            // Nothing to say about rain.
+        } else if day.condition == .thunderstorm || day.condition == .thunderstormWithHail {
             tips.append(WeatherTip(symbol: "cloud.bolt.fill", text: "Storms likely. Plan some indoor time."))
         } else if (day.precipitationChance ?? 0) >= 50 || day.condition.isWet {
             tips.append(WeatherTip(symbol: "umbrella.fill", text: "Bring an umbrella."))

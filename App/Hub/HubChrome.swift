@@ -247,6 +247,18 @@ extension View {
     }
 }
 
+extension View {
+    /// The capsule behind each choice in a row of them, such as the parks' tabs: frosted, and
+    /// filled with color on the one that is picked. The color goes over the frost rather than
+    /// in its place, so the capsule doesn't blink out for a moment between the two.
+    func choiceCapsule(isPicked: Bool, color: PaletteColor = .grape) -> some View {
+        background {
+            Capsule().fill(.regularMaterial)
+            Capsule().fill(Color(color)).opacity(isPicked ? 1 : 0)
+        }
+    }
+}
+
 /// Lays its views out in a row, moving to a new line when the row is full, as words
 /// wrap in a sentence. Rows of pills use it, so they fit a phone as well as an iPad.
 struct FlowLayout: Layout {

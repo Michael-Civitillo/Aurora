@@ -853,13 +853,7 @@ private struct PersonChip: View {
             .padding(.trailing, 14)
             .frame(height: 44)
             .foregroundStyle(textColor)
-            .background {
-                if isSelected {
-                    Capsule().fill(Color(color))
-                } else {
-                    Capsule().fill(.regularMaterial)
-                }
-            }
+            .choiceCapsule(isPicked: isSelected, color: color)
             .overlay {
                 Capsule().strokeBorder(isSelected ? Color.white.opacity(0.6) : Color(color).opacity(0.7), lineWidth: 1.5)
             }

@@ -548,7 +548,7 @@ struct ParksDetailView: View {
             .font(.headline)
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
-            .background(selection == id ? AnyShapeStyle(Color(PaletteColor.grape)) : AnyShapeStyle(Material.regular), in: Capsule())
+            .choiceCapsule(isPicked: selection == id)
             .foregroundStyle(selection == id ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)

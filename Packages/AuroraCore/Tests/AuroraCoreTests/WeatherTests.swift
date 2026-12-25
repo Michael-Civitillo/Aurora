@@ -171,4 +171,13 @@ private func orlandoReport() throws -> WeatherReport {
         let freezing = DailyWeather(day: days[0].day, highC: 4, lowC: -3, condition: .clear)
         #expect(WeatherAdvice.tips(for: freezing).map(\.text) == ["Bundle up. It stays cold."])
     }
+
+    @Test func tipsLeaveOutRainThatMissesTheHoursThatMatter() throws {
+        let days = try orlandoReport().daily
+        // Rain or storms on the day, but none while the park is open.
+        #expect(WeatherAdvice.tips(for: days[1], staysDry: true).isEmpty)
+        #expect(!WeatherAdvice.tips(for: days[2], staysDry: true).contains { $0.text.contains("Storms") })
+        // The rest of the advice stands.
+        #expect(WeatherAdvice.tips(for: days[4], staysDry: true) == WeatherAdvice.tips(for: days[4]))
+    }
 }
