@@ -80,6 +80,14 @@ public struct RideWatch: Hashable, Codable, Sendable {
         putAwayIDs = Set(fired.filter { putAwayIDs.contains($0.id) || !$0.isShown(at: now) }.map(\.id))
     }
 
+    /// Lines the alerts up with the ones the family's devices share. One that went off here
+    /// stays done, though it may still be waiting on a device that hasn't seen the wait.
+    public mutating func takeUp(_ shared: [WaitAlert], now: Date) {
+        waiting = shared.filter { alert in
+            now < alert.expires && !fired.contains { $0.alert.rideID == alert.rideID && $0.alert.setAt == alert.setAt }
+        }
+    }
+
     // MARK: On the board
 
     /// The news that still belongs on the board, newest first.

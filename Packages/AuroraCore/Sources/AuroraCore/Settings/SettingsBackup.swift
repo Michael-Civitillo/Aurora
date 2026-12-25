@@ -1,22 +1,29 @@
 import Foundation
 
-/// Whether a copy of the settings is kept in the family's own iCloud.
+/// What Aurora keeps in the family's own iCloud. Only a copy of Aurora built with iCloud
+/// can, so none of this changes anything in a copy built without it.
 public struct BackupSettings: Hashable, Codable, Sendable {
-    /// Save the settings to iCloud whenever they change. Only a copy of Aurora built
-    /// with iCloud can, so this changes nothing in a copy built without it.
+    /// Save a copy of the settings to iCloud whenever they change.
     public var savesToICloud: Bool
+    /// Share the family, parks, starred rides and ride alerts with Aurora on the family's
+    /// other devices. See `SharedSetup`.
+    public var sharesWithDevices: Bool
 
-    public init(savesToICloud: Bool = true) {
+    /// - Parameter sharesWithDevices: The same as `savesToICloud` unless given, so a family
+    ///   that kept its settings out of iCloud before Aurora could share them still does.
+    public init(savesToICloud: Bool = true, sharesWithDevices: Bool? = nil) {
         self.savesToICloud = savesToICloud
+        self.sharesWithDevices = sharesWithDevices ?? savesToICloud
     }
 
     enum CodingKeys: String, CodingKey {
-        case savesToICloud
+        case savesToICloud, sharesWithDevices
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         savesToICloud = container.value(.savesToICloud, default: true)
+        sharesWithDevices = container.value(.sharesWithDevices, default: savesToICloud)
     }
 }
 
