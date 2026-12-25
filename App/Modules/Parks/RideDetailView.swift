@@ -246,7 +246,8 @@ private struct ForecastChart: View {
             if let first = points.first?.time, let last = points.last?.time,
                now >= first.addingTimeInterval(-3600), now <= last.addingTimeInterval(3600) {
                 RuleMark(x: .value("Now", now))
-                    .foregroundStyle(.white.opacity(0.8))
+                    // White on a dark theme and black on a light one, where white can't be seen.
+                    .foregroundStyle(Color.primary.opacity(0.7))
                     .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 4]))
                     .annotation(position: .top, alignment: .leading) {
                         Text("Now")
@@ -276,6 +277,9 @@ private struct ForecastChart: View {
         }
         // Room at each end, so the first and last hour labels are not cut off.
         .chartXScale(range: .plotDimension(startPadding: 8, endPadding: 24))
+        // Room above, for "Now" and the star, which stand over the bars and would
+        // otherwise run into the chart's title.
+        .padding(.top, 16)
         .environment(\.timeZone, zone)
         .accessibilityLabel("Waits by hour")
     }
