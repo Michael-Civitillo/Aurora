@@ -130,6 +130,7 @@ struct AlertBanner: View {
 struct AlertList: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.stacksForText) private var isStacked
     let alerts: [WeatherAlert]
     let timeZone: TimeZone
     let now: Date
@@ -139,17 +140,19 @@ struct AlertList: View {
             VStack(alignment: .leading, spacing: 18) {
                 ForEach(alerts) { alert in
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 12) {
+                        BadgeRow(spacing: 12) {
                             Image(systemName: alert.kind.symbol)
                                 .font(.title2.weight(.bold))
                                 .foregroundStyle(alert.severity.color)
                                 .frame(minWidth: 36)
+                        } words: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(alert.event)
                                     .font(.title3.weight(.bold))
-                                Text([AlertText.timing(of: alert, now: now, timeZone: timeZone, style: hub.settings.timeStyle), alert.area]
-                                    .compactMap { $0 }
-                                    .joined(separator: "  ·  "))
+                                Text(FactLine.text(
+                                    [AlertText.timing(of: alert, now: now, timeZone: timeZone, style: hub.settings.timeStyle), alert.area].compactMap { $0 },
+                                    isStacked: isStacked
+                                ))
                                     .font(.subheadline)
                                     .foregroundStyle(.subdued)
                                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)

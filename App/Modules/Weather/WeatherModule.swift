@@ -479,13 +479,20 @@ struct HourStrip: View {
 }
 
 struct TipList: View {
+    /// As wide as the widest symbol, so the words line up under each other.
+    @ScaledMetric(relativeTo: .subheadline) private var symbolWidth: CGFloat = 22
     let tips: [WeatherTip]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(tips) { tip in
-                Label(tip.text, systemImage: tip.symbol)
-                    .font(.subheadline.weight(.semibold))
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: tip.symbol)
+                        .frame(width: symbolWidth)
+                        .accessibilityHidden(true)
+                    Text(tip.text)
+                }
+                .font(.subheadline.weight(.semibold))
             }
         }
     }

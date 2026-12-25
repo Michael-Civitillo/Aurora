@@ -222,6 +222,12 @@ func instant(_ secondsSinceEpoch: TimeInterval) -> Date {
         text.split(separator: " ").map(String.init)
     }
 
+    @Test func theLargestTextGetsALineForEachFact() {
+        #expect(FactLine.text(["28 mi", "there by 4:47 PM"], isStacked: true) == "28 mi\nthere by 4:47 PM")
+        #expect(FactLine.text(["All day"], isStacked: true) == "All day")
+        #expect(FactLine.text([], isStacked: true).isEmpty)
+    }
+
     @Test func factsWrapOnlyBetweenOneAndTheNext() {
         let text = FactLine.text(["22 min average wait", "31 min drive", "No rain expected"])
         // Three pieces, each a whole fact, with the dot at the end of the one before.

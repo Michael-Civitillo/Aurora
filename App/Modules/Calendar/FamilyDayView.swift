@@ -248,6 +248,8 @@ private struct FamilyEventBlock: View {
             Text(event.title)
                 .font(isNarrow ? .subheadline.weight(.semibold) : .headline)
                 .lineLimit(showsTime || isNarrow ? 2 : 1)
+                // A little smaller rather than cut short: a block is as tall as its hours.
+                .minimumScaleFactor(0.75)
             if showsTime {
                 Text(when)
                     .font(.caption.weight(.semibold))

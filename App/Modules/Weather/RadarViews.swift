@@ -30,7 +30,7 @@ final class RadarModel {
 struct RadarCard: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.stacksForText) private var isStacked
     let place: Place
     @State private var model = RadarModel()
     @State private var frameIndex = 0
@@ -41,10 +41,8 @@ struct RadarCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // The largest text leaves a phone no room for the time beside the title. That goes
-            // by the text size and not by what fits, or the heading would jump as the times
-            // go by.
-            let isStacked = typeSize.isAccessibilitySize && sizeClass == .compact
+            // The time goes under the title by the text size, and not by whether it fits, or
+            // the heading would jump as the times go by.
             HStack(spacing: 12) {
                 SectionTitle("Rain radar", symbol: "cloud.rain.fill")
                     .lineLimit(isStacked ? nil : 1)

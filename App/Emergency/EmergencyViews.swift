@@ -349,12 +349,7 @@ private struct BannerContact: View {
                             .opacity(0.85)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    // Text that can't be dialed, such as two numbers, is still shown for the sitter.
-                    // It takes the lines it needs, as a number cut short is no use to anyone.
-                    Text(phone.isEmpty ? "No number" : phone)
-                        .font(.title2.weight(.heavy))
-                        .monospacedDigit()
-                        .fixedSize(horizontal: false, vertical: true)
+                    NumberText(phone: phone, weight: .heavy)
                         .padding(.top, 2)
                 }
                 Spacer(minLength: 8)
@@ -446,11 +441,8 @@ private struct ContactRow: View {
         let canCall = PhoneNumber.dialable(phone) != nil
         // On a phone the number goes under the name, where it has room. So does text longer
         // than any one number.
-        let isStacked = sizeClass == .compact || phone.count > 20
-        // Text that can't be dialed, such as two numbers, is still shown for the sitter.
-        let number = Text(phone.isEmpty ? "No number" : phone)
-            .font(.title2.weight(.bold))
-            .monospacedDigit()
+        let isStacked = sizeClass == .compact || NumberText.isLong(phone)
+        let number = NumberText(phone: phone, weight: .bold)
             .foregroundStyle(canCall ? AnyShapeStyle(.primary) : AnyShapeStyle(.subdued))
         Button(action: onTap) {
             HStack(spacing: 14) {
@@ -463,9 +455,7 @@ private struct ContactRow: View {
                             .foregroundStyle(.subdued)
                     }
                     if isStacked {
-                        // As many lines as it needs: a number cut short is no use to anyone.
                         number
-                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
                     }
                 }
@@ -473,8 +463,6 @@ private struct ContactRow: View {
                 if !isStacked {
                     // The number has its room first, and the name wraps in what is left.
                     number
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
                         .layoutPriority(1)
                 }
                 if canCall {
@@ -498,18 +486,43 @@ private struct ContactRow: View {
     }
 }
 
+/// A phone number in large type. It stays on one line, smaller where it has to be, as a number
+/// broken in two is easily misread. Text that can't be dialed, such as two numbers, is still
+/// shown for the sitter, on as many lines as it needs.
+private struct NumberText: View {
+    let phone: String
+    let weight: Font.Weight
+
+    /// Whether the text is longer than any one number.
+    static func isLong(_ phone: String) -> Bool {
+        phone.count > 20
+    }
+
+    var body: some View {
+        let text = Text(phone.isEmpty ? "No number" : phone)
+            .font(.title2.weight(weight))
+            .monospacedDigit()
+        if Self.isLong(phone) {
+            text
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            text
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+        }
+    }
+}
+
 /// One person's allergies, medicines and notes, on their color.
 private struct HealthCard: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.stacksForText) private var isStacked
     let member: FamilyMember
     let note: HealthNote
 
     var body: some View {
         Group {
-            if typeSize.isAccessibilitySize, sizeClass == .compact {
-                // The largest text needs all of a phone's width, so only the name goes beside
-                // the picture.
+            if isStacked {
+                // Only the name goes beside the picture.
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 16) {
                         picture

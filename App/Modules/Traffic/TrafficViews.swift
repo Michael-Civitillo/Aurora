@@ -51,6 +51,7 @@ struct DriveBadge: View {
 struct DriveRow: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.stacksForText) private var isStacked
     let park: FollowedPark
     let store: TrafficStore
     var isCompact = false
@@ -104,7 +105,10 @@ struct DriveRow: View {
         let arrival = ClockText.time(now.addingTimeInterval(estimate.seconds), style: hub.settings.timeStyle)
         // A phone's row has room for the time, which says enough beside how long the drive is.
         let arrive = sizeClass == .compact ? "there by \(arrival)" : "arrive \(arrival) if you leave now"
-        return FactLine.text([DriveText.distance(estimate.meters, in: hub.settings.units), arrive, delay].compactMap { $0 })
+        return FactLine.text(
+            [DriveText.distance(estimate.meters, in: hub.settings.units), arrive, delay].compactMap { $0 },
+            isStacked: isStacked
+        )
     }
 }
 

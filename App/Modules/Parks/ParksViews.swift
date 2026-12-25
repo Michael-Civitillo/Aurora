@@ -172,6 +172,7 @@ struct WaitBadge: View {
 struct RideRow: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.stacksForText) private var isStacked
     let attraction: LiveAttraction
     let store: ParksStore
     var showsPark = false
@@ -309,7 +310,7 @@ struct RideRow: View {
                 parts.append("Line skip \(price)")
             }
         }
-        return parts.isEmpty ? nil : FactLine.text(parts)
+        return parts.isEmpty ? nil : FactLine.text(parts, isStacked: isStacked)
     }
 
     /// In the park's own time, like the suggestion below it.

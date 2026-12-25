@@ -27,6 +27,8 @@ extension AgendaEvent {
 /// One event on a list: color bar, title, time, and whose it is.
 struct EventRow: View {
     @Environment(HubModel.self) private var hub
+    /// "Now" goes under the words then.
+    @Environment(\.stacksForText) private var isStacked
     let event: AgendaEvent
     /// The day the event is listed under.
     let day: LocalDay
@@ -44,15 +46,19 @@ struct EventRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title)
                     .font(isCompact ? .headline : .title3.weight(.semibold))
-                    .lineLimit(2)
+                    .lineLimit(isStacked ? nil : 2)
                 Text(timeText)
                     .font(.subheadline)
                     .foregroundStyle(.subdued)
                     .lineLimit(detailLines)
+                if isHappeningNow, isStacked {
+                    nowPill
+                        .padding(.top, 4)
+                }
             }
             Spacer(minLength: 0)
-            if isHappeningNow {
-                Pill(text: "Now", color: Color(PaletteColor.mint))
+            if isHappeningNow, !isStacked {
+                nowPill
             }
             if let member {
                 MemberAvatar(member, size: 38, emojiFont: .title3)
@@ -61,6 +67,10 @@ struct EventRow: View {
         }
         .opacity(isOver ? 0.45 : 1)
         .contentShape(Rectangle())
+    }
+
+    private var nowPill: some View {
+        Pill(text: "Now", color: Color(PaletteColor.mint))
     }
 
     private var isHappeningNow: Bool {
@@ -74,7 +84,7 @@ struct EventRow: View {
     private var timeText: String {
         let time = event.isAllDay ? "All day" : event.times(on: day, style: hub.settings.timeStyle)
         let place = event.location.flatMap { $0.isEmpty ? nil : $0 }
-        return FactLine.text([time, place].compactMap { $0 })
+        return FactLine.text([time, place].compactMap { $0 }, isStacked: isStacked)
     }
 }
 

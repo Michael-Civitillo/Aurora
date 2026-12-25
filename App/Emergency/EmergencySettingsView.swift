@@ -193,7 +193,11 @@ struct EmergencySettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.subdued)
                 }
-                if isStacked { number }
+                if isStacked {
+                    number
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
             }
             Spacer()
             if !isStacked { number }

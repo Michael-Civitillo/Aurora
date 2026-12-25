@@ -178,11 +178,17 @@ extension View {
     }
 }
 
-/// A badge with words beside it. At the accessibility text sizes a phone has no room for the
-/// two side by side, so there the badge goes above the words.
+extension EnvironmentValues {
+    /// True at the accessibility text sizes on a phone, or in any window as narrow. Words need
+    /// the whole width there, so what is side by side elsewhere goes one above the other.
+    var stacksForText: Bool {
+        dynamicTypeSize.isAccessibilitySize && horizontalSizeClass == .compact
+    }
+}
+
+/// A badge with words beside it, or above them where the words need the whole width.
 struct BadgeRow<Badge: View, Words: View>: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.stacksForText) private var isStacked
     private let spacing: CGFloat
     private let badge: Badge
     private let words: Words
@@ -194,7 +200,6 @@ struct BadgeRow<Badge: View, Words: View>: View {
     }
 
     var body: some View {
-        let isStacked = typeSize.isAccessibilitySize && sizeClass == .compact
         let layout = isStacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: spacing))

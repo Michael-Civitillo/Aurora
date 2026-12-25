@@ -159,6 +159,7 @@ struct TonightBanner: View {
 struct TonightView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.stacksForText) private var isStacked
     let pick: TonightsPick
     /// Opens a park's own tab.
     let onOpenPark: (String) -> Void
@@ -293,7 +294,7 @@ struct TonightView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(ParkDayFinder.shortName(option.park.name))
                         .font(sizeClass == .compact ? .headline : .title3.weight(.semibold))
-                    Text(FactLine.text(TonightText.facts(option, style: style)))
+                    Text(FactLine.text(TonightText.facts(option, style: style), isStacked: isStacked))
                         .font(.subheadline)
                         .foregroundStyle(.subdued)
                     Text(TonightText.deadline(option, style: style))
