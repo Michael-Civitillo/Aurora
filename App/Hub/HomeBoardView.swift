@@ -131,9 +131,9 @@ private struct Board: View {
         return hub.enabledModules.flatMap { $0.notices(at: now) }
     }
 
-    /// A backup in iCloud to bring back, or word that one was.
+    /// A backup in iCloud to bring back, word that one was, or that the settings are lost.
     private var hasBackupNews: Bool {
-        hub.cloudBackup.offer != nil || hub.cloudBackup.restoredNotice != nil
+        hub.cloudBackup.offer != nil || hub.cloudBackup.restoredNotice != nil || hub.hasStartedOver
     }
 
     private var emptyBoard: some View {

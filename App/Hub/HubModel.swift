@@ -32,6 +32,9 @@ final class HubModel {
     /// keeps on disk can be. `settings` only stands in then, and is never saved over the
     /// family's own. `AuroraApp` makes a new hub as soon as Aurora is on screen.
     let hasUnreadSettings: Bool
+    /// True when the saved settings turned out to be damaged and Aurora began with new ones,
+    /// until the family has been told or has its backup back.
+    private(set) var hasStartedOver = false
 
     /// True when the app was launched with the made-up demo family. See `DemoMode`.
     let isDemo: Bool
@@ -83,6 +86,7 @@ final class HubModel {
         let found = try? chosenStore.read()
         self.hasUnreadSettings = found == nil
         self.settings = found?.settings ?? HubSettings()
+        self.hasStartedOver = found?.wasDamaged == true
         self.calendarService = CalendarService(isDemo: isDemo)
         self.photoLibrary = PhotoLibrary()
         self.cloudBackup = CloudBackup(
@@ -175,6 +179,7 @@ final class HubModel {
         // Photos are not part of a backup, so its people keep the photos they have here.
         copy.family = copy.family.keepingPhotos(from: settings.family) { familyPhotos.isOnDevice($0) }
         isArranging = false
+        hasStartedOver = false
         // A briefing time that has passed today waits for tomorrow.
         briefingChangedAt = Date()
         // Photos of anyone the backup leaves out go, once the backup's settings are saved.
@@ -191,6 +196,11 @@ final class HubModel {
         runningModuleIDs = []
         syncModules()
         calendarService.changed()
+    }
+
+    /// The family knows that the settings were damaged.
+    func dismissStartedOver() {
+        hasStartedOver = false
     }
 
     private func persist() {

@@ -74,7 +74,7 @@ jobs:
     # An Intel Mac takes two or three times as long, and may run a test twice (see below).
     # Each step below has a limit of its own, and together they come to less than this,
     # so tests that run long still leave their results and screenshots behind.
-    timeout-minutes: ${{ (inputs.mac == 'macos-26-intel' || contains(github.event.head_commit.message, '[intel mac]') || contains(github.event.head_commit.message, ' intel]')) && 100 || 75 }}
+    timeout-minutes: ${{ (inputs.mac == 'macos-26-intel' || contains(github.event.head_commit.message, '[intel mac]') || contains(github.event.head_commit.message, ' intel]')) && 140 || 75 }}
     strategy:
       fail-fast: false
       matrix:
@@ -119,7 +119,7 @@ jobs:
           print(f"name={chosen['name']} ({newest.rsplit('.', 1)[-1]})")
           PY
       - name: Run the smoke test
-        timeout-minutes: ${{ (inputs.mac == 'macos-26-intel' || contains(github.event.head_commit.message, '[intel mac]') || contains(github.event.head_commit.message, ' intel]')) && 75 || 50 }}
+        timeout-minutes: ${{ (inputs.mac == 'macos-26-intel' || contains(github.event.head_commit.message, '[intel mac]') || contains(github.event.head_commit.message, ' intel]')) && 115 || 50 }}
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
           MESSAGE: ${{ github.event.head_commit.message }}

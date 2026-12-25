@@ -155,8 +155,9 @@ struct CloudSettingsView: View {
     }
 }
 
-/// On the home board: a backup found after this copy was set up, or word that one
-/// went in by itself. A banner, so it never covers the emergency page.
+/// On the home board: a backup found after this copy was set up, word that one went in by
+/// itself, or that damaged settings were lost with none to replace them. A banner, so it
+/// never covers the emergency page.
 struct BackupBanner: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -165,13 +166,18 @@ struct BackupBanner: View {
 
     var body: some View {
         if let offer = backup.offer {
+            let reason = backup.isOwn(offer) ? "The settings on this \(ThisDevice.name) were damaged. " : ""
+            let when = BackupText.when(offer.savedAt, style: hub.settings.timeStyle)
             card(
                 title: "Bring back your setup?",
-                detail: (backup.isOwn(offer) ? "The settings on this \(ThisDevice.name) were damaged. " : "")
-                    + "iCloud has Aurora's settings from \(BackupText.when(offer.savedAt, style: hub.settings.timeStyle)). Restoring them replaces what is set up here."
+                detail: "\(reason)iCloud has Aurora's settings from \(when). Restoring them replaces what is set up here."
             ) {
-                Button("Not Now") { backup.declineOffer() }
-                    .buttonStyle(.bordered)
+                Button("Not Now") {
+                    backup.declineOffer()
+                    // The offer has said why.
+                    hub.dismissStartedOver()
+                }
+                .buttonStyle(.bordered)
                 Button("Restore") { backup.acceptOffer() }
                     .prominentButtonStyle()
             }
@@ -186,15 +192,31 @@ struct BackupBanner: View {
                 Button("OK") { backup.dismissRestoredNotice() }
                     .prominentButtonStyle()
             }
+        } else if hub.hasStartedOver {
+            card(
+                title: "Aurora had to start over",
+                detail: "The settings on this \(ThisDevice.name) were damaged and can't be read. The damaged file is kept, but Aurora has to be set up again.",
+                symbol: "exclamationmark.triangle.fill",
+                tint: .tangerine
+            ) {
+                Button("OK") { hub.dismissStartedOver() }
+                    .prominentButtonStyle()
+            }
         }
     }
 
-    private func card(title: String, detail: String, @ViewBuilder buttons: () -> some View) -> some View {
+    private func card(
+        title: String,
+        detail: String,
+        symbol: String = "icloud.fill",
+        tint: PaletteColor = .sky,
+        @ViewBuilder buttons: () -> some View
+    ) -> some View {
         let isCompact = sizeClass == .compact
         let layout = isCompact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
         return layout {
             HStack(spacing: 14) {
-                IconChip(symbol: "icloud.fill", tint: .sky, size: 40)
+                IconChip(symbol: symbol, tint: tint, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.title3.weight(.bold))
@@ -211,7 +233,7 @@ struct BackupBanner: View {
         }
         .padding(isCompact ? 16 : 22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .hubCard(tint: .sky)
+        .hubCard(tint: tint)
     }
 }
 
