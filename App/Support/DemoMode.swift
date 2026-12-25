@@ -44,6 +44,13 @@ enum DemoMode {
         return isOn && seconds > 0 ? seconds : nil
     }
 
+    /// Shows the briefing's words without reading them aloud, until Stop is pressed. A Mac
+    /// without a graphics card has too much to do with the voice and its moving waves to
+    /// answer a test as well. Launch with `-AuroraDemoSilent YES` as well as `-AuroraDemo YES`.
+    static var isSilent: Bool {
+        isOn && UserDefaults.standard.bool(forKey: "AuroraDemoSilent")
+    }
+
     /// Shows a made-up pick for tonight, as it would look at 4:30 PM, so the banner and
     /// the Tonight tab can be seen and tested at any hour. Launch with
     /// `-AuroraDemoTonight YES` as well as `-AuroraDemo YES`.

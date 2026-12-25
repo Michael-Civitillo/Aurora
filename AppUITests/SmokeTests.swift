@@ -697,6 +697,11 @@ final class SmokeTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app = XCUIApplication()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoParkDay", "YES"]
+        #if arch(x86_64)
+        // GitHub's Intel Macs can't read the briefing aloud and answer the test in time. The
+        // usual ones do both, so the voice is heard there.
+        app.launchArguments += ["-AuroraDemoSilent", "YES"]
+        #endif
         app.launch()
         noteLaunch("park-day")
 
@@ -976,7 +981,17 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(tile.exists, "The \(title) tile is missing")
         guard tile.exists else { return }
         tile.tap()
-        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The \(title) screen did not open")
+        let home = app.buttons["Home"]
+        #if arch(x86_64)
+        // GitHub's Intel Macs can take so long over a tap that it counts as touching and holding
+        // the tile, which starts arranging the board. The tile then gets another tap.
+        if !home.waitForExistence(timeout: 15), text("Arrange your board").exists {
+            tap("Done")
+            scrollIntoView(tile)
+            tile.tap()
+        }
+        #endif
+        XCTAssertTrue(home.waitForExistence(timeout: 15), "The \(title) screen did not open")
         sleep(2)
     }
 

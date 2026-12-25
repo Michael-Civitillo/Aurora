@@ -58,7 +58,7 @@ struct BriefingOverlay: View {
         Image(systemName: isRideAlert ? "bell.and.waves.left.and.right.fill" : "waveform")
             .font(.title.weight(.bold))
             .foregroundStyle(isRideAlert ? PaletteColor.mint.ink : PaletteColor.grape.ink)
-            .symbolEffect(.variableColor.iterative)
+            .symbolEffect(.variableColor.iterative, isActive: !DemoMode.isSilent)
     }
 
     private var title: some View {

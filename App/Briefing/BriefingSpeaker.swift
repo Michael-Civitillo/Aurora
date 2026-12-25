@@ -38,6 +38,7 @@ final class BriefingSpeaker {
         stop()
         speech = Speech(kind: kind, text: text)
         startedAt = Date()
+        guard !DemoMode.isSilent else { return }
         // Spoken audio plays even with the iPad's sound muted for alerts, and lowers any music.
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
