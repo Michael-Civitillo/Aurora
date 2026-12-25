@@ -37,6 +37,48 @@ enum DemoMode {
         isOn && UserDefaults.standard.bool(forKey: "AuroraDemoRideAlert")
     }
 
+    /// Shows a made-up pick for tonight, as it would look at 4:30 PM, so the banner and
+    /// the Tonight tab can be seen and tested at any hour. Launch with
+    /// `-AuroraDemoTonight YES` as well as `-AuroraDemo YES`.
+    static var showsTonight: Bool {
+        isOn && UserDefaults.standard.bool(forKey: "AuroraDemoTonight")
+    }
+
+    /// Tonight's pick from made-up waits, drives and shows, weighed up as real ones are.
+    static func sampleTonight(today: LocalDay = .today) -> TonightsPick {
+        func at(_ hour: Double) -> Date {
+            today.start(in: .current).addingTimeInterval(hour * 3600)
+        }
+        let dry = (12..<24).map { hour in
+            HourlyWeather(time: at(Double(hour)), temperatureC: 24, precipitationChance: 5, condition: .mostlyClear, isDay: hour < 18)
+        }
+        func evening(_ name: String, closes: Double, wait: Int, crowd: CrowdLevel, drive: Double, show: (name: String, hour: Double)? = nil, starred: Int = 0) -> ParkEvening? {
+            guard let park = ParksSettings.orlandoParks.first(where: { ParkDayFinder.shortName($0.name) == name }) else { return nil }
+            return ParkEvening(
+                park: park,
+                hours: ParkHours(day: today, kind: .operating, opens: at(9), closes: at(closes)),
+                averageWait: wait,
+                crowd: crowd,
+                drive: drive * 60,
+                forecast: dry,
+                shows: show.map { [ShowTimes(name: $0.name, times: [at($0.hour)])] } ?? [],
+                starredRidesOpen: starred,
+                timeZone: .current
+            )
+        }
+        // Magic Kingdom closes early, as on the night of a ticketed party.
+        let evenings = [
+            evening("Magic Kingdom", closes: 18, wait: 31, crowd: .busy, drive: 38, starred: 2),
+            evening("EPCOT", closes: 21, wait: 22, crowd: .quiet, drive: 31, show: ("Luminous The Symphony of Us", 21)),
+            evening("Hollywood Studios", closes: 21, wait: 41, crowd: .busy, drive: 33, show: ("Fantasmic!", 20.5), starred: 1),
+            evening("Animal Kingdom", closes: 18, wait: 27, crowd: .quiet, drive: 36),
+            evening("Universal Studios", closes: 20, wait: 28, crowd: .quiet, drive: 24),
+            evening("Islands of Adventure", closes: 20, wait: 34, crowd: .busy, drive: 24, starred: 1),
+            evening("Epic Universe", closes: 21, wait: 48, crowd: .veryBusy, drive: 27, starred: 2),
+        ].compactMap { $0 }
+        return TonightsPick.make(from: evenings, at: at(16.5), homeTimeZone: .current)
+    }
+
     /// Slinky Dog Dash, down to a 25 minute wait just now.
     static func sampleRideAlert(now: Date = Date()) -> FiredWaitAlert {
         let alert = WaitAlert(

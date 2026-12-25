@@ -8,6 +8,10 @@ struct SiriHelpView: View {
             "What's happening today in Aurora?",
             "Good morning, Aurora.",
         ], "Reads the morning briefing: the weather, what's on the calendar, a park day, dinner, and the next countdown."),
+        ("Tonight's pick", [
+            "Which park should we go to tonight in Aurora?",
+            "What's tonight's pick in Aurora?",
+        ], "Says which of your parks makes the best evening, and when to leave."),
         ("Ride waits", [
             "What's the wait for Slinky Dog Dash in Aurora?",
             "How long is the line for TRON Lightcycle Run in Aurora?",

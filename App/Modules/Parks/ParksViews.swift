@@ -319,6 +319,7 @@ struct ParksDetailView: View {
 
     private static let favoritesID = "favorites"
     private static let parkDayID = "park-day"
+    private static let tonightID = "tonight"
     private static let showsID = "shows"
     private static let crowdsID = "crowds"
 
@@ -329,11 +330,13 @@ struct ParksDetailView: View {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if selection == Self.parkDayID, let featured = store.featuredParkDay {
                         ParkDayPlanView(store: store, featured: featured) { openRide = $0 }
+                    } else if selection == Self.tonightID, let tonight = store.tonight {
+                        TonightView(pick: tonight) { selection = $0 }
                     } else if selection == Self.showsID {
                         ParkShowsOverview(store: store)
                     } else if selection == Self.crowdsID {
                         CrowdCalendarView(store: store, now: Date())
-                    } else if selection == Self.favoritesID || selection == Self.parkDayID {
+                    } else if [Self.favoritesID, Self.parkDayID, Self.tonightID].contains(selection) {
                         favoritesSection
                     } else {
                         parkSection(parkID: selection)
@@ -367,11 +370,14 @@ struct ParksDetailView: View {
             }
         }
         .onAppear {
-            if store.featuredParkDay != nil {
+            if store.opensTonight, store.tonight != nil {
+                selection = Self.tonightID
+            } else if store.featuredParkDay != nil {
                 selection = Self.parkDayID
             } else if store.favorites.isEmpty, let first = store.followedParks.first {
                 selection = first.id
             }
+            store.opensTonight = false
         }
         .refreshable { await store.refreshNow() }
         .sheet(item: $openRide) { ride in
@@ -390,6 +396,10 @@ struct ParksDetailView: View {
                         title: featured.isTomorrow ? "Tomorrow" : "\(ParkDayFinder.shortName(featured.parkDay.park.name)) day",
                         symbol: "sparkles"
                     )
+                }
+                // Once it is too late to go, only a screen already open on it keeps the tab.
+                if store.tonight?.best != nil || selection == Self.tonightID {
+                    chip(id: Self.tonightID, title: "Tonight", symbol: "moon.stars.fill")
                 }
                 chip(id: Self.favoritesID, title: "Favorites", symbol: "star.fill")
                 chip(id: Self.showsID, title: "Shows", symbol: "theatermasks.fill")

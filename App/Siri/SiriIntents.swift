@@ -166,6 +166,15 @@ struct ParkShowsIntent: AppIntent {
     }
 }
 
+struct TonightsPickIntent: AppIntent {
+    static let title: LocalizedStringResource = "Tonight's Pick"
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let answer = await SiriData.tonightAnswer()
+        return .result(dialog: "\(answer)")
+    }
+}
+
 struct DriveTimeIntent: AppIntent {
     static let title: LocalizedStringResource = "Drive Time"
 
@@ -219,7 +228,8 @@ struct NextCountdownIntent: AppIntent {
 
 // MARK: - Phrases
 
-/// The questions Siri understands. Every phrase names the app, as Siri requires.
+/// The questions Siri understands. Every phrase names the app, as Siri requires. An app
+/// can have ten of these at most, and this is all ten.
 struct AuroraShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -270,6 +280,16 @@ struct AuroraShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Parades and Fireworks",
             systemImageName: "sparkles"
+        )
+        AppShortcut(
+            intent: TonightsPickIntent(),
+            phrases: [
+                "Which park should we go to tonight in \(.applicationName)",
+                "Should we go to a park tonight in \(.applicationName)",
+                "What's tonight's pick in \(.applicationName)",
+            ],
+            shortTitle: "Tonight's Pick",
+            systemImageName: "moon.stars"
         )
         AppShortcut(
             intent: DriveTimeIntent(),

@@ -27,11 +27,12 @@ final class ParksModule: HubModule {
     func stop() { store.stop() }
 
     /// Ride alerts that went off, and on a park day, or the evening before one, the plan,
-    /// across the top of the board.
+    /// across the top of the board. On a free day, the park to go to tonight.
     func banner() -> AnyView? {
         let alerts = store.shownAlerts()
         let featured = store.featuredParkDay
-        guard !alerts.isEmpty || featured != nil else { return nil }
+        let tonight = store.boardTonight()
+        guard !alerts.isEmpty || featured != nil || tonight != nil else { return nil }
         let open = { [weak self] in
             guard let self else { return }
             self.hub.open(self)
@@ -44,15 +45,32 @@ final class ParksModule: HubModule {
                 if let featured {
                     ParkDayBanner(store: store, featured: featured, onTap: open)
                 }
+                if let tonight {
+                    TonightBanner(option: tonight) { [store] in
+                        store.opensTonight = true
+                        open()
+                    } onPutAway: { [store] in
+                        withAnimation { store.putAwayTonight() }
+                    }
+                }
             }
         )
     }
 
-    /// A ride alert that went off lately, on the photo frame too.
+    /// A ride alert that went off lately, on the photo frame too, or else the park to go
+    /// to tonight.
     func ambient() -> AnyView? {
-        guard let fired = store.shownAlerts().first else { return nil }
+        if let fired = store.shownAlerts().first {
+            return AnyView(
+                Label(WaitAlerts.headline(fired), systemImage: "bell.fill")
+                    .font(.title3.weight(.semibold))
+            )
+        }
+        guard let tonight = store.boardTonight() else { return nil }
+        let name = ParkDayFinder.shortName(tonight.park.name)
+        let leave = tonight.leaveBy.map { ", leave by \(ClockText.time($0, style: hub.settings.timeStyle, in: tonight.timeZone))" } ?? ""
         return AnyView(
-            Label(WaitAlerts.headline(fired), systemImage: "bell.fill")
+            Label("Tonight's pick: \(name)\(leave)", systemImage: "moon.stars.fill")
                 .font(.title3.weight(.semibold))
         )
     }
@@ -74,7 +92,16 @@ final class ParksStore {
 
     /// The park visit the board features: today's, or tomorrow's the evening before.
     private(set) var featuredParkDay: FeaturedParkDay?
-    /// Forecasts for the parks of featured park days, by park identifier.
+    /// Which park to go to tonight, worked out again every minute. Nil until the parks'
+    /// hours are in.
+    private(set) var tonight: TonightsPick?
+    /// The day the family put tonight's pick away, so it stays off the board until tomorrow.
+    private var tonightPutAwayOn: LocalDay?
+    /// Set as the pick's banner is tapped. The parks screen opens on the Tonight tab, then
+    /// clears this.
+    @ObservationIgnored var opensTonight = false
+    /// Forecasts for the parks of featured park days, and for tonight's pick one park at
+    /// each resort, by park identifier.
     private(set) var parkWeather: [String: WeatherReport] = [:]
     /// Parks whose forecast could not be fetched last time it was tried.
     private(set) var parkWeatherFailed: Set<String> = []
@@ -149,6 +176,12 @@ final class ParksStore {
         }
         if DemoMode.showsRideAlert {
             firedAlerts = [DemoMode.sampleRideAlert()]
+        }
+        if DemoMode.showsTonight {
+            tonight = DemoMode.sampleTonight()
+        }
+        if !hub.isDemo {
+            tonightPutAwayOn = UserDefaults.standard.string(forKey: Self.tonightPutAwayKey).flatMap(LocalDay.init(iso:))
         }
         hub.calendarService.onChange(module: "parks") { [weak self] in self?.reloadEvents() }
     }
@@ -444,10 +477,94 @@ final class ParksStore {
         }
     }
 
-    /// The park's own forecast, so rain timing is right for the park rather than for home.
-    /// Fetched every half hour on park days only.
+    // MARK: Tonight's pick
+
+    private static let tonightPutAwayKey = "AuroraTonightPutAwayOn"
+
+    /// The pick as the board shows it: from the middle of the afternoon, on a day with no
+    /// park visit planned, until the family puts it away or it is too late to go.
+    func boardTonight(at now: Date = Date()) -> TonightsPick.Option? {
+        guard hub.settings.parks.tonight.showsOnBoard, featuredParkDay == nil, tonightPutAwayOn != LocalDay(now, in: .current),
+              let best = tonight?.best,
+              // A park unfollowed a moment ago is out at once, not at the next refresh.
+              followedParks.contains(where: { $0.id == best.park.id })
+        else { return nil }
+        return DemoMode.showsTonight || TonightsPick.isTimeToAsk(at: now, in: .current) ? best : nil
+    }
+
+    func putAwayTonight() {
+        tonightPutAwayOn = .today
+        guard !hub.isDemo else { return }
+        UserDefaults.standard.set(LocalDay.today.description, forKey: Self.tonightPutAwayKey)
+    }
+
+    /// Weighs up the parks again, with the waits, drives and forecasts there are now. The
+    /// demo's pick is made up, so it looks the same at any hour.
+    func updateTonight(at now: Date = Date()) {
+        guard !hub.isDemo else { return }
+        let settings = hub.settings.parks
+        let parks = settings.parksForTonight
+        var pick: TonightsPick?
+        // Before any hours are in, there is nothing to say yet, rather than nothing to go to.
+        if parks.contains(where: { schedules[$0.id] != nil }) {
+            let live = showtimeLog.restoring(attractions, at: now)
+            let evenings = parks.map { park -> ParkEvening in
+                var evening = ParkEvening(
+                    park: park,
+                    schedule: schedules[park.id],
+                    attractions: live,
+                    queueTimes: queueTimesDays[park.id] ?? [:],
+                    // As Aurora opens, the last drives stand in until the new ones are in.
+                    drive: hub.liveDrive(to: park.id, within: 2 * 3600),
+                    forecast: forecastForTonight(at: park),
+                    starred: settings.favoriteAttractionIDs,
+                    now: now,
+                    fallbackTimeZone: parkTimeZone(park.id)
+                )
+                // Waits from a while ago, as when the feed can't be reached, say nothing about now.
+                if let fetched = self.live[park.destinationID]?.fetchedAt, now.timeIntervalSince(fetched) > Self.refreshInterval * 10 {
+                    evening.averageWait = nil
+                    evening.starredRidesOpen = 0
+                }
+                return evening
+            }
+            pick = TonightsPick.make(from: evenings, at: now, homeTimeZone: .current)
+        }
+        if pick != tonight {
+            tonight = pick
+        }
+    }
+
+    /// The hours ahead at a park, from its own forecast or that of another park at its
+    /// resort, which is near enough to share its weather.
+    private func forecastForTonight(at park: FollowedPark) -> [HourlyWeather]? {
+        if let own = parkWeather[park.id] { return own.hourly }
+        return followedParks.lazy
+            .filter { $0.destinationID == park.destinationID }
+            .compactMap { self.parkWeather[$0.id]?.hourly }
+            .first
+    }
+
+    /// The parks whose own forecasts are wanted: the featured park day's, and from noon on
+    /// a free day, one at each resort for tonight's pick.
+    private func parksWantingWeather(at now: Date) -> [FollowedPark] {
+        if let featuredParkDay { return [featuredParkDay.parkDay.park] }
+        guard !hub.isDemo, hub.settings.parks.tonight.showsOnBoard,
+              NightSchedule.minuteOfDay(for: now, in: .current) >= 12 * 60
+        else { return [] }
+        var resorts = Set<String>()
+        return hub.settings.parks.parksForTonight.filter { resorts.insert($0.destinationID).inserted }
+    }
+
+    /// The parks' own forecasts, so rain timing is right for the park rather than for home.
+    /// Each is fetched every half hour while it is wanted.
     private func refreshParkWeatherIfNeeded() async {
-        guard let park = featuredParkDay?.parkDay.park else { return }
+        for park in parksWantingWeather(at: Date()) {
+            await refreshWeather(at: park)
+        }
+    }
+
+    private func refreshWeather(at park: FollowedPark) async {
         if let loaded = parkWeatherLoadedAt[park.id], Date().timeIntervalSince(loaded) < 1800 { return }
         do {
             let location = try await hub.parkLocations.location(of: park.id)
@@ -567,6 +684,8 @@ final class ParksStore {
         clockLoop.start(every: 60) { [weak self] in
             self?.updateFeaturedParkDay()
             self?.tidyWaitAlerts()
+            // The drives come from the traffic tile, which keeps its own time.
+            self?.updateTonight()
             return .ok
         }
     }
@@ -635,6 +754,7 @@ final class ParksStore {
         guard !Task.isCancelled else { return .failed }
         await refreshSchedulesIfNeeded(for: destinationIDs)
         updateFeaturedParkDay()
+        updateTonight()
 
         let outcome: RefreshOutcome
         if let failure {
@@ -649,6 +769,7 @@ final class ParksStore {
         // holds up the waits.
         await refreshParkWeatherIfNeeded()
         await refreshCrowdsIfNeeded()
+        updateTonight()
         return outcome
     }
 

@@ -551,6 +551,64 @@ final class SmokeTests: XCTestCase {
         record("82-ride-alert-dismissed")
     }
 
+    /// Tonight's pick, from demo mode's sample: the banner, how the parks compare, leaving
+    /// a park out in Settings, and putting the pick away.
+    @MainActor
+    func testTonightsPick() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoTonight", "YES"]
+        app.launch()
+        noteLaunch("tonight")
+
+        let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tonight's pick: EPCOT")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 40), "Tonight's pick did not appear on the board")
+        XCTAssertTrue(banner.label.contains("Leave by 7:40") || banner.label.contains("Leave by 19:40"), "The pick does not say when to leave: \(banner.label)")
+        let hasLiveData = liveTemperature.waitForExistence(timeout: 45)
+        record("87-tonight-board", note: hasLiveData ? "live data arrived" : "no live data within 45 seconds")
+
+        // The parks side by side
+        banner.tap()
+        XCTAssertTrue(text("How the others compare").waitForExistence(timeout: 15), "The pick did not open the Tonight tab")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Hollywood Studios")).firstMatch.exists, "The other parks are not compared")
+        record("88-tonight-compared")
+        app.swipeUp()
+        XCTAssertTrue(text("Not tonight").waitForExistence(timeout: 10), "The parks that close too soon are not listed")
+        record("89-tonight-compared-lower")
+        app.swipeDown()
+        tap("See the rides")
+        XCTAssertFalse(text("How the others compare").exists, "See the rides did not open the park's own tab")
+        tap("Home")
+
+        // Settings: the parks it picks from
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the home board from parks")
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
+        tap("Parks")
+        XCTAssertTrue(app.navigationBars["Parks"].waitForExistence(timeout: 10), "The Parks page did not open")
+        let parksToPick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Parks to pick from")).firstMatch
+        scrollIntoView(parksToPick)
+        XCTAssertTrue(parksToPick.exists, "The Parks page has no choice of parks to pick from")
+        record("89b-tonight-settings")
+        parksToPick.tap()
+        XCTAssertTrue(app.navigationBars["Parks to pick from"].waitForExistence(timeout: 10), "The parks to pick from did not open")
+        let epic = app.switches["Universal Epic Universe"].firstMatch
+        XCTAssertTrue(epic.waitForExistence(timeout: 10), "A followed park is missing from the parks to pick from")
+        flip(epic)
+        XCTAssertEqual(epic.value as? String, "0", "Leaving a park out did not stick")
+        record("89c-tonight-parks")
+        app.navigationBars["Parks to pick from"].buttons.element(boundBy: 0).tap()
+        app.navigationBars["Parks"].buttons.element(boundBy: 0).tap()
+        tap("Done")
+        XCTAssertTrue(waitUntilGone(app.navigationBars["Settings"]), "Settings did not close")
+
+        // Put away, it leaves the board
+        XCTAssertTrue(banner.waitForExistence(timeout: 15), "The pick did not come back with the board")
+        app.buttons["Put tonight's pick away until tomorrow"].firstMatch.tap()
+        XCTAssertTrue(waitUntilGone(banner), "Putting the pick away did not take it off the board")
+    }
+
     /// The photo frame with the simulator's own sample photos: allow access when iPadOS
     /// asks, choose the whole library and both kinds of memories, and preview the frame.
     @MainActor

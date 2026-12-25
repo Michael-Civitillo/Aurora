@@ -51,6 +51,54 @@ public struct ParkEvening: Hashable, Sendable {
     }
 }
 
+extension ParkEvening {
+    /// A park's evening from what the feeds say now, the same way for the board, for Siri
+    /// and for the terminal.
+    ///
+    /// - Parameters:
+    ///   - attractions: The live data for the park's resort, with the show times already
+    ///     played put back (see `ShowtimeLog`).
+    ///   - queueTimes: Queue-Times' crowd calendar for the park. Aurora's own estimate
+    ///     stands in for a day it doesn't have.
+    ///   - starred: The family's starred rides, at any park.
+    public init(
+        park: FollowedPark,
+        schedule: ParkSchedule?,
+        attractions: [LiveAttraction],
+        queueTimes: [LocalDay: QueueTimesDay] = [:],
+        drive: TimeInterval? = nil,
+        forecast: [HourlyWeather]? = nil,
+        starred: Set<String> = [],
+        now: Date,
+        fallbackTimeZone: TimeZone
+    ) {
+        let zone = schedule?.timeZone ?? fallbackTimeZone
+        let hours = schedule?.currentOperatingHours(at: now)
+        let day = hours?.day ?? LocalDay(now, in: zone)
+        let lineup = ShowSchedule.lineup(
+            in: attractions,
+            parkID: park.id,
+            on: day,
+            timeZone: zone,
+            ticketedEvents: schedule?.ticketedEvents(on: day) ?? [],
+            opens: hours?.opens,
+            now: now
+        )
+        let crowd = CrowdForecast.estimates(parkID: park.id, schedule: schedule, days: [day], queueTimes: queueTimes).first
+        self.init(
+            park: park,
+            hours: hours,
+            averageWait: ParkBoard.pulse(for: park.id, in: attractions).averageWait,
+            crowd: crowd?.level,
+            drive: drive,
+            forecast: forecast,
+            shows: lineup.regular,
+            starredRidesOpen: attractions.filter { $0.parkID == park.id && $0.status == .operating && starred.contains($0.id) }.count,
+            timeZone: zone
+        )
+    }
+}
+
 /// The parks worth going to this evening, best first.
 public struct TonightsPick: Hashable, Sendable {
     /// One park's evening, for a family that sets off in time.
@@ -127,7 +175,7 @@ public struct TonightsPick: Hashable, Sendable {
         case closesTooSoon(Date)
         /// The drive is longer than two hours.
         case tooFar(TimeInterval)
-        /// Apple Maps has no drive there, or it is on another clock, so it isn't near.
+        /// Aurora knows no drive there and it is on another clock, so it isn't near.
         case noDrive
     }
 
@@ -191,14 +239,17 @@ public struct TonightsPick: Hashable, Sendable {
     /// Weighs up the family's parks for this evening. Parks that come out even keep the
     /// family's own order.
     ///
-    /// - Parameter homeTimeZone: The clock at home. With no drives to go by, a park on
+    /// A park whose drive isn't known, as while the drives are still coming in, counts as
+    /// far away as the farthest that is, so it is neither favored nor left out.
+    ///
+    /// - Parameter homeTimeZone: The clock at home. With no drive to go by, a park on
     ///   another clock is taken to be too far away.
     public static func make(from evenings: [ParkEvening], at now: Date, homeTimeZone: TimeZone) -> TonightsPick {
-        let knowsDrives = evenings.contains { $0.drive != nil }
+        let farthest = evenings.compactMap(\.drive).filter { $0 <= longestDrive }.max() ?? 0
         var options: [(order: Int, option: Option)] = []
         var passedOver: [PassedOver] = []
         for (order, evening) in evenings.enumerated() {
-            switch weigh(evening, at: now, knowsDrives: knowsDrives, homeTimeZone: homeTimeZone) {
+            switch weigh(evening, at: now, assumedDrive: farthest, homeTimeZone: homeTimeZone) {
             case .success(let option):
                 options.append((order, option))
             case .failure(let reason):
@@ -218,19 +269,20 @@ public struct TonightsPick: Hashable, Sendable {
     private static func weigh(
         _ evening: ParkEvening,
         at now: Date,
-        knowsDrives: Bool,
+        assumedDrive: TimeInterval,
         homeTimeZone: TimeZone
     ) -> Result<Option, NotTonight> {
         let zone = evening.timeZone
         if let drive = evening.drive {
             guard drive <= longestDrive else { return .failure(NotTonight(drawback: .tooFar(drive))) }
-        } else if knowsDrives || zone.secondsFromGMT(for: now) != homeTimeZone.secondsFromGMT(for: now) {
+        } else if zone.secondsFromGMT(for: now) != homeTimeZone.secondsFromGMT(for: now) {
             return .failure(NotTonight(drawback: .noDrive))
         }
+        let drive = evening.drive ?? assumedDrive
         guard let hours = evening.hours else { return .failure(NotTonight(drawback: .noHours)) }
 
         // The soonest they could be inside, setting off now, and when their evening starts.
-        let soonest = now.addingTimeInterval((evening.drive ?? 0) + walkIn)
+        let soonest = now.addingTimeInterval(drive + walkIn)
         let arrives = max(soonest, hours.day.time(minuteOfDay: eveningStartMinute, in: zone), hours.opens)
         let visit = max(0, hours.closes.timeIntervalSince(arrives))
         let show = nightShow(in: evening.shows, from: soonest, timeZone: zone)
@@ -248,7 +300,7 @@ public struct TonightsPick: Hashable, Sendable {
 
         var score = min(visit, longestVisit) / 60
         score -= Double(ridesPerEvening * (posted ?? usualWait(evening.crowd)))
-        score -= (evening.drive ?? 0) / 60
+        score -= drive / 60
         // Rides under a roof run on in the rain, so an hour of it costs half an hour.
         score -= rainyMinutes / 2
         score += show == nil ? 0 : showWorth

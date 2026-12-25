@@ -207,6 +207,9 @@ enum SiriData {
                 if !featured.isTomorrow {
                     parkDayTitle = featured.parkDay.eventTitle
                 }
+            } else if settings.parks.tonight.showsOnBoard, Briefing.mentionsTonight(on: today, hasParkDay: false) {
+                let evenings = await parkEvenings(settings: settings, at: now)
+                briefing.tonight = TonightsPick.make(from: evenings, at: now, homeTimeZone: .current).best
             }
         }
         if enabled.contains("calendar") {
@@ -266,8 +269,8 @@ enum SiriData {
         )
     }
 
-    private static func parkForecast(parkID: String) async -> [HourlyWeather] {
-        let places = ParkLocationCache(provider: ThemeParksWikiClient(), file: parkLocationsFile)
+    private static func parkForecast(parkID: String, places: ParkLocationCache? = nil) async -> [HourlyWeather] {
+        let places = places ?? ParkLocationCache(provider: ThemeParksWikiClient(), file: parkLocationsFile)
         guard let location = try? await places.location(of: parkID),
               let report = try? await OpenMeteoClient().report(for: location.place)
         else { return [] }
@@ -314,6 +317,97 @@ enum SiriData {
         (try? await ThemeParksWikiClient().schedules(destinationID: destinationID)) ?? []
     }
 
+    // MARK: Tonight's pick
+
+    /// "EPCOT looks best tonight. Of your parks, it has the shortest lines..." Worked out
+    /// from fresh waits, hours, forecasts and drives, the way the board works it out.
+    static func tonightAnswer() async -> String {
+        let settings = settings()
+        guard !settings.parks.parks.isEmpty else {
+            return "Choose some parks to follow in Aurora first."
+        }
+        let now = Date()
+        let evenings = await parkEvenings(settings: settings, at: now)
+        guard !evenings.isEmpty else {
+            return settings.parks.parksForTonight.isEmpty
+                ? "Every park is left out of tonight's pick. Choose some in Aurora's settings, under Parks."
+                : offline
+        }
+        return SpokenAnswers.tonight(TonightsPick.make(from: evenings, at: now, homeTimeZone: .current))
+    }
+
+    /// What the feeds say about one resort now.
+    private struct ResortNow: Sendable {
+        let destinationID: String
+        var live: DestinationLive?
+        var schedules: [ParkSchedule] = []
+        var forecast: [HourlyWeather]?
+    }
+
+    /// The evening each park would give the family. The resorts and the drives are asked
+    /// about side by side, as Siri only waits so long for an answer. Empty when no feed
+    /// could be reached.
+    private static func parkEvenings(settings: HubSettings, at now: Date) async -> [ParkEvening] {
+        let parks = settings.parks.parksForTonight
+        let places = ParkLocationCache(provider: ThemeParksWikiClient(), file: parkLocationsFile)
+        let firstParks = Dictionary(parks.map { ($0.destinationID, $0) }, uniquingKeysWith: { first, _ in first })
+        let home = settings.enabledModuleIDs.contains("traffic") ? settings.traffic.home : nil
+
+        async let resorts = withTaskGroup(of: ResortNow.self, returning: [String: ResortNow].self) { group in
+            for (destinationID, park) in firstParks {
+                group.addTask { await resortNow(destinationID, weatherAt: park, places: places) }
+            }
+            var found: [String: ResortNow] = [:]
+            for await resort in group {
+                found[resort.destinationID] = resort
+            }
+            return found
+        }
+        async let drives = withTaskGroup(of: (String, TimeInterval?).self, returning: [String: TimeInterval].self) { group in
+            for park in parks where home != nil {
+                group.addTask { (park.id, await driveSeconds(from: home, toPark: park.id, named: park.name, places: places)) }
+            }
+            var found: [String: TimeInterval] = [:]
+            for await (parkID, seconds) in group {
+                found[parkID] = seconds
+            }
+            return found
+        }
+
+        let resortsNow = await resorts
+        let seconds = await drives
+        guard resortsNow.values.contains(where: { $0.live != nil || !$0.schedules.isEmpty }) else { return [] }
+        let showtimes = showtimeLogFile.load()
+        let crowds = crowdCalendarFile.load() ?? [:]
+        return parks.map { park -> ParkEvening in
+            let resort = resortsNow[park.destinationID]
+            let attractions = resort?.live?.attractions ?? []
+            return ParkEvening(
+                park: park,
+                schedule: resort?.schedules.first { $0.id == park.id },
+                attractions: showtimes?.restoring(attractions, at: now) ?? attractions,
+                queueTimes: Dictionary((crowds[park.id] ?? []).map { ($0.day, $0) }, uniquingKeysWith: { $1 }),
+                drive: seconds[park.id],
+                forecast: resort?.forecast,
+                starred: settings.parks.favoriteAttractionIDs,
+                now: now,
+                fallbackTimeZone: resort?.live?.timeZone ?? .current
+            )
+        }
+    }
+
+    private static func resortNow(_ destinationID: String, weatherAt park: FollowedPark, places: ParkLocationCache) async -> ResortNow {
+        async let live = liveNow(destinationID)
+        async let schedules = allSchedules(destinationID)
+        async let forecast = parkForecast(parkID: park.id, places: places)
+        let hours = await forecast
+        return ResortNow(destinationID: destinationID, live: await live, schedules: await schedules, forecast: hours.isEmpty ? nil : hours)
+    }
+
+    private static func liveNow(_ destinationID: String) async -> DestinationLive? {
+        try? await ThemeParksWikiClient().live(destinationID: destinationID)
+    }
+
     // MARK: Drive times
 
     /// "The drive to Magic Kingdom takes about 24 minutes right now."
@@ -335,8 +429,9 @@ enum SiriData {
 
     /// The drive from home to a park right now, with traffic, in seconds. It goes to the
     /// same place the traffic tile learns the usual drive to. Nil without a home or a route.
-    private static func driveSeconds(from home: Place?, toPark parkID: String, named name: String) async -> TimeInterval? {
-        guard let home, let location = try? await ThemeParksWikiClient().location(ofPark: parkID) else { return nil }
+    private static func driveSeconds(from home: Place?, toPark parkID: String, named name: String, places: ParkLocationCache? = nil) async -> TimeInterval? {
+        let places = places ?? ParkLocationCache(provider: ThemeParksWikiClient(), file: parkLocationsFile)
+        guard let home, let location = try? await places.location(of: parkID) else { return nil }
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)))
         request.destination = await driveDestination(named: name, near: CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude))

@@ -199,9 +199,21 @@ private let luminous = ShowTimes(name: "Luminous The Symphony of Us", times: [at
     }
 
     @Test func aParkFarAwayIsNoEveningOut() {
-        let found = pick([evening("EPCOT", wait: 60), evening("Busch Gardens", wait: 5, drive: 150), evening("Tokyo Disneyland", wait: 5, drive: nil)])
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+        let found = pick([evening("EPCOT", wait: 60), evening("Busch Gardens", wait: 5, drive: 150), evening("Tokyo Disneyland", wait: 5, drive: nil, zone: tokyo)])
         #expect(names(found) == ["EPCOT"])
         #expect(found.passedOver.map(\.drawback) == [.tooFar(9000), .noDrive])
+    }
+
+    @Test func aParkWithItsDriveStillToComeIsNeitherFavoredNorLeftOut() {
+        let found = pick([evening("Unknown", drive: nil), evening("Near", drive: 20), evening("Far", drive: 60)])
+        // It counts as an hour away, like the farthest, and comes before it in the family's order.
+        #expect(names(found) == ["Near", "Unknown", "Far"])
+        #expect(found.options[1].score == found.options[2].score)
+        // Aurora says when to be there, and doesn't make up when to leave.
+        #expect(found.options[1].leaveBy == nil)
+        #expect(found.options[1].arriveBy == found.options[2].arriveBy)
+        #expect(!found.strengths.contains(.shortestDrive))
     }
 
     @Test func withNoDrivesAParkOnAnotherClockIsFar() {
@@ -245,6 +257,54 @@ private let luminous = ShowTimes(name: "Luminous The Symphony of Us", times: [at
         let springForward = LocalDay(year: 2026, month: 3, day: 8)
         #expect(springForward.time(minuteOfDay: 17 * 60, in: newYork) == springForward.start(in: newYork).addingTimeInterval(16 * 3600))
         #expect(thanksgiving.time(minuteOfDay: 14 * 60 + 30, in: newYork) == at(14.5))
+    }
+
+    // MARK: From the feeds
+
+    /// The Disney parks' evenings from the recorded feeds, all the same drive away.
+    private func recordedEvenings(now: Date) throws -> [ParkEvening] {
+        let live = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_wdw"), fetchedAt: now)
+        let schedules = try ThemeParksWiki.parseSchedules(Fixture.data("themeparks_schedule_wdw"))
+        return ParkCatalog.waltDisneyWorld.parks.map { park in
+            ParkEvening(
+                park: FollowedPark(id: park.id, name: park.name, destinationID: live.destinationID),
+                schedule: schedules.first { $0.id == park.id },
+                attractions: live.attractions,
+                drive: 40 * 60,
+                now: now,
+                fallbackTimeZone: live.timeZone
+            )
+        }
+    }
+
+    @Test func aParksEveningIsReadFromTheFeeds() throws {
+        let kingdom = try #require(recordedEvenings(now: at(16.5)).first)
+        #expect(kingdom.park.name == "Magic Kingdom Park")
+        #expect(kingdom.hours?.closes == at(23))
+        #expect(kingdom.averageWait == 43)
+        #expect(kingdom.crowd == .busy)
+        #expect(kingdom.shows.map(\.name).contains("Happily Ever After"))
+        #expect(kingdom.timeZone == newYork)
+    }
+
+    @Test func theRecordedEveningHasAPick() throws {
+        let found = try TonightsPick.make(from: recordedEvenings(now: at(16.5)), at: at(16.5), homeTimeZone: newYork)
+        // Open until 11 PM, with the fireworks. Hollywood Studios has its own show, EPCOT the
+        // longest lines, and at Animal Kingdom there is only time for the one at closing.
+        #expect(names(found) == ["Magic Kingdom Park", "Disney's Hollywood Studios", "EPCOT", "Disney's Animal Kingdom Theme Park"])
+        #expect(found.strengths == [.openLatest])
+        #expect(found.best?.show == Performance(name: "Happily Ever After", time: at(20)))
+        #expect(found.best?.leaveBy == at(18 + 35.0 / 60))
+        #expect(found.passedOver.isEmpty)
+    }
+
+    @Test func onAPartyNightTheKingdomIsOut() throws {
+        // The next day it closes to day guests at 6 PM for a ticketed party.
+        let nextDay = at(24 + 16.5)
+        let found = try TonightsPick.make(from: recordedEvenings(now: nextDay), at: nextDay, homeTimeZone: newYork)
+        #expect(!names(found).contains("Magic Kingdom Park"))
+        let kingdom = found.passedOver.first { $0.park.name == "Magic Kingdom Park" }
+        #expect(kingdom?.drawback == .closesTooSoon(at(24 + 18)))
     }
 
     // MARK: Out loud

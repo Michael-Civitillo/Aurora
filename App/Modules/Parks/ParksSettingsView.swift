@@ -31,6 +31,8 @@ struct ParksSettingsView: View {
                 Text("Any park the feed covers can be followed, not only the Orlando ones. Tap Edit to reorder or remove.")
             }
 
+            TonightSettingsSection(store: store)
+
             WaitAlertSettingsSection(store: store)
 
             Section {

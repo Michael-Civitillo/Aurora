@@ -188,23 +188,14 @@ struct AuroraCommand {
                 forecast = try? await weather.report(for: location.place).hourly
             }
             for park in destination.parks {
-                let schedule = schedules.first { $0.id == park.id }
-                let zone = schedule?.timeZone ?? live.timeZone
-                let hours = schedule?.currentOperatingHours(at: now)
-                let day = hours?.day ?? LocalDay(now, in: zone)
-                let lineup = ShowSchedule.lineup(
-                    in: live.attractions, parkID: park.id, on: day, timeZone: zone,
-                    ticketedEvents: schedule?.ticketedEvents(on: day) ?? [], opens: hours?.opens, now: now
-                )
                 evenings.append(ParkEvening(
                     park: FollowedPark(id: park.id, name: park.name, destinationID: destination.id),
-                    hours: hours,
-                    averageWait: ParkBoard.pulse(for: park.id, in: live.attractions).averageWait,
-                    crowd: CrowdForecast.estimates(parkID: park.id, schedule: schedule, days: [day]).first?.level,
+                    schedule: schedules.first { $0.id == park.id },
+                    attractions: live.attractions,
                     drive: driveMinutes * 60,
                     forecast: forecast,
-                    shows: lineup.regular,
-                    timeZone: zone
+                    now: now,
+                    fallbackTimeZone: live.timeZone
                 ))
             }
         }

@@ -198,16 +198,21 @@ final class HubModel {
         modules.lazy.compactMap { $0 as? Module }.first
     }
 
-    /// A park day's plan with the live drive there, when the traffic tile is on and has a
-    /// recent one.
-    func planWithDrive(_ plan: Briefing.ParkPlan, to parkID: String) -> Briefing.ParkPlan {
+    /// The drive to a park right now, in seconds, when the traffic tile is on and has one
+    /// no older than `age`. An old drive says nothing about the roads right now.
+    func liveDrive(to parkID: String, within age: TimeInterval = TrafficStore.refreshInterval * 3) -> TimeInterval? {
         guard settings.enabledModuleIDs.contains("traffic"),
               let estimate = module(of: TrafficModule.self)?.store.estimates[parkID],
-              // An old drive says nothing about the roads right now.
-              Date().timeIntervalSince(estimate.fetchedAt) < TrafficStore.refreshInterval * 3
-        else { return plan }
+              Date().timeIntervalSince(estimate.fetchedAt) < age
+        else { return nil }
+        return estimate.seconds
+    }
+
+    /// A park day's plan with the live drive there, when there is one.
+    func planWithDrive(_ plan: Briefing.ParkPlan, to parkID: String) -> Briefing.ParkPlan {
+        guard let drive = liveDrive(to: parkID) else { return plan }
         var plan = plan
-        plan.drive = estimate.seconds
+        plan.drive = drive
         return plan
     }
 
