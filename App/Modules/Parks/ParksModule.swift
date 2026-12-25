@@ -185,6 +185,12 @@ final class ParksStore {
         if DemoMode.showsRideAlert {
             rideWatch = RideWatch(fired: [DemoMode.sampleRideAlert()])
         }
+        if let delay = DemoMode.rideAlertDelay {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                self?.changeRideWatch { $0.wentOff(DemoMode.sampleRideAlert()) }
+            }
+        }
         if DemoMode.showsTonight {
             tonight = DemoMode.sampleTonight()
         }

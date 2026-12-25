@@ -521,6 +521,25 @@ final class SmokeTests: XCTestCase {
         record("42-crowded-board", note: hasLiveData ? "live data arrived" : "no live data within 30 seconds")
     }
 
+    /// A ride alert that goes off while the board is on screen has its banner up at once, and
+    /// not when the board next looks at all its notices, on the minute.
+    @MainActor
+    func testRideAlertShowsAtOnce() throws {
+        try skipOnPhone()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app = XCUIApplication()
+        app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoRideAlertAfter", "6"]
+        // The next minute has to be a good way off, or the banner could come up with it.
+        let second = Calendar.current.component(.second, from: Date())
+        if second > 15 { sleep(UInt32(61 - second)) }
+        app.launch()
+        noteLaunch("ride-alert-at-once")
+
+        let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ride alert: Slinky Dog Dash'")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 20), "The ride alert's banner did not come up as it went off")
+        XCTAssertTrue(app.buttons["Settings"].exists, "The ride alert took the board's place")
+    }
+
     /// Ride alerts: one that has gone off, on the board, from demo mode's sample, and one
     /// set and stopped on a ride's own screen.
     @MainActor

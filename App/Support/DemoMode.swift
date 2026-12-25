@@ -37,6 +37,13 @@ enum DemoMode {
         isOn && UserDefaults.standard.bool(forKey: "AuroraDemoRideAlert")
     }
 
+    /// How many seconds after launch a ride alert goes off, to see one arrive while the board
+    /// is on screen. Launch with `-AuroraDemoRideAlertAfter 6` as well as `-AuroraDemo YES`.
+    static var rideAlertDelay: Double? {
+        let seconds = UserDefaults.standard.double(forKey: "AuroraDemoRideAlertAfter")
+        return isOn && seconds > 0 ? seconds : nil
+    }
+
     /// Shows a made-up pick for tonight, as it would look at 4:30 PM, so the banner and
     /// the Tonight tab can be seen and tested at any hour. Launch with
     /// `-AuroraDemoTonight YES` as well as `-AuroraDemo YES`.
