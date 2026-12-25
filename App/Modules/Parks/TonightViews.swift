@@ -29,13 +29,19 @@ enum TonightText {
     }
 
     /// The lines, the drive, the rain and the closing time, whichever are known.
-    static func facts(_ option: TonightsPick.Option, style: TimeStyle) -> [String] {
+    static func facts(_ option: TonightsPick.Option, style: TimeStyle, withClosing: Bool = true) -> [String] {
         [
             lines(option),
             option.drive.map { "\(DriveText.duration($0)) drive" },
             rain(option, style: style),
-            "Open until \(ClockText.time(option.closes, style: style, in: option.timeZone))",
+            withClosing ? "Open until \(ClockText.time(option.closes, style: style, in: option.timeZone))" : nil,
         ].compactMap { $0 }
+    }
+
+    /// Facts one after another, with a dot between them. Each dot keeps to the fact before
+    /// it, so that where they don't fit on one line, the next never starts with a dot.
+    static func row(_ facts: [String]) -> String {
+        facts.joined(separator: "\u{00A0}\u{00A0}·  ")
     }
 
     /// Why a park isn't worth going to tonight: "Open until 6:00 PM".
@@ -80,11 +86,14 @@ struct TonightBanner: View {
                                 .font(.subheadline.weight(.bold))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Text(summary(isCompact: isCompact))
-                            .font(isCompact ? .footnote.weight(.medium) : .subheadline.weight(.medium))
-                            .lineLimit(isCompact ? 3 : 1)
-                            .minimumScaleFactor(0.75)
-                            .opacity(0.95)
+                        let details = summary(isCompact: isCompact)
+                        if !details.isEmpty {
+                            Text(details)
+                                .font(isCompact ? .footnote.weight(.medium) : .subheadline.weight(.medium))
+                                .lineLimit(isCompact ? 3 : 1)
+                                .minimumScaleFactor(0.75)
+                                .opacity(0.95)
+                        }
                     }
                     Spacer(minLength: 8)
                     // Large enough to read from across the room.
@@ -134,13 +143,14 @@ struct TonightBanner: View {
     }
 
     /// How the evening looks there. On an iPad the time to leave stands by itself, so the
-    /// line starts with the show it is for.
+    /// line starts with the show it is for. A phone has less room, and leaves the closing
+    /// time to the Tonight tab.
     private func summary(isCompact: Bool) -> String {
-        var parts = TonightText.facts(option, style: style)
+        var parts = TonightText.facts(option, style: style, withClosing: !isCompact)
         if !isCompact, let show = option.show {
             parts.insert("\(show.name) \(ClockText.time(show.time, style: style, in: option.timeZone))", at: 0)
         }
-        return parts.joined(separator: "  ·  ")
+        return TonightText.row(parts)
     }
 }
 
@@ -275,7 +285,7 @@ struct TonightView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(ParkDayFinder.shortName(option.park.name))
                         .font(sizeClass == .compact ? .headline : .title3.weight(.semibold))
-                    Text(TonightText.facts(option, style: style).joined(separator: "  ·  "))
+                    Text(TonightText.row(TonightText.facts(option, style: style)))
                         .font(.subheadline)
                         .foregroundStyle(.subdued)
                     Text(TonightText.deadline(option, style: style))
