@@ -792,13 +792,7 @@ final class SmokeTests: XCTestCase {
 
         // Each tile's screen
         for (index, tile) in ["Calendar", "Weather", "Meals", "Parks", "Traffic", "Countdowns"].enumerated() {
-            let title = text(tile)
-            scrollIntoView(title)
-            XCTAssertTrue(title.exists, "The \(tile) tile is missing")
-            guard title.exists else { continue }
-            title.tap()
-            XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The \(tile) screen did not open")
-            sleep(2)
+            openTile(tile)
             record("\(83 + index)-phone-\(tile.lowercased())")
             tap("Home")
         }
@@ -875,237 +869,89 @@ final class SmokeTests: XCTestCase {
         record("97-phone-widget")
     }
 
-    // MARK: Review captures
-
-    // These visit an iPhone's screens in one of the accessibility text sizes, so that every
-    // one can be looked at. They check nothing but that each screen opens.
-
+    /// An iPhone at one of the accessibility text sizes, twice as big as usual, where words
+    /// wrap and what sits side by side at other sizes is stacked.
     @MainActor
-    func testReviewLargestText() throws {
+    func testPhoneLargestText() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        launchForReview(Self.largestText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 700)
-        review("phone-largest-home", down: 4)
-        reviewTonight("phone-largest", down: 4)
-        reviewParks("phone-largest")
-        reviewCalendar("phone-largest", lower: 2)
-    }
-
-    @MainActor
-    func testReviewLargestTextTiles() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        launchForReview(Self.largestText + ["-AuroraDemoAlert", "YES"], from: 750)
-        review("phone-largest-storm-home", down: 1)
-        reviewOtherTiles("phone-largest", editors: false)
-        reviewEmergency("phone-largest", down: 5)
-        openSettings(page: "Parks")
-        openWidgetPage()
-        review("phone-largest-widget")
-        let sizes: [(name: String, arguments: [String])] = [("largest", Self.largestText), ("ordinary", [])]
-        for size in sizes {
-            app.terminate()
-            launchForReview(size.arguments, from: reviewCount)
-            openSettings(page: "Morning briefing")
-            tap("Play it now")
-            if app.buttons["Stop"].waitForExistence(timeout: 15) {
-                sleep(2)
-                review("phone-\(size.name)-briefing")
-            }
-        }
-    }
-
-    /// One of the accessibility sizes, twice as big as usual.
-    private static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-
-    /// How many screens a review has recorded, which numbers them in the order visited.
-    @MainActor private var reviewCount = 0
-
-    @MainActor
-    private func launchForReview(_ arguments: [String], from start: Int) {
-        reviewCount = start
         app = XCUIApplication()
-        app.launchArguments = ["-AuroraDemo", "YES"] + arguments
+        app.launchArguments = [
+            "-AuroraDemo", "YES", "-AuroraDemoAlert", "YES", "-AuroraDemoTonight", "YES",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL",
+        ]
         app.launch()
+        noteLaunch("phone-largest-text")
         XCTAssertTrue(text("Calendar").waitForExistence(timeout: 40), "The board did not appear")
-        _ = liveTemperature.waitForExistence(timeout: 30)
-        // The drives and the park's forecast follow the waits.
-        sleep(4)
-    }
+        let hasLiveData = liveTemperature.waitForExistence(timeout: 45)
+        record("100-phone-largest-home", note: hasLiveData ? "live data arrived" : "no live data within 45 seconds")
 
-    /// Records the screen, and then what is below the fold, a swipe at a time.
-    @MainActor
-    private func review(_ name: String, down swipes: Int = 0, top: Bool = true) {
-        if top {
-            reviewCount += 1
-            record("\(reviewCount)-\(name)")
+        // The emergency page, which has to be readable at any size
+        app.buttons["Emergency page"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["emergency-banner"].waitForExistence(timeout: 10), "The emergency page did not open")
+        record("101-phone-largest-emergency")
+        // A number broken in two is easily misread, so each has to stay as tall as one line,
+        // like a name, whose type is about the same size.
+        let line = text("Aunt Jess").frame.height
+        let numbers = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9() -]{10,}$")).allElementsBoundByIndex
+        XCTAssertGreaterThan(numbers.count, 5, "The emergency page is missing numbers")
+        for number in numbers {
+            XCTAssertLessThan(number.frame.height, line * 1.5, "\(number.label) is broken over several lines")
         }
-        for _ in 0..<swipes {
-            app.swipeUp()
-            reviewCount += 1
-            record("\(reviewCount)-\(name)-lower")
-        }
-    }
+        app.swipeUp()
+        record("102-phone-largest-emergency-lower")
+        tap("Home")
 
-    /// Touches the first thing in reach whose label has this in it, a button if there is one.
-    /// What is behind an open sheet can carry the same label, and can't be touched.
-    @MainActor
-    @discardableResult
-    private func touch(_ label: String) -> Bool {
-        let contains = NSPredicate(format: "label CONTAINS %@", label)
-        _ = app.descendants(matching: .any).matching(contains).firstMatch.waitForExistence(timeout: 6)
-        for query in [app.buttons.matching(contains), app.staticTexts.matching(contains)] {
-            for element in query.allElementsBoundByIndex where element.isHittable {
-                element.tap()
-                return true
-            }
-        }
-        return false
-    }
-
-    /// Opens a tile's screen from the board. False when it didn't open.
-    @MainActor
-    private func openTile(_ title: String) -> Bool {
-        let tile = text(title)
-        scrollIntoView(tile)
-        guard tile.exists else { return false }
-        tile.tap()
-        guard app.buttons["Home"].waitForExistence(timeout: 15) else { return false }
-        sleep(2)
-        return true
-    }
-
-    @MainActor
-    private func goHome() {
-        let home = app.buttons["Home"].firstMatch
-        if home.exists { home.tap() }
-        _ = app.buttons["Settings"].waitForExistence(timeout: 15)
-        sleep(1)
-    }
-
-    @MainActor
-    private func reviewTonight(_ prefix: String, down swipes: Int = 1) {
-        let pick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tonight's pick")).firstMatch
+        // The parks: how the evening compares, and the crowd calendar
+        let pick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tonight's pick: EPCOT")).firstMatch
         scrollIntoView(pick)
-        guard pick.exists else { return }
+        XCTAssertTrue(pick.exists, "Tonight's pick is not on the board")
         pick.tap()
-        if text("How the others compare").waitForExistence(timeout: 15) {
-            review("\(prefix)-tonight", down: swipes)
-        }
-        goHome()
-    }
-
-    /// The parks: the starred rides, one ride, and each tab.
-    @MainActor
-    private func reviewParks(_ prefix: String, lower: Bool = true, tabs: Bool = true) {
-        guard openTile("Parks") else { return }
-        touch("Favorites")
-        sleep(1)
-        review("\(prefix)-parks-favorites")
-        if touch("TRON Lightcycle / Run"), app.buttons["Done"].waitForExistence(timeout: 10) {
-            sleep(1)
-            review("\(prefix)-ride", down: lower ? 1 : 0)
-            app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(text("How the others compare").waitForExistence(timeout: 15), "The pick did not open the Tonight tab")
+        app.swipeUp()
+        app.swipeUp()
+        record("103-phone-largest-tonight")
+        // Only a tab or two fit beside the open one, so the way there is one at a time.
+        for tab in ["Favorites", "Shows", "Crowds"] {
+            tap(tab)
             sleep(1)
         }
-        if tabs {
-            if touch("Shows") {
-                sleep(1)
-                review("\(prefix)-parks-shows")
-            }
-            if touch("Crowds") {
-                sleep(2)
-                review("\(prefix)-parks-crowds", down: lower ? 1 : 0)
-            }
-            // A phone has the parks' own tabs off the side of the screen.
-            let park = app.buttons["Magic Kingdom Park"].firstMatch
-            if park.exists {
-                if !park.isHittable {
-                    let from = app.buttons["Crowds"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-                    from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -280, dy: 0)))
-                    sleep(1)
-                }
-                park.tap()
-                sleep(2)
-                review("\(prefix)-parks-one-park", down: lower ? 1 : 0)
-            }
-        }
-        goHome()
-    }
+        XCTAssertTrue(text("Expected crowds").waitForExistence(timeout: 10), "The Crowds tab did not open")
+        app.swipeUp()
+        record("104-phone-largest-crowds")
+        tap("Home")
 
-    /// The calendar in each of its views. A phone picks the view from a menu in the title bar.
-    @MainActor
-    private func reviewCalendar(_ prefix: String, views: [String] = ["Month", "Agenda", "Family"], lower swipes: Int = 0) {
-        guard openTile("Calendar") else { return }
-        review("\(prefix)-calendar-week")
-        for view in views {
-            let menu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "View, ")).firstMatch
-            let item = app.buttons[view].firstMatch
-            if menu.exists {
-                menu.tap()
-            }
-            guard item.waitForExistence(timeout: 5) else { continue }
-            item.tap()
+        // A storm warning in full
+        openTile("Weather")
+        record("105-phone-largest-weather")
+        tap("Home")
+
+        // The calendar as a list, and by person
+        openTile("Calendar")
+        for (index, view) in ["Agenda", "Family"].enumerated() {
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "View, ")).firstMatch.tap()
+            let choice = app.buttons[view].firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), "The calendar has no \(view) view")
+            choice.tap()
             sleep(2)
-            review("\(prefix)-calendar-\(view.lowercased())", down: view == "Month" ? swipes : 0)
+            record("\(106 + index)-phone-largest-calendar-\(view.lowercased())")
         }
-        goHome()
-    }
-
-    /// The weather, the drives, dinner and the countdowns, with the countdown editors.
-    @MainActor
-    private func reviewOtherTiles(_ prefix: String, lower: Bool = true, editors: Bool = true) {
-        if openTile("Weather") {
-            review("\(prefix)-weather", down: lower ? 2 : 0)
-            goHome()
-        }
-        if openTile("Traffic") {
-            sleep(4)
-            review("\(prefix)-traffic", down: lower ? 1 : 0)
-            goHome()
-        }
-        if openTile("Meals") {
-            review("\(prefix)-meals", down: lower ? 1 : 0)
-            goHome()
-        }
-        if openTile("Countdowns") {
-            review("\(prefix)-countdowns")
-            if editors {
-                tap("Add countdown")
-                tap("New Countdown")
-                if app.navigationBars["New Countdown"].waitForExistence(timeout: 10) {
-                    review("\(prefix)-countdown-new", down: 1)
-                    tap("Cancel")
-                }
-                tap("Add countdown")
-                tap("Pick from Calendar")
-                if app.navigationBars["Pick from Calendar"].waitForExistence(timeout: 10) {
-                    sleep(1)
-                    review("\(prefix)-countdown-pick")
-                    tap("Done")
-                }
-            }
-            goHome()
-        }
-    }
-
-    @MainActor
-    private func reviewEmergency(_ prefix: String, lower: Bool = true, down swipes: Int = 2) {
-        let button = app.buttons["Emergency page"].firstMatch
-        scrollIntoView(button)
-        guard button.exists else { return }
-        button.tap()
-        guard app.descendants(matching: .any)["emergency-banner"].waitForExistence(timeout: 10) else { return }
-        review("\(prefix)-emergency", down: lower ? swipes : 0)
-        if lower {
-            tap("Edit")
-            if app.staticTexts["Number for police, fire and ambulance"].waitForExistence(timeout: 10) {
-                review("\(prefix)-emergency-edit", down: 2)
-            }
-            tap("Done")
-        }
-        goHome()
+        tap("Home")
     }
 
     // MARK: Helpers
+
+    /// Opens a tile's screen from an iPhone's board, scrolling to the tile first.
+    @MainActor
+    private func openTile(_ title: String) {
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the board")
+        let tile = text(title)
+        scrollIntoView(tile)
+        XCTAssertTrue(tile.exists, "The \(title) tile is missing")
+        guard tile.exists else { return }
+        tile.tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The \(title) screen did not open")
+        sleep(2)
+    }
 
     /// Opens one of Settings' pages from the board. Its row can be below the fold, where the
     /// board behind the sheet has something of the same name.
