@@ -29,7 +29,7 @@ struct CloudSettingsView: View {
             titleVisibility: .visible,
             presenting: restoring
         ) { chosen in
-            Button("Restore", role: .destructive) { backup.restore(chosen) }
+            Button("Restore", role: .destructive) { backup.restore(chosen, isChosen: true) }
         } message: { chosen in
             Text("Everything in Settings changes to the backup saved \(BackupText.when(chosen.savedAt, style: hub.settings.timeStyle)).\(sync.isOn ? " The family, parks and starred rides change on your other devices too." : "")")
         }
@@ -48,7 +48,7 @@ struct CloudSettingsView: View {
         } header: {
             Text("Set up once")
         } footer: {
-            Text("Your family, the parks you follow, your starred rides and your ride alerts stay the same on every iPad and iPhone signed in to the same iCloud account, so someone you remove here is removed there too. The board's layout, photos, linked calendars, the emergency page and everything else stay with each device.")
+            Text("Your family, the parks you follow, the ones left out of tonight's pick, your starred rides and your ride alerts stay the same on every iPad and iPhone signed in to the same iCloud account, so someone you remove here is removed there too. The board's layout, photos, linked calendars, the emergency page and everything else stay with each device.")
         }
     }
 
@@ -171,7 +171,7 @@ struct BackupBanner: View {
             ) {
                 Button("Not Now") { backup.declineOffer() }
                     .buttonStyle(.bordered)
-                Button("Restore") { backup.restore(offer) }
+                Button("Restore") { backup.acceptOffer() }
                     .buttonStyle(.borderedProminent)
             }
         } else if let restored = backup.restoredNotice {

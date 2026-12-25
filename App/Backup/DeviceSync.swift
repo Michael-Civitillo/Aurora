@@ -59,11 +59,7 @@ final class DeviceSync {
         let outcome = sharing.exchange(stored: stored, settings: hub.settings, waiting: alerts?.waitAlerts ?? [], now: now)
         self.sharing = sharing
         lastLookedAt = now
-        guard !outcome.needsUpdate else {
-            problem = "Another of your devices has a newer version of Aurora. Update this one to share with it."
-            return
-        }
-        problem = nil
+        problem = outcome.needsUpdate ? "Another of your devices has a newer version of Aurora. Until you update this one, what changes here isn't shared." : nil
         // This device's copy is kept first, so a change taken up is never taken for one made here.
         if sharing.setup != before {
             try? Self.file.save(sharing.setup)

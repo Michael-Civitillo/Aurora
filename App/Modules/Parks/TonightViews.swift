@@ -335,7 +335,7 @@ struct TonightParksView: View {
                     Toggle(park.name, isOn: canBePicked(park))
                 }
             } footer: {
-                Text("Switch off the parks you have no tickets or passes for. You still follow them everywhere else.")
+                Text("Switch off the parks you have no tickets or passes for. You still follow them everywhere else.\(hub.deviceSync.isOn ? " Your other devices leave out the same parks." : "")")
             }
         }
         .navigationTitle("Parks to pick from")

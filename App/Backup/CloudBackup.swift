@@ -140,9 +140,12 @@ final class CloudBackup {
 
     // MARK: Restoring
 
-    /// Replaces this copy's settings with a backup's, which the family chose, or which went
-    /// in by itself on a new install.
-    func restore(_ backup: SettingsBackup, isChosen: Bool = true) {
+    /// Replaces this copy's settings with a backup's.
+    ///
+    /// - Parameter isChosen: True when the family picked it from the list in Settings, to have
+    ///   things as they were then, on their other devices too. False for the one a new install
+    ///   finds, which may be older than what those devices share.
+    func restore(_ backup: SettingsBackup, isChosen: Bool) {
         guard isOn, let hub, var install else { return }
         pendingSave?.cancel()
         pendingSave = nil
@@ -157,6 +160,14 @@ final class CloudBackup {
         settings.backup.savesToICloud = true
         hub.restore(settings, isChosen: isChosen)
         saveIfNeeded()
+    }
+
+    /// Takes up the backup on offer, and then whatever the family has changed on their other
+    /// devices since it was saved.
+    func acceptOffer() {
+        guard let offer else { return }
+        restore(offer, isChosen: false)
+        hub?.deviceSync.look()
     }
 
     /// Keeps what has been set up on this copy and stops offering the backup. It can

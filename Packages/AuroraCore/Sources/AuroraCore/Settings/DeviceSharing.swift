@@ -30,8 +30,9 @@ public struct DeviceSharing: Hashable, Sendable {
         public var alerts: [WaitAlert]
         /// What to put in iCloud, or nil when it has it all already.
         public var upload: Data?
-        /// Set when a newer version of Aurora on another device writes the shared copy in a
-        /// way this one can't read. It is left alone then, rather than written over.
+        /// Set when a newer version of Aurora on another device writes something this one
+        /// can't read. This device takes up what it can, and writes nothing: it would leave
+        /// that something out, the other device would put it back, and so on for ever.
         public var needsUpdate = false
     }
 
@@ -42,11 +43,13 @@ public struct DeviceSharing: Hashable, Sendable {
     ///   - waiting: The ride alerts waiting on this device.
     public mutating func exchange(stored: Data?, settings: HubSettings, waiting: [WaitAlert], now: Date) -> Outcome {
         var theirs = SharedSetup()
+        var isWhole = true
         if let stored {
             guard let read = Self.decode(stored) else {
                 return Outcome(settings: settings, alerts: waiting, upload: nil, needsUpdate: true)
             }
             theirs = read
+            isWhole = Self.isWhole(read, in: stored)
         }
         theirs.tidy(at: now)
         setup.add(unknownFrom: settings, waiting: waiting, by: device)
@@ -55,7 +58,8 @@ public struct DeviceSharing: Hashable, Sendable {
         return Outcome(
             settings: setup.applied(to: settings),
             alerts: setup.liveAlerts(at: now),
-            upload: setup == theirs ? nil : try? Self.encode(setup)
+            upload: setup == theirs || !isWhole ? nil : try? Self.encode(setup),
+            needsUpdate: !isWhole
         )
     }
 
@@ -94,5 +98,30 @@ public struct DeviceSharing: Hashable, Sendable {
     public static func decode(_ data: Data) -> SharedSetup? {
         guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data), envelope.version <= formatVersion else { return nil }
         return envelope.setup
+    }
+
+    /// Whether everything in a stored copy could be read. Reading leaves out what it can't,
+    /// such as someone in a color only a newer version has.
+    private static func isWhole(_ setup: SharedSetup, in data: Data) -> Bool {
+        guard let listed = try? JSONDecoder().decode(Listing.self, from: data).setup else { return false }
+        let counts = [listed.stars, listed.parks, listed.leftOutParks, listed.people, listed.alerts].map { $0?.count ?? 0 }
+        return counts == [setup.stars.count, setup.parks.count, setup.leftOutParks.count, setup.people.count, setup.alerts.count]
+    }
+
+    /// What a stored copy lists, whether or not this version can read it.
+    private struct Listing: Decodable {
+        struct Thing: Decodable {
+            init(from decoder: any Decoder) throws {}
+        }
+
+        struct Things: Decodable {
+            var stars: [String: Thing]?
+            var parks: [String: Thing]?
+            var leftOutParks: [String: Thing]?
+            var people: [String: Thing]?
+            var alerts: [String: Thing]?
+        }
+
+        var setup: Things
     }
 }

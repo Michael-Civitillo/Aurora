@@ -154,8 +154,8 @@ final class HubModel {
     /// Replaces every setting at once, as when a backup is restored from iCloud.
     ///
     /// - Parameter isChosen: True when the family picked the backup. What it changes is then
-    ///   a change like any other, and shared. One that goes in by itself on a new install
-    ///   may be old, so what the other devices share counts for more.
+    ///   a change like any other, and shared. The one a new install finds may be old, so what
+    ///   the other devices share counts for more.
     func restore(_ restored: HubSettings, isChosen: Bool) {
         let old = settings
         var copy = restored

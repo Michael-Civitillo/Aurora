@@ -83,6 +83,9 @@ public struct SharedSetup: Hashable, Codable, Sendable {
     /// followed until a device says otherwise, so they are only listed here once one has.
     public private(set) var parks: [String: SharedItem<FollowedPark>] = [:]
     public private(set) var parkOrder: SharedItem<[String]>?
+    /// Parks that are never tonight's pick, by identifier. A family's passes are the same
+    /// whichever device they look at.
+    public private(set) var leftOutParks: [String: SharedItem<Bool>] = [:]
     /// The family, by identifier.
     public private(set) var people: [String: SharedItem<SharedPerson>] = [:]
     public private(set) var peopleOrder: SharedItem<[String]>?
@@ -93,7 +96,7 @@ public struct SharedSetup: Hashable, Codable, Sendable {
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case stars, parks, parkOrder, people, peopleOrder, alerts
+        case stars, parks, parkOrder, leftOutParks, people, peopleOrder, alerts
     }
 
     public init(from decoder: any Decoder) throws {
@@ -102,6 +105,7 @@ public struct SharedSetup: Hashable, Codable, Sendable {
         stars = container.value(.stars, default: [String: Lossy<SharedItem<Bool>>]()).compactMapValues(\.value)
         parks = container.value(.parks, default: [String: Lossy<SharedItem<FollowedPark>>]()).compactMapValues(\.value)
         parkOrder = container.value(.parkOrder, default: nil)
+        leftOutParks = container.value(.leftOutParks, default: [String: Lossy<SharedItem<Bool>>]()).compactMapValues(\.value)
         people = container.value(.people, default: [String: Lossy<SharedItem<SharedPerson>>]()).compactMapValues(\.value)
         peopleOrder = container.value(.peopleOrder, default: nil)
         alerts = container.value(.alerts, default: [String: Lossy<SharedItem<WaitAlert>>]()).compactMapValues(\.value)
@@ -114,11 +118,12 @@ public struct SharedSetup: Hashable, Codable, Sendable {
         var result = self
         result.stars.merge(other.stars, uniquingKeysWith: Self.latest)
         result.parks.merge(other.parks, uniquingKeysWith: Self.latest)
+        result.leftOutParks.merge(other.leftOutParks, uniquingKeysWith: Self.latest)
         result.people.merge(other.people, uniquingKeysWith: Self.latest)
         result.alerts.merge(other.alerts, uniquingKeysWith: Self.latest)
         result.parkOrder = Self.together(parkOrder, other.parkOrder)
         result.peopleOrder = Self.together(peopleOrder, other.peopleOrder)
-        result.uniteNamesakes()
+        result.uniteNamesakes(unlessTogetherIn: [peopleOrder, other.peopleOrder].compactMap { $0?.value })
         return result
     }
 
@@ -139,12 +144,16 @@ public struct SharedSetup: Hashable, Codable, Sendable {
     }
 
     /// Makes one person of someone who was set up on two devices before they shared
-    /// anything, going by the name. Two people added since stay two people. Where one
-    /// device has two people of that name, there is no telling who is who, so all stay.
-    private mutating func uniteNamesakes() {
+    /// anything, going by the name.
+    ///
+    /// Only people no device has had side by side can be the same person. Two in one of
+    /// `families`, the people each copy lists, are two people whatever they are called: a
+    /// second Grandma added on the phone, or someone whose name is only half typed.
+    private mutating func uniteNamesakes(unlessTogetherIn families: [[String]]) {
         let present = people.filter { $0.value.value.map { !$0.matchingName.isEmpty } ?? false }
         for (_, namesakes) in Dictionary(grouping: present, by: { $0.value.value?.matchingName ?? "" }) where namesakes.count > 1 {
-            guard Set(namesakes.map(\.value.changed.by)).count == namesakes.count else { continue }
+            let ids = Set(namesakes.map(\.key))
+            guard !families.contains(where: { ids.intersection($0).count > 1 }) else { continue }
             // The one changed last stays, and of two never changed since, either will do as
             // long as every device picks the same one.
             let ranked = namesakes.sorted { first, second in
@@ -153,21 +162,30 @@ public struct SharedSetup: Hashable, Codable, Sendable {
             }
             let kept = ranked[0]
             for other in ranked.dropFirst() where other.value.changed.at == ChangeStamp.beforeSharing {
-                people[other.key] = SharedItem(nil, changed: ChangeStamp(at: ChangeStamp.asDevicesMet, by: kept.value.changed.by))
+                // Who they became stands where the device would, which settles nothing here. A
+                // device that looks later finds them by it, whatever they are called by then.
+                people[other.key] = SharedItem(nil, changed: ChangeStamp(at: ChangeStamp.asDevicesMet, by: kept.key))
             }
+        }
+        // They take the place in the family of whoever became them. Someone this copy knows
+        // nothing about, as before they have a name, isn't beside anyone yet.
+        if let order = peopleOrder?.value {
+            var seen = Set<String>()
+            peopleOrder?.value = order.map { successor(of: $0) ?? $0 }.filter { people[$0] != nil && seen.insert($0).inserted }
         }
     }
 
-    /// Who someone on this device became when they turned out to be on another device too.
-    /// Nil for everyone else.
-    func successor(of member: FamilyMember) -> UUID? {
-        guard let item = people[member.id.uuidString], item.value == nil, item.changed.at == ChangeStamp.asDevicesMet else { return nil }
-        let name = SharedPerson(member).matchingName
-        return people
-            .filter { $0.value.value?.matchingName == name }
-            .keys.sorted().lazy
-            .compactMap(UUID.init(uuidString:))
-            .first
+    /// Who someone became when they turned out to be on another device too, by identifier.
+    /// Nil for everyone else, and for someone who has been removed since.
+    func successor(of id: String) -> String? {
+        var seen = Set<String>()
+        var current = id
+        while let item = people[current], seen.insert(current).inserted {
+            if item.value != nil { return current == id ? nil : current }
+            guard item.changed.at == ChangeStamp.asDevicesMet else { return nil }
+            current = item.changed.by
+        }
+        return nil
     }
 
     // MARK: What this device had
@@ -182,6 +200,9 @@ public struct SharedSetup: Hashable, Codable, Sendable {
         }
         for ride in settings.parks.favoriteAttractionIDs where stars[ride] == nil {
             stars[ride] = SharedItem(true, changed: stamp)
+        }
+        for park in settings.parks.tonight.leftOutParkIDs where leftOutParks[park] == nil {
+            leftOutParks[park] = SharedItem(true, changed: stamp)
         }
         // Parks nobody has touched say nothing about what the family wants. Once they have
         // been, a park missing from the ones Aurora starts with was left out on purpose.
@@ -201,8 +222,13 @@ public struct SharedSetup: Hashable, Codable, Sendable {
         for member in family where people[member.id.uuidString] == nil {
             people[member.id.uuidString] = SharedItem(SharedPerson(member), changed: stamp)
         }
-        if peopleOrder == nil, !family.isEmpty {
-            peopleOrder = SharedItem(family.map(\.id.uuidString), changed: stamp)
+        // Everyone here is listed side by side, which is how other devices know them apart.
+        let ids = family.map(\.id.uuidString)
+        if let order = peopleOrder {
+            let listed = order.value ?? []
+            peopleOrder?.value = listed + ids.filter { !listed.contains($0) }
+        } else if !ids.isEmpty {
+            peopleOrder = SharedItem(ids, changed: stamp)
         }
     }
 
@@ -215,13 +241,13 @@ public struct SharedSetup: Hashable, Codable, Sendable {
     @discardableResult
     public mutating func note(from old: HubSettings, to new: HubSettings, by device: String, at now: Date) -> Bool {
         let before = self
-        let (oldStars, newStars) = (old.parks.favoriteAttractionIDs, new.parks.favoriteAttractionIDs)
-        for ride in newStars.subtracting(oldStars) {
-            stars[ride] = Self.change(stars[ride], to: true, by: device, at: now)
+        func mark(_ items: inout [String: SharedItem<Bool>], from old: Set<String>, to new: Set<String>) {
+            for id in new.symmetricDifference(old) {
+                items[id] = Self.change(items[id], to: new.contains(id) ? true : nil, by: device, at: now)
+            }
         }
-        for ride in oldStars.subtracting(newStars) {
-            stars[ride] = Self.change(stars[ride], to: nil, by: device, at: now)
-        }
+        mark(&stars, from: old.parks.favoriteAttractionIDs, to: new.parks.favoriteAttractionIDs)
+        mark(&leftOutParks, from: old.parks.tonight.leftOutParkIDs, to: new.parks.tonight.leftOutParkIDs)
 
         let oldParks = Dictionary(old.parks.parks.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let newParks = Dictionary(new.parks.parks.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
@@ -305,6 +331,7 @@ public struct SharedSetup: Hashable, Codable, Sendable {
     public func applied(to settings: HubSettings) -> HubSettings {
         var result = settings
         result.parks.favoriteAttractionIDs = Set(stars.filter { $0.value.value == true }.keys)
+        result.parks.tonight.leftOutParkIDs = Set(leftOutParks.filter { $0.value.value == true }.keys)
         if !parks.isEmpty || parkOrder != nil {
             result.parks.parks = followedParks
         }
@@ -313,11 +340,20 @@ public struct SharedSetup: Hashable, Codable, Sendable {
         // use, and what this device knows about them moves along.
         var family = settings.family
         for index in family.indices {
-            guard let id = successor(of: family[index]), !family.contains(where: { $0.id == id }) else { continue }
-            for note in result.emergency.healthNotes.indices where result.emergency.healthNotes[note].memberID == family[index].id {
-                result.emergency.healthNotes[note].memberID = id
+            let former = family[index]
+            guard let id = successor(of: former.id.uuidString).flatMap(UUID.init(uuidString:)) else { continue }
+            if let other = family.firstIndex(where: { $0.id == id }) {
+                // Both are here, as when it was a third device that found them to be one.
+                family[other].calendarIDs.formUnion(former.calendarIDs)
+                family[other].photoID = family[other].photoID ?? former.photoID
+            } else {
+                family[index].id = id
             }
-            family[index].id = id
+            if var note = result.emergency.healthNote(for: former.id), result.emergency.healthNote(for: id) == nil {
+                result.emergency.healthNotes.removeAll { $0.memberID == former.id }
+                note.memberID = id
+                result.emergency.setHealthNote(note)
+            }
         }
         let here = Dictionary(family.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
         let shared = people.filter { $0.value.value != nil }
