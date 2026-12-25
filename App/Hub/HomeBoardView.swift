@@ -93,7 +93,7 @@ struct HomeBoardView: View {
                         }
                     }
                     // An iPad on its side is short of height, so notices share rows there.
-                    NoticeStack(notices: notices, perRow: shape == .landscape ? 2 : 1)
+                    NoticeStack(notices: notices, perRow: shape == .wide ? 2 : 1)
                     if hasBackupNews {
                         BackupBanner()
                     }

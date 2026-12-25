@@ -310,9 +310,12 @@ private struct WeatherSymbolStyle: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
-        content
-            .symbolRenderingMode(.multicolor)
-            .shadow(color: Color(red: 0.15, green: 0.25, blue: 0.45).opacity(colorScheme == .light ? 0.5 : 0), radius: 2, y: 1)
+        let symbol = content.symbolRenderingMode(.multicolor)
+        if colorScheme == .light {
+            symbol.shadow(color: Color(red: 0.15, green: 0.25, blue: 0.45).opacity(0.5), radius: 2, y: 1)
+        } else {
+            symbol
+        }
     }
 }
 
