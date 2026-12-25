@@ -25,7 +25,9 @@ struct WidgetHelpView: View {
                     preview("On the Home Screen") {
                         content(.medium)
                             .padding(16)
-                            .frame(width: 338, height: 158)
+                            // As wide as the widget, or as wide as a phone's page allows.
+                            .frame(maxWidth: 338)
+                            .frame(height: 158)
                             .background(StarredWaitsBackground.sky, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     }
                 }

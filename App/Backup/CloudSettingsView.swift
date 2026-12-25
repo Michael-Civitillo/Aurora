@@ -38,8 +38,8 @@ struct CloudSettingsView: View {
     private var sharingSection: some View {
         Section {
             Toggle("Share with your other devices", isOn: hub.binding(\.backup.sharesWithDevices))
-            if sync.isOn, let looked = sync.lastLookedAt {
-                LabeledContent("Up to date", value: BackupText.when(looked, style: hub.settings.timeStyle))
+            if sync.isOn, sync.problem == nil, let looked = sync.lastLookedAt {
+                LabeledContent("Last checked", value: BackupText.when(looked, style: hub.settings.timeStyle))
             }
             if let problem = sync.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")

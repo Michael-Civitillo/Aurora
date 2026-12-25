@@ -460,6 +460,7 @@ final class HubModel {
     /// is closed, and never over the briefing or another alert. A phone gets a notification
     /// instead, as a tile's screen can cover the board. The board shows them anyway.
     func announce(_ fired: [FiredWaitAlert], now: Date = Date()) {
+        guard !fired.isEmpty else { return }
         if isPhone, !isDemo, settings.parks.notifiesRideAlerts {
             let style = settings.timeStyle
             Task {
@@ -468,7 +469,7 @@ final class HubModel {
                 }
             }
         }
-        guard !fired.isEmpty, !isPhone, settings.parks.readsRideAlertsAloud, !isShowingEmergency, !speaker.isSpeaking,
+        guard !isPhone, settings.parks.readsRideAlertsAloud, !isShowingEmergency, !speaker.isSpeaking,
               !NightSchedule.isNight(at: now, in: .current, settings: settings.hubMode)
         else { return }
         speaker.speak(SpokenAnswers.waitAlerts(fired), as: .rideAlert)

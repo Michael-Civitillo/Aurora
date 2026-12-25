@@ -97,7 +97,7 @@ struct StarredWaitsContent<Refresh: View>: View {
                 HStack(spacing: 9) {
                     WaitChip(ride: ride, thresholds: thresholds)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(ride.name)
+                        Text(ride.shortName)
                             .font(.caption.weight(.semibold))
                             .lineLimit(showsPark ? 1 : 2)
                             .minimumScaleFactor(0.85)
@@ -112,7 +112,7 @@ struct StarredWaitsContent<Refresh: View>: View {
                 }
                 .frame(height: 29)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(ride.name), \(ride.spokenWait)")
+                .accessibilityLabel("\(ride.shortName), \(ride.spokenWait)")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -129,12 +129,12 @@ struct StarredWaitsContent<Refresh: View>: View {
                         .monospacedDigit()
                         .frame(minWidth: 26, alignment: .trailing)
                         .widgetAccentable()
-                    Text(ride.name)
+                    Text(ride.shortName)
                         .fontWeight(.medium)
                         .lineLimit(1)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(ride.name), \(ride.spokenWait)")
+                .accessibilityLabel("\(ride.shortName), \(ride.spokenWait)")
             }
             if isOld {
                 Text("As of \(time(waits))")
@@ -148,7 +148,7 @@ struct StarredWaitsContent<Refresh: View>: View {
     /// "25 min Slinky Dog Dash", for the first ride with a wait.
     private func line(_ waits: StarredWaits) -> String {
         guard let ride = waits.rides.first(where: { $0.wait != nil }), let wait = ride.wait else { return "No waits right now" }
-        return "\(wait) min \(ride.name)"
+        return "\(wait) min \(ride.shortName)"
     }
 
     // MARK: Nothing to show
@@ -231,6 +231,12 @@ enum StarredWaitsBackground {
 }
 
 extension StarredWaits.Ride {
+    /// The name without trademark signs and slashes, which take up room a widget lacks:
+    /// "TRON Lightcycle Run".
+    var shortName: String {
+        SpokenAnswers.spokenName(name)
+    }
+
     /// "25 minute wait", or why there is none, for VoiceOver.
     var spokenWait: String {
         if let wait { return wait == 0 ? "no wait" : "\(wait) minute wait" }

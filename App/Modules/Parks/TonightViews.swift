@@ -73,14 +73,21 @@ struct TonightBanner: View {
                             .font(.title3.weight(.bold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
+                        // When to leave comes first. An iPad has room for it at the end of the
+                        // banner, in large type; on a phone it gets a line of its own.
+                        if isCompact {
+                            Text(TonightText.deadline(option, style: style))
+                                .font(.subheadline.weight(.bold))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         Text(summary(isCompact: isCompact))
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(isCompact ? 4 : 1)
+                            .font(isCompact ? .footnote.weight(.medium) : .subheadline.weight(.medium))
+                            .lineLimit(isCompact ? 3 : 1)
                             .minimumScaleFactor(0.75)
                             .opacity(0.95)
                     }
                     Spacer(minLength: 8)
-                    // When to leave is what the family needs from across the room.
+                    // Large enough to read from across the room.
                     if !isCompact {
                         VStack(alignment: .trailing, spacing: 0) {
                             Text(option.leaveBy == nil ? "Be there by" : "Leave by")
@@ -126,13 +133,11 @@ struct TonightBanner: View {
         "Tonight's pick: \(ParkDayFinder.shortName(option.park.name))"
     }
 
-    /// On an iPad the time to leave stands by itself, so the line says what it is for. A
-    /// phone has no room beside the line, so the line says it all.
+    /// How the evening looks there. On an iPad the time to leave stands by itself, so the
+    /// line starts with the show it is for.
     private func summary(isCompact: Bool) -> String {
         var parts = TonightText.facts(option, style: style)
-        if isCompact {
-            parts.insert(TonightText.deadline(option, style: style), at: 0)
-        } else if let show = option.show {
+        if !isCompact, let show = option.show {
             parts.insert("\(show.name) \(ClockText.time(show.time, style: style, in: option.timeZone))", at: 0)
         }
         return parts.joined(separator: "  ·  ")
