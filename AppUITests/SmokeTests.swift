@@ -733,6 +733,13 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(stop.waitForExistence(timeout: 15), "The briefing did not appear")
         sleep(2)
         record("65-briefing")
+        // The words leave by themselves once they have been read, and a slow Mac can take
+        // that long to get here. It then plays them again, to stop them straight away.
+        if !stop.exists {
+            openSettings(page: "Morning briefing")
+            tap("Play it now")
+            XCTAssertTrue(stop.waitForExistence(timeout: 15), "The briefing did not appear a second time")
+        }
         stop.tap()
         let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: stop)
         wait(for: [gone], timeout: 10)
@@ -1081,10 +1088,19 @@ final class SmokeTests: XCTestCase {
     @MainActor
     private func flip(_ toggle: XCUIElement) {
         let before = toggle.value as? String
+        // A slow Mac takes a while to draw the change. Touched again before it has, the
+        // switch would go back to where it was.
+        func hasFlipped() -> Bool {
+            for _ in 0..<10 where (toggle.value as? String) == before {
+                sleep(1)
+            }
+            return (toggle.value as? String) != before
+        }
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        if (toggle.value as? String) == before {
+        if !hasFlipped() {
             // Where the switch is the whole element, its middle is the place to touch.
             toggle.tap()
+            _ = hasFlipped()
         }
     }
 
