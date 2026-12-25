@@ -34,11 +34,16 @@ struct BriefingOverlay: View {
                     .prominentButtonStyle()
                     .controlSize(.large)
                 }
-                Text(speech.text)
-                    .font(.title2.weight(.semibold))
-                    .lineSpacing(6)
-                    .minimumScaleFactor(0.6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // A long briefing is in smaller type, to show all at once. One that would be too
+                // small to read along with scrolls instead.
+                ViewThatFits(in: .vertical) {
+                    words(.title2)
+                    words(.title3)
+                    words(.body)
+                    ScrollView {
+                        words(.title2)
+                    }
+                }
             }
             .padding(30)
             .frame(maxWidth: 760)
@@ -47,6 +52,13 @@ struct BriefingOverlay: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(isRideAlert ? "ride-alert-speech" : "briefing")
         }
+    }
+
+    private func words(_ font: Font) -> some View {
+        Text(speech.text)
+            .font(font.weight(.semibold))
+            .lineSpacing(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

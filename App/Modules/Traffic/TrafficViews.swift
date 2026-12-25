@@ -32,18 +32,11 @@ struct DriveBadge: View {
     var size = BadgeSize.large
 
     var body: some View {
-        VStack(spacing: -3) {
-            Text(estimate.map { "\($0.minutes)" } ?? "–")
-                .font(.system(size: size.number, weight: .heavy))
-                .monospacedDigit()
-                .minimumScaleFactor(0.6)
-            Text("min")
-                .font(.caption2.weight(.bold))
-        }
-        .foregroundStyle(estimate == nil ? AnyShapeStyle(.subdued) : AnyShapeStyle(Color.black.opacity(0.8)))
-        .badgeShape(size, fill: estimate == nil ? Color.gray.opacity(0.28) : (level?.color ?? Color(PaletteColor.sky)))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(voiceOverLabel)
+        BadgeNumber(value: estimate.map { "\($0.minutes)" } ?? "–", size: size)
+            .foregroundStyle(estimate == nil ? AnyShapeStyle(.subdued) : AnyShapeStyle(Color.black.opacity(0.8)))
+            .badgeShape(size, fill: estimate == nil ? Color.gray.opacity(0.28) : (level?.color ?? Color(PaletteColor.sky)))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(voiceOverLabel)
     }
 
     private var voiceOverLabel: String {
@@ -67,12 +60,13 @@ struct DriveRow: View {
     var body: some View {
         let estimate = store.estimates[park.id]
         let level = estimate.flatMap { store.level(for: $0) }
-        HStack(spacing: isTight ? 12 : 14) {
+        BadgeRow(spacing: isTight ? 12 : 14) {
             DriveBadge(estimate: estimate, level: level, size: isTight ? .small : isCompact ? .regular : .large)
+        } words: {
             VStack(alignment: .leading, spacing: isTight ? 1 : 3) {
                 Text(ParkDayFinder.shortName(park.name))
                     .font(isCompact ? .headline : .title3.weight(.semibold))
-                    .lineLimit(1)
+                    .lineLimit(isCompact ? 1 : nil)
                 if let estimate {
                     if isCompact {
                         detailText(estimate, level: level, now: Date())
@@ -84,9 +78,7 @@ struct DriveRow: View {
                     }
                 }
             }
-            Spacer(minLength: 0)
         }
-        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -95,7 +87,7 @@ struct DriveRow: View {
             Text(detail)
                 .font(isTight ? .footnote : .subheadline)
                 .foregroundStyle(detailStyle(level))
-                .lineLimit(sizeClass == .compact && !isCompact ? 2 : 1)
+                .lineLimit(isCompact ? 1 : nil)
         }
     }
 

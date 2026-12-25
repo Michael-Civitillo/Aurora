@@ -189,13 +189,22 @@ struct TonightView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     SectionTitle("Not tonight", symbol: "moon.zzz.fill")
                     ForEach(pick.passedOver) { park in
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(ParkDayFinder.shortName(park.park.name))
-                                .font(.headline)
-                            Spacer(minLength: 8)
-                            Text(TonightText.drawback(park, style: style))
-                                .font(.subheadline)
-                                .foregroundStyle(.subdued)
+                        let name = Text(ParkDayFinder.shortName(park.park.name))
+                            .font(.headline)
+                        let drawback = Text(TonightText.drawback(park, style: style))
+                            .font(.subheadline)
+                            .foregroundStyle(.subdued)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                name
+                                Spacer(minLength: 8)
+                                drawback
+                            }
+                            // Larger text takes a line for each.
+                            VStack(alignment: .leading, spacing: 2) {
+                                name
+                                drawback
+                            }
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -278,6 +287,7 @@ struct TonightView: View {
                 Text("\(place)")
                     .font(.headline.weight(.heavy))
                     .monospacedDigit()
+                    .capsTextSize()
                     .frame(width: 34, height: 34)
                     .background(Color(PaletteColor.grape).opacity(0.2), in: Circle())
                 VStack(alignment: .leading, spacing: 3) {

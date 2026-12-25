@@ -52,12 +52,18 @@ enum DayText {
     }
 
     /// "Thursday, November 26 to Nov 29", or the day by itself when it is only the one. Where
-    /// it wraps, "to Nov 29" stays together.
+    /// it wraps, "November 26" and "to Nov 29" each stay together.
     static func span(from first: LocalDay, to last: LocalDay) -> String {
-        guard last > first else { return long(first) }
-        let end = "to \(monthDay(last))".replacingOccurrences(of: " ", with: "\u{00A0}")
-        return "\(long(first)) \(end)"
+        var start = long(first)
+        if let space = start.lastIndex(of: " ") {
+            start.replaceSubrange(space...space, with: noBreak)
+        }
+        guard last > first else { return start }
+        return "\(start) " + "to \(monthDay(last))".replacingOccurrences(of: " ", with: noBreak)
     }
+
+    /// A space that lines don't break at.
+    private static let noBreak = "\u{00A0}"
 
     /// "November 2026"
     static func monthYear(_ day: LocalDay) -> String {

@@ -182,6 +182,8 @@ struct MemberAvatar: View {
         } else {
             Text(emoji)
                 .font(emojiFont ?? .system(size: size * 0.54))
+                // The circle stays the size it is, so its emoji can only grow so far.
+                .capsTextSize()
                 .frame(width: size, height: size)
                 .background(Color(color), in: Circle())
         }

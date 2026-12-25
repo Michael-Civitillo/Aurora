@@ -58,10 +58,9 @@ struct RideDetailView: View {
         let isWeekend = WaitHistory.isWeekend(LocalDay(now, in: zone))
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 18) {
-                    WaitBadge(attraction: ride, thresholds: hub.settings.parks.thresholds)
-                        .scaleEffect(1.35)
-                        .frame(width: 96, height: 76)
+                BadgeRow(spacing: 20) {
+                    WaitBadge(attraction: ride, thresholds: hub.settings.parks.thresholds, size: .hero)
+                } words: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(headline(ride))
                             .font(.title2.weight(.bold))
@@ -280,6 +279,8 @@ private struct ForecastChart: View {
         // Room above, for "Now" and the star, which stand over the bars and would
         // otherwise run into the chart's title.
         .padding(.top, 16)
+        // Its height is fixed, and bigger labels would take theirs from the bars.
+        .capsTextSize()
         .environment(\.timeZone, zone)
         .accessibilityLabel("Waits by hour")
     }

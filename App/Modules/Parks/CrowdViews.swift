@@ -80,12 +80,9 @@ struct QueueTimesCredit: View {
 
     var body: some View {
         Link(destination: page) {
-            HStack(spacing: 4) {
-                Text("Crowd levels from")
-                Text("Queue-Times.com")
-                    .fontWeight(.semibold)
-                    .underline()
-            }
+            // One text, so that it wraps as a sentence does.
+            Text("Crowd levels from \(Text("Queue-Times.com").fontWeight(.semibold).underline())")
+                .multilineTextAlignment(.leading)
         }
         .font(.footnote)
         .foregroundStyle(.subdued)
@@ -156,10 +153,14 @@ struct CrowdDot: View {
 /// Each park's crowd on one day, for the month view's day panel. The month grid credits
 /// Queue-Times for every day it shows, this one included.
 struct CrowdDayList: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let crowds: ParkCrowds
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // At the accessibility text sizes a park's name needs the whole line, so its level
+        // goes beneath, with as many lines as they take.
+        let isStacked = typeSize.isAccessibilitySize
+        VStack(alignment: .leading, spacing: isStacked ? 16 : 10) {
             Label("Expected crowds", systemImage: crowds.overall.symbol)
                 .font(.headline)
             ForEach(crowds.entries) { entry in
@@ -170,26 +171,35 @@ struct CrowdDayList: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(ParkDayFinder.shortName(entry.park.name))
                             .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
+                            .lineLimit(isStacked ? nil : 1)
                             .minimumScaleFactor(0.7)
+                        if isStacked {
+                            level(entry.estimate)
+                        }
                         if let reason = entry.estimate.reasons.first {
                             Text(reason)
                                 .font(.caption)
                                 .foregroundStyle(.subdued)
-                                .lineLimit(1)
+                                .lineLimit(isStacked ? nil : 1)
                         }
                     }
-                    Spacer(minLength: 6)
-                    Text(entry.estimate.summary)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.ink(entry.estimate.level.color))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    if !isStacked {
+                        Spacer(minLength: 6)
+                        level(entry.estimate)
+                    }
                 }
                 .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    private func level(_ estimate: CrowdEstimate) -> some View {
+        Text(estimate.summary)
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(.ink(estimate.level.color))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
     }
 }
 
@@ -201,6 +211,7 @@ struct CrowdCalendarView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     let store: ParksStore
     let now: Date
     @State private var picked: CrowdEstimate?
@@ -249,6 +260,8 @@ struct CrowdCalendarView: View {
                 .padding(.bottom, 4)
             }
             .scrollIndicators(.hidden)
+            // The squares stay the size they are. Tapping one says the same in full-size text.
+            .capsTextSize()
             VStack(alignment: .leading, spacing: 6) {
                 if let problem = store.queueTimesProblem {
                     Label(problem, systemImage: "wifi.exclamationmark")
@@ -328,6 +341,7 @@ struct CrowdCalendarView: View {
                 }
             )
             .hubAppearance(hub.theme)
+            .dynamicTypeSize(typeSize)
             // A phone would otherwise show these few lines on a sheet the height of the screen.
             .presentationCompactAdaptation(.popover)
         }

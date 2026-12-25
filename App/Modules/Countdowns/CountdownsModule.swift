@@ -329,6 +329,7 @@ struct TileHint: View {
 struct CountdownsDetailView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     let store: CountdownStore
     /// An event in a calendar being added or changed in the system's editor.
     @State private var editor: EditorRequest?
@@ -417,7 +418,7 @@ struct CountdownsDetailView: View {
                     }
                     .hubCard()
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: sizeClass == .compact ? 150 : 260), spacing: sizeClass == .compact ? 12 : 20)], spacing: sizeClass == .compact ? 12 : 20) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: narrowestCard), spacing: sizeClass == .compact ? 12 : 20)], spacing: sizeClass == .compact ? 12 : 20) {
                         ForEach(store.countdowns) { countdown in
                             Button {
                                 open(countdown)
@@ -432,6 +433,12 @@ struct CountdownsDetailView: View {
             // Inside the scroll view, so the cards scroll on to the edges of the screen.
             .adaptivePadding(24)
         }
+    }
+
+    /// At the accessibility text sizes the cards are wider, which is one to a row on a phone.
+    private var narrowestCard: CGFloat {
+        if sizeClass == .compact { return typeSize.isAccessibilitySize ? 280 : 150 }
+        return typeSize.isAccessibilitySize ? 340 : 260
     }
 
     /// Why countdowns from the calendar are missing, when they are.
@@ -505,7 +512,7 @@ private struct CountdownCard: View {
             Text(countdown.title)
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(3)
             Text(dateText)
                 .font(.subheadline)
                 .multilineTextAlignment(.center)

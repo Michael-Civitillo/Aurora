@@ -167,7 +167,11 @@ final class WeatherStore {
         var failed: [Place] = []
         for place in wanted {
             do {
-                let report = try await client.report(for: place)
+                var report = try await client.report(for: place)
+                if DemoMode.showsSampleAlert {
+                    // The sample warning is about a storm, so the sky should have one.
+                    report.current?.condition = .thunderstorm
+                }
                 // A place removed while this ran stays removed.
                 if places.contains(where: { $0.id == place.id }) {
                     reports[place.id] = report
@@ -329,6 +333,10 @@ extension View {
 }
 
 /// The big temperature, the sky, and today's range.
+///
+/// The place and the range go at the end of the row. When a long name for the sky, such as
+/// "Freezing drizzle", or larger text leaves them too little room there, the row is drawn
+/// closer together, and failing that they go beneath.
 struct CurrentConditions: View {
     @Environment(HubModel.self) private var hub
     let report: WeatherReport
@@ -336,46 +344,73 @@ struct CurrentConditions: View {
     let isLarge: Bool
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            if let current = report.current {
-                Image(systemName: current.condition.symbolName(isDay: current.isDay))
-                    .weatherSymbol()
-                    .font(.system(size: isLarge ? 76 : 52))
-                    .frame(minWidth: isLarge ? 96 : 64)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(temperature(current.temperatureC))
-                        .font(.system(size: isLarge ? 84 : 58, weight: .heavy))
-                        .monospacedDigit()
-                        // With larger text the column beside it gives way, not the number,
-                        // whose degree sign would drop to a line of its own.
-                        .lineLimit(1)
-                        .fixedSize()
-                        .contentTransition(.numericText(value: current.temperatureC))
-                        .animation(.smooth(duration: 0.6), value: current.temperatureC)
-                    Text(current.condition.label)
-                        .font(isLarge ? .title2.weight(.semibold) : .headline)
+        if let current = report.current {
+            let name = current.condition.label
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    sky(current, name: name, spacing: 16)
+                        .layoutPriority(1)
+                    range(alignment: .trailing, font: .subheadline)
                 }
-                Spacer(minLength: 0)
-            }
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(report.place.name)
-                    .font(.headline)
-                if let today = report.today(at: now) {
-                    Text(isLarge
-                        ? "High \(temperature(today.highC))  Low \(temperature(today.lowC))"
-                        : "H \(temperature(today.highC))  L \(temperature(today.lowC))")
-                        .font(.subheadline)
-                        .foregroundStyle(.subdued)
+                HStack(spacing: 12) {
+                    // A name of two words takes a line for each.
+                    sky(current, name: name.split(separator: " ", maxSplits: 1).joined(separator: "\n"), spacing: 12)
+                        .layoutPriority(1)
+                    range(alignment: .trailing, font: .footnote)
                 }
-                if let feelsLike = report.current?.feelsLikeC {
-                    Text("Feels like \(temperature(feelsLike))")
-                        .font(.subheadline)
-                        .foregroundStyle(.subdued)
+                VStack(alignment: .leading, spacing: 12) {
+                    sky(current, name: name, spacing: 16)
+                    range(alignment: .leading, font: .subheadline)
                 }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+        } else {
+            range(alignment: .leading, font: .subheadline)
         }
+    }
+
+    private func sky(_ current: CurrentWeather, name: String, spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
+            Image(systemName: current.condition.symbolName(isDay: current.isDay))
+                .weatherSymbol()
+                .font(.system(size: isLarge ? 76 : 52))
+                .frame(minWidth: isLarge ? 96 : 64)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(temperature(current.temperatureC))
+                    .font(.system(size: isLarge ? 84 : 58, weight: .heavy))
+                    .monospacedDigit()
+                    // Squeezed, its degree sign would drop to a line of its own.
+                    .lineLimit(1)
+                    .fixedSize()
+                    .contentTransition(.numericText(value: current.temperatureC))
+                    .animation(.smooth(duration: 0.6), value: current.temperatureC)
+                Text(name)
+                    .font(isLarge ? .title2.weight(.semibold) : .headline)
+            }
+        }
+    }
+
+    private func range(alignment: HorizontalAlignment, font: Font) -> some View {
+        VStack(alignment: alignment, spacing: 4) {
+            // A town with a long name takes the room there is, and has no say in how much
+            // that should be.
+            Text(report.place.name)
+                .font(.headline)
+                .frame(idealWidth: 0, maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+            if let today = report.today(at: now) {
+                Text(isLarge
+                    ? "High \(temperature(today.highC))  Low \(temperature(today.lowC))"
+                    : "H \(temperature(today.highC))  L \(temperature(today.lowC))")
+                    .font(font)
+                    .foregroundStyle(.subdued)
+            }
+            if let feelsLike = report.current?.feelsLikeC {
+                Text("Feels like \(temperature(feelsLike))")
+                    .font(font)
+                    .foregroundStyle(.subdued)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
     }
 
     private func temperature(_ celsius: Double) -> String {
@@ -414,6 +449,8 @@ struct HourStrip: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        // Each hour has the same narrow width, too narrow for "10 AM" in the largest type.
+        .capsTextSize()
     }
 
     /// The chance of rain, once it is worth knowing about.
@@ -571,6 +608,8 @@ struct DayRow: View {
         HStack(spacing: isCompact ? 10 : 14) {
             Text(isToday ? "Today" : DayText.weekday(day.day, abbreviated: isCompact))
                 .font(.title3.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(width: isCompact ? 64 : 130, alignment: .leading)
             Image(systemName: day.condition.symbolName(isDay: true))
                 .weatherSymbol()
@@ -603,6 +642,8 @@ struct DayRow: View {
                 .monospacedDigit()
                 .frame(width: 56, alignment: .trailing)
         }
+        // Its columns line up with those of the other days, so they can't widen for the text.
+        .capsTextSize()
     }
 
     private func clock(_ date: Date) -> String {

@@ -19,6 +19,8 @@ struct HomeBoardView: View {
                 regularBoard
             }
         }
+        // The tiles have fixed sizes, and each opens a screen that scrolls.
+        .capsTextSize()
         // The photo frame and night clock cover the board, so its sky holds still under them.
         .background(AuroraBackground(theme: hub.theme, isPaused: hub.idleScreen != .none))
         // A light tap under the finger as arranging begins and ends, on a device that can give one.

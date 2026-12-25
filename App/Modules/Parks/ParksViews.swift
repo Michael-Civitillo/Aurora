@@ -5,6 +5,8 @@ import SwiftUI
 
 /// How big the colored block is that leads a ride, a park or a drive.
 enum BadgeSize {
+    /// At the top of a ride's own screen.
+    case hero
     /// On a full screen.
     case large
     /// On a phone, and on a tile with room.
@@ -14,6 +16,7 @@ enum BadgeSize {
 
     var width: CGFloat {
         switch self {
+        case .hero: 92
         case .large: 68
         case .regular: 58
         case .small: 52
@@ -22,6 +25,7 @@ enum BadgeSize {
 
     var height: CGFloat {
         switch self {
+        case .hero: 73
         case .large: 54
         case .regular: 46
         case .small: 40
@@ -31,18 +35,72 @@ enum BadgeSize {
     /// The type size of the number in it.
     var number: CGFloat {
         switch self {
+        case .hero: 34
         case .large: 25
         case .regular: 21
         case .small: 19
         }
+    }
+
+    /// The type of the unit under the number, or of the word on a block with no number.
+    var label: Font {
+        (self == .hero ? Font.subheadline : .caption2).weight(.bold)
+    }
+
+    var cornerRadius: CGFloat {
+        switch self {
+        case .hero: 19
+        case .large, .regular: 14
+        case .small: 12
+        }
+    }
+
+    /// How many times its usual size to draw it. At the accessibility text sizes the words
+    /// beside it are about twice as big as usual, and it would be lost among them.
+    func scale(at typeSize: DynamicTypeSize) -> CGFloat {
+        typeSize.isAccessibilitySize && self != .hero ? 1.5 : 1
+    }
+}
+
+/// The number on a colored block, with its unit beneath, as in "45 min".
+struct BadgeNumber: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let value: String
+    var unit = "min"
+    let size: BadgeSize
+
+    var body: some View {
+        VStack(spacing: -3) {
+            Text(value)
+                .font(.system(size: size.number * size.scale(at: typeSize), weight: .heavy))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            // Never bigger than the number it goes with.
+            Text(unit)
+                .font(size.label)
+                .capsTextSize()
+        }
+    }
+}
+
+private struct BadgeShape: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let size: BadgeSize
+    let fill: Color
+
+    func body(content: Content) -> some View {
+        let scale = size.scale(at: typeSize)
+        content
+            .frame(width: size.width * scale, height: size.height * scale)
+            .background(fill, in: RoundedRectangle(cornerRadius: size.cornerRadius * scale, style: .continuous))
     }
 }
 
 extension View {
     /// Puts a number and its unit on the colored block.
     func badgeShape(_ size: BadgeSize, fill: Color) -> some View {
-        frame(width: size.width, height: size.height)
-            .background(fill, in: RoundedRectangle(cornerRadius: size == .small ? 12 : 14, style: .continuous))
+        modifier(BadgeShape(size: size, fill: fill))
     }
 }
 
@@ -62,23 +120,18 @@ struct WaitBadge: View {
     @ViewBuilder
     private var content: some View {
         if let wait = attraction.currentWait {
-            VStack(spacing: -3) {
-                Text("\(wait)")
-                    .font(.system(size: size.number, weight: .heavy))
-                    .monospacedDigit()
-                Text("min")
-                    .font(.caption2.weight(.bold))
-            }
-            .foregroundStyle(.black.opacity(0.8))
+            BadgeNumber(value: "\(wait)", size: size)
+                .foregroundStyle(.black.opacity(0.8))
         } else {
             VStack(spacing: 1) {
                 Image(systemName: statusSymbol)
-                    .font(.subheadline.weight(.bold))
+                    .font((size == .hero ? Font.title3 : .subheadline).weight(.bold))
                 Text(statusText)
-                    .font(.caption2.weight(.bold))
+                    .font(size.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
+            .capsTextSize()
             .foregroundStyle(attraction.status == .down ? AnyShapeStyle(Color.black.opacity(0.8)) : AnyShapeStyle(.subdued))
         }
     }
@@ -201,19 +254,21 @@ struct RideRow: View {
         .contentShape(Rectangle())
     }
 
-    /// The badge, name, and what the feed says about the ride.
+    /// The badge, name, and what the feed says about the ride. On a tile, whose height is
+    /// fixed, the words take two lines at most.
     private var fullSummary: some View {
-        HStack(spacing: isSmall ? 12 : 14) {
+        BadgeRow(spacing: isSmall ? 12 : 14) {
             WaitBadge(attraction: attraction, thresholds: hub.settings.parks.thresholds, size: isSmall ? .regular : .large)
+        } words: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(attraction.name)
                     .font(isSmall ? .headline : .title3.weight(.semibold))
-                    .lineLimit(2)
+                    .lineLimit(isCompact ? 2 : nil)
                 if let detail = detailLine {
                     Text(detail)
                         .font(.subheadline)
                         .foregroundStyle(.subdued)
-                        .lineLimit(2)
+                        .lineLimit(isCompact ? 2 : nil)
                 }
                 if let suggestion = store.suggestion(for: attraction) {
                     let best = Label(suggestionText(suggestion), systemImage: "clock.arrow.circlepath")
@@ -222,7 +277,7 @@ struct RideRow: View {
                     ViewThatFits(in: .horizontal) {
                         best.font(.subheadline.weight(.semibold)).lineLimit(1)
                         best.font(.footnote.weight(.semibold)).lineLimit(1)
-                        best.font(.subheadline.weight(.semibold)).lineLimit(2)
+                        best.font(.subheadline.weight(.semibold)).lineLimit(isCompact ? 2 : nil)
                     }
                     .foregroundStyle(PaletteColor.mint.ink)
                 }
@@ -234,9 +289,7 @@ struct RideRow: View {
                         .accessibilityLabel("Ride alert: \(WaitAlerts.describe(alert.trigger))")
                 }
             }
-            Spacer(minLength: 0)
         }
-        .contentShape(Rectangle())
     }
 
     /// Park name on the favorites list, plus whatever else the feed knows about the ride.
@@ -256,7 +309,7 @@ struct RideRow: View {
                 parts.append("Line skip \(price)")
             }
         }
-        return parts.isEmpty ? nil : parts.joined(separator: "  ·  ")
+        return parts.isEmpty ? nil : FactLine.text(parts)
     }
 
     /// In the park's own time, like the suggestion below it.
@@ -383,15 +436,9 @@ struct ParkPulseRow: View {
     }
 
     private var averageBadge: some View {
-        VStack(spacing: -3) {
-            Text(pulse.averageWait.map(String.init) ?? "–")
-                .font(.system(size: badgeSize.number, weight: .heavy))
-                .monospacedDigit()
-            Text("avg")
-                .font(.caption2.weight(.bold))
-        }
-        .foregroundStyle(pulse.averageWait == nil ? AnyShapeStyle(.subdued) : AnyShapeStyle(Color.black.opacity(0.8)))
-        .badgeShape(badgeSize, fill: pulse.averageWait.map { thresholds.band(forMinutes: $0).color } ?? Color.gray.opacity(0.28))
+        BadgeNumber(value: pulse.averageWait.map(String.init) ?? "–", unit: "avg", size: badgeSize)
+            .foregroundStyle(pulse.averageWait == nil ? AnyShapeStyle(.subdued) : AnyShapeStyle(Color.black.opacity(0.8)))
+            .badgeShape(badgeSize, fill: pulse.averageWait.map { thresholds.band(forMinutes: $0).color } ?? Color.gray.opacity(0.28))
     }
 
     private var summary: String {

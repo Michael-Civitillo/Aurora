@@ -107,7 +107,7 @@ struct WaitAlertCard: View {
                 } else {
                     Text("Tell me when the wait is down to")
                         .font(.headline)
-                    HStack(spacing: 10) {
+                    FlowLayout(spacing: 10) {
                         ForEach(minutes(options), id: \.self) { minutes in
                             Button("\(minutes) min") {
                                 store.setWaitAlert(.waitAtMost(minutes), for: ride, at: now)

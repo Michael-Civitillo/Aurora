@@ -33,6 +33,8 @@ struct EventRow: View {
     let member: FamilyMember?
     let now: Date
     var isCompact = false
+    /// How many lines the time and place may take: one on a tile, which is short of room.
+    var detailLines: Int? = 1
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -46,7 +48,7 @@ struct EventRow: View {
                 Text(timeText)
                     .font(.subheadline)
                     .foregroundStyle(.subdued)
-                    .lineLimit(1)
+                    .lineLimit(detailLines)
             }
             Spacer(minLength: 0)
             if isHappeningNow {
@@ -70,11 +72,9 @@ struct EventRow: View {
     }
 
     private var timeText: String {
-        var text = event.isAllDay ? "All day" : event.times(on: day, style: hub.settings.timeStyle)
-        if let location = event.location, !location.isEmpty {
-            text += "  ·  \(location)"
-        }
-        return text
+        let time = event.isAllDay ? "All day" : event.times(on: day, style: hub.settings.timeStyle)
+        let place = event.location.flatMap { $0.isEmpty ? nil : $0 }
+        return FactLine.text([time, place].compactMap { $0 })
     }
 }
 
@@ -242,12 +242,14 @@ struct CalendarDetailView: View {
                 TimelineView(.everyMinute) { timeline in
                     VStack(spacing: 16) {
                         pager
+                            .capsTextSize()
                         if isCompact, showsPeople {
                             // A phone has no room for the family beside the date.
                             ScrollView(.horizontal) {
                                 peopleChips
                             }
                             .scrollIndicators(.hidden)
+                            .capsTextSize()
                         }
                         if let member = personWithoutCalendars {
                             linkPrompt(member)
@@ -523,6 +525,7 @@ struct CalendarDetailView: View {
                         dayHeading(day.day, isToday: day.day == today)
                         if let crowds = hub.parkCrowds(on: day.day, today: today) {
                             CrowdBadge(level: crowds.overall)
+                                .capsTextSize()
                         }
                         ScrollView {
                             VStack(spacing: 6) {
@@ -560,6 +563,7 @@ struct CalendarDetailView: View {
                 .frame(width: 44, height: 44)
                 .background(isToday ? Color(PaletteColor.coral) : Color.clear, in: Circle())
         }
+        .capsTextSize()
     }
 
     // MARK: Month
@@ -640,6 +644,7 @@ struct CalendarDetailView: View {
                     .padding(.top, 4)
             }
         }
+        .capsTextSize()
         .padding(isCompact ? 8 : 14)
         .hubCard(cornerRadius: 24)
     }
@@ -665,7 +670,7 @@ struct CalendarDetailView: View {
                         Button {
                             edit(event)
                         } label: {
-                            EventRow(event: event, day: selectedDay, member: store.member(for: event), now: now, isCompact: true)
+                            EventRow(event: event, day: selectedDay, member: store.member(for: event), now: now, isCompact: true, detailLines: nil)
                         }
                         .buttonStyle(.plain)
                     }
@@ -721,15 +726,19 @@ struct CalendarDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach(days) { day in
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 10) {
-                        Text("\(DayText.title(for: day.day, today: today)), \(DayText.monthDay(day.day))")
-                            .font(.headline)
-                            .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.coral.ink) : AnyShapeStyle(.primary))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                        Spacer(minLength: 0)
-                        if let crowds = hub.parkCrowds(on: day.day, today: today) {
-                            CrowdBadge(level: crowds.overall)
+                    let title = listTitle(day.day, today: today)
+                    let crowds = hub.parkCrowds(on: day.day, today: today)
+                    // With the parks' crowds at the end of the line, or beneath when larger
+                    // text leaves no room there.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) {
+                            title.font(.headline).lineLimit(1)
+                            Spacer(minLength: 0)
+                            if let crowds { CrowdBadge(level: crowds.overall) }
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            title.font(.headline)
+                            if let crowds { CrowdBadge(level: crowds.overall) }
                         }
                     }
                     if day.events.isEmpty {
@@ -741,7 +750,7 @@ struct CalendarDetailView: View {
                         Button {
                             edit(event)
                         } label: {
-                            EventRow(event: event, day: day.day, member: store.member(for: event), now: now, isCompact: true)
+                            EventRow(event: event, day: day.day, member: store.member(for: event), now: now, isCompact: true, detailLines: nil)
                         }
                         .buttonStyle(.plain)
                     }
@@ -773,22 +782,30 @@ struct CalendarDetailView: View {
                 }
                 ForEach(days) { day in
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 12) {
-                            Text("\(DayText.title(for: day.day, today: today)), \(DayText.monthDay(day.day))")
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(day.day == today ? PaletteColor.coral.ink : Color.primary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                            if let crowds = hub.parkCrowds(on: day.day, today: today) {
-                                CrowdPill(crowds: crowds)
-                                    .fixedSize()
+                        let title = listTitle(day.day, today: today)
+                        let crowds = hub.parkCrowds(on: day.day, today: today)
+                        // A phone is a few points short of the longest names beside the
+                        // crowds, so those are a little smaller. With larger text the crowds
+                        // go beneath.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) {
+                                title.font(.title3.weight(.bold)).lineLimit(1)
+                                if let crowds { CrowdPill(crowds: crowds) }
+                            }
+                            HStack(spacing: 12) {
+                                title.font(.headline.weight(.bold)).lineLimit(1)
+                                if let crowds { CrowdPill(crowds: crowds) }
+                            }
+                            VStack(alignment: .leading, spacing: 8) {
+                                title.font(.title3.weight(.bold))
+                                if let crowds { CrowdPill(crowds: crowds) }
                             }
                         }
                         ForEach(day.events) { event in
                             Button {
                                 edit(event)
                             } label: {
-                                EventRow(event: event, day: day.day, member: store.member(for: event), now: now)
+                                EventRow(event: event, day: day.day, member: store.member(for: event), now: now, detailLines: nil)
                             }
                             .buttonStyle(.plain)
                         }
@@ -804,6 +821,12 @@ struct CalendarDetailView: View {
             .listEnds(margin: listMargin)
         }
         .listRunsToEdges(margin: listMargin)
+    }
+
+    /// "Tomorrow, Dec 26", over a day's events in a list.
+    private func listTitle(_ day: LocalDay, today: LocalDay) -> some View {
+        Text("\(DayText.title(for: day, today: today)), \(DayText.monthDay(day))")
+            .foregroundStyle(day == today ? PaletteColor.coral.ink : Color.primary)
     }
 
     private func edit(_ event: AgendaEvent) {

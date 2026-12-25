@@ -157,6 +157,8 @@ private struct MealTitle: View {
 
     let meal: AgendaEvent
     let size: Size
+    /// How many lines the name may take. On a tile the big one takes two, and the others one.
+    var lines: Int?
 
     var body: some View {
         let parts = EmojiTitle.split(meal.title)
@@ -165,7 +167,7 @@ private struct MealTitle: View {
                 .font(emojiFont)
             Text(parts.title)
                 .font(titleFont)
-                .lineLimit(size == .large ? 2 : 1)
+                .lineLimit(lines ?? (size == .large ? 2 : 1))
         }
     }
 
@@ -191,6 +193,7 @@ private struct MealTitle: View {
 struct MealsDetailView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     let store: MealStore
     @State private var editor: EditorRequest?
 
@@ -247,16 +250,22 @@ struct MealsDetailView: View {
 
     private func plan(today: LocalDay) -> some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 20)], spacing: 20) {
+            // Fewer to a row at the accessibility text sizes, so a meal's name has room.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 480 : 300), spacing: 20)], spacing: 20) {
                 ForEach(store.days) { day in
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Text(DayText.title(for: day.day, today: today))
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.tangerine.ink) : AnyShapeStyle(.primary))
-                            Text(DayText.monthDay(day.day))
-                                .font(.subheadline)
-                                .foregroundStyle(.subdued)
+                            // The largest type shrinks to fit rather than breaking a day's name in two.
+                            Group {
+                                Text(DayText.title(for: day.day, today: today))
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.tangerine.ink) : AnyShapeStyle(.primary))
+                                Text(DayText.monthDay(day.day))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.subdued)
+                            }
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
                             Spacer()
                             Button {
                                 editor = .allDay(on: day.day, calendarID: store.calendarID)
@@ -278,13 +287,21 @@ struct MealsDetailView: View {
                                     editor = .edit(source)
                                 }
                             } label: {
-                                HStack(spacing: 10) {
-                                    MealTitle(meal: meal, size: .small)
-                                    Spacer(minLength: 0)
-                                    if let kind = MealPlan.kind(of: meal, timeZone: .current) {
-                                        Pill(text: kind.label)
+                                let kind = MealPlan.kind(of: meal, timeZone: .current)
+                                // Which meal it is goes at the end of the line, or beneath a
+                                // long name.
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 10) {
+                                        MealTitle(meal: meal, size: .small)
+                                        Spacer(minLength: 0)
+                                        if let kind { Pill(text: kind.label) }
+                                    }
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        MealTitle(meal: meal, size: .small, lines: 4)
+                                        if let kind { Pill(text: kind.label) }
                                     }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)

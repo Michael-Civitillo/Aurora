@@ -47,6 +47,7 @@ struct EmergencyButton: View {
 /// The page never dims and stays open until someone closes it.
 struct EmergencyView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var calling: EmergencyContact?
     @State private var isEditing = false
 
@@ -117,12 +118,15 @@ struct EmergencyView: View {
 
     /// The family's numbers beside the doctors', or one above the other when narrow.
     private var people: some View {
-        ViewThatFits(in: .horizontal) {
+        // Side by side only where each has room for a name with its number beside it, which at
+        // the accessibility text sizes is nowhere.
+        let narrowest: CGFloat = typeSize.isAccessibilitySize ? 800 : 400
+        return ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 20) {
                 contactsCard
-                    .frame(minWidth: 400, idealWidth: 400, maxWidth: .infinity, alignment: .top)
+                    .frame(minWidth: narrowest, idealWidth: narrowest, maxWidth: .infinity, alignment: .top)
                 doctorsCard
-                    .frame(minWidth: 400, idealWidth: 400, maxWidth: .infinity, alignment: .top)
+                    .frame(minWidth: narrowest, idealWidth: narrowest, maxWidth: .infinity, alignment: .top)
             }
             VStack(spacing: 20) {
                 contactsCard
@@ -307,6 +311,7 @@ private struct EmergencyBanner: View {
 /// The emergency contact in the banner: who they are and their number, large enough to
 /// read across the room. Tapping shows the number as the other numbers on the page do.
 private struct BannerContact: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let contact: EmergencyContact
     /// True on an iPhone, which calls the number; an iPad shows a code to scan instead.
     let canCall: Bool
@@ -319,9 +324,16 @@ private struct BannerContact: View {
         Button(action: onTap) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Label("Emergency contact", systemImage: "person.fill")
-                        .font(.headline)
-                        .opacity(0.85)
+                    Group {
+                        if typeSize.isAccessibilitySize {
+                            // The words need the room that the symbol would take.
+                            Text("Emergency contact")
+                        } else {
+                            Label("Emergency contact", systemImage: "person.fill")
+                        }
+                    }
+                    .font(.headline)
+                    .opacity(0.85)
                     Text(contact.displayName)
                         .font(.title3.weight(.bold))
                         .fixedSize(horizontal: false, vertical: true)

@@ -936,7 +936,7 @@ final class SmokeTests: XCTestCase {
     @MainActor
     func testReviewPhoneLargeText() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        launchForReview(Self.largeText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 600)
+        launchForReview(Self.largeText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES", "-AuroraDemoAlert", "YES"], from: 600)
         review("phone-large-home", down: 3)
         reviewTonight("phone-large")
         reviewParks("phone-large", lower: false)
@@ -1007,7 +1007,7 @@ final class SmokeTests: XCTestCase {
     func testReviewPadLargeText() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        launchForReview(Self.largeText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 400)
+        launchForReview(Self.largeText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES", "-AuroraDemoAlert", "YES"], from: 400)
         review("pad-large-home")
         reviewTonight("pad-large")
         reviewParks("pad-large", lower: false)
@@ -1023,19 +1023,34 @@ final class SmokeTests: XCTestCase {
     func testReviewLargestText() throws {
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
         if !isPhone { XCUIDevice.shared.orientation = .landscapeLeft }
-        launchForReview(
-            ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL", "-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"],
-            from: 700
-        )
+        launchForReview(Self.largestText + ["-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"], from: 700)
         let name = isPhone ? "phone-largest" : "pad-largest"
         review("\(name)-home", down: isPhone ? 4 : 0)
-        reviewTonight(name)
-        reviewParks(name, lower: false)
-        reviewCalendar(name)
-        reviewOtherTiles(name, lower: false, editors: false)
-        reviewEmergency(name, lower: false)
-        openSettingsForReview(name)
-        reviewSettingsPages(name, [("Parks", "Parks", 1)])
+        reviewTonight(name, down: isPhone ? 4 : 1)
+        reviewParks(name)
+        reviewCalendar(name, lower: isPhone ? 2 : 0)
+    }
+
+    @MainActor
+    func testReviewLargestTextTiles() throws {
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        if !isPhone { XCUIDevice.shared.orientation = .landscapeLeft }
+        launchForReview(Self.largestText + ["-AuroraDemoAlert", "YES"], from: 750)
+        let name = isPhone ? "phone-largest" : "pad-largest"
+        review("\(name)-storm-home", down: isPhone ? 1 : 0)
+        reviewOtherTiles(name, editors: false)
+        reviewEmergency(name)
+        openSettings(page: "Parks")
+        openWidgetPage()
+        review("\(name)-widget")
+        app.terminate()
+        launchForReview(Self.largestText, from: 790)
+        openSettings(page: "Morning briefing")
+        tap("Play it now")
+        if app.buttons["Stop"].waitForExistence(timeout: 15) {
+            sleep(2)
+            review("\(name)-briefing")
+        }
     }
 
     /// What is below the fold on each of Settings' pages on an iPad, whose sheet is short.
@@ -1054,6 +1069,9 @@ final class SmokeTests: XCTestCase {
         tap("Done")
         reviewPerson("pad")
     }
+
+    /// One of the accessibility sizes, twice as big as usual.
+    private static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
 
     /// Larger text, as chosen in the Settings app under Display and Text Size.
     private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
@@ -1124,13 +1142,13 @@ final class SmokeTests: XCTestCase {
     }
 
     @MainActor
-    private func reviewTonight(_ prefix: String) {
+    private func reviewTonight(_ prefix: String, down swipes: Int = 1) {
         let pick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tonight's pick")).firstMatch
         scrollIntoView(pick)
         guard pick.exists else { return }
         pick.tap()
         if text("How the others compare").waitForExistence(timeout: 15) {
-            review("\(prefix)-tonight", down: 1)
+            review("\(prefix)-tonight", down: swipes)
         }
         goHome()
     }
@@ -1175,7 +1193,7 @@ final class SmokeTests: XCTestCase {
 
     /// The calendar in each of its views. A phone picks the view from a menu in the title bar.
     @MainActor
-    private func reviewCalendar(_ prefix: String, views: [String] = ["Month", "Agenda", "Family"]) {
+    private func reviewCalendar(_ prefix: String, views: [String] = ["Month", "Agenda", "Family"], lower swipes: Int = 0) {
         guard openTile("Calendar") else { return }
         review("\(prefix)-calendar-week")
         for view in views {
@@ -1187,7 +1205,7 @@ final class SmokeTests: XCTestCase {
             guard item.waitForExistence(timeout: 5) else { continue }
             item.tap()
             sleep(2)
-            review("\(prefix)-calendar-\(view.lowercased())")
+            review("\(prefix)-calendar-\(view.lowercased())", down: view == "Month" ? swipes : 0)
         }
         goHome()
     }

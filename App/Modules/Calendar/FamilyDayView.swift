@@ -36,6 +36,8 @@ struct FamilyDayView: View {
                 content(columnWidth: width)
             }
         }
+        // The hours and the columns are as wide as they are.
+        .capsTextSize()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("family-day")
     }

@@ -89,6 +89,7 @@ struct StarredWaitsContent<Refresh: View>: View {
         // Old waits fade, so nobody sets off for a short line that was.
         .opacity(isOld ? 0.7 : 1)
         .foregroundStyle(.white)
+        .fitsWidget()
     }
 
     private func column(_ rides: [StarredWaits.Ride], showsPark: Bool = false) -> some View {
@@ -169,11 +170,19 @@ struct StarredWaitsContent<Refresh: View>: View {
             }
             .foregroundStyle(size == .lockScreen ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.white))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .fitsWidget()
         }
     }
 
     private func time(_ waits: StarredWaits) -> String {
         ClockText.time(waits.updatedAt, style: timeStyle)
+    }
+}
+
+private extension View {
+    /// A widget and its rows stay the size they are, so the text in them can only grow so far.
+    func fitsWidget() -> some View {
+        dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 

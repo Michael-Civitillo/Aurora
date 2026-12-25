@@ -166,6 +166,47 @@ struct FactsThatFit: View {
     }
 }
 
+// MARK: Larger text
+
+extension View {
+    /// For a part of the screen whose size is fixed, such as the board, a month's days or a
+    /// row of hours. Its text grows to the largest of the ordinary sizes, which is as much as
+    /// it holds, and no further. The accessibility sizes are for reading at length, which is
+    /// done on the screens that scroll, and those follow them all the way.
+    func capsTextSize() -> some View {
+        dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
+/// A badge with words beside it. At the accessibility text sizes a phone has no room for the
+/// two side by side, so there the badge goes above the words.
+struct BadgeRow<Badge: View, Words: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private let spacing: CGFloat
+    private let badge: Badge
+    private let words: Words
+
+    init(spacing: CGFloat, @ViewBuilder badge: () -> Badge, @ViewBuilder words: () -> Words) {
+        self.spacing = spacing
+        self.badge = badge()
+        self.words = words()
+    }
+
+    var body: some View {
+        let isStacked = typeSize.isAccessibilitySize && sizeClass == .compact
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: spacing))
+        layout {
+            badge
+            words
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
 // MARK: Notices
 
 extension View {
