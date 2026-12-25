@@ -180,16 +180,19 @@ struct CountdownsTile: View {
                         list(today: today, extra: 2)
                         list(today: today, extra: 1)
                         list(today: today, extra: 0)
+                        // The next one alone, smaller, when notices take the tile's room.
+                        list(today: today, extra: 0, size: .medium)
+                        list(today: today, extra: 0, size: .oneLine)
                     }
                 }
             }
         }
     }
 
-    private func list(today: LocalDay, extra: Int) -> some View {
+    private func list(today: LocalDay, extra: Int, size: CountdownHero.Size = .large) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let next = store.countdowns.first {
-                CountdownHero(countdown: next, today: today, unit: store.unit)
+                CountdownHero(countdown: next, today: today, unit: store.unit, size: size)
             }
             ForEach(store.countdowns.dropFirst().prefix(extra)) { countdown in
                 CountdownRow(countdown: countdown, today: today, unit: store.unit)
@@ -199,34 +202,73 @@ struct CountdownsTile: View {
     }
 }
 
-/// The next countdown, big.
+/// The next countdown, as big as the tile has room for.
 private struct CountdownHero: View {
+    enum Size {
+        case large, medium
+        /// The number and what it counts down to side by side.
+        case oneLine
+    }
+
     let countdown: Countdown
     let today: LocalDay
     let unit: CountdownUnit
+    var size = Size.large
 
     var body: some View {
         let phrase = Countdowns.phrase(for: Countdowns.status(of: countdown, on: today), unit: unit)
-        HStack(alignment: .center, spacing: 16) {
-            Text(countdown.emoji ?? "🎉")
-                .font(.system(size: 52))
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(phrase.value)
-                        .font(.system(size: 56, weight: .heavy))
-                        .monospacedDigit()
-                    if !phrase.label.isEmpty {
-                        Text(phrase.label)
-                            .font(.title2.weight(.bold))
-                    }
+        let title = phrase.label.isEmpty || phrase.value.hasPrefix("Day") ? countdown.title : "until \(countdown.title)"
+        switch size {
+        case .large:
+            HStack(alignment: .center, spacing: 16) {
+                emoji(52)
+                VStack(alignment: .leading, spacing: 0) {
+                    number(phrase, size: 56, label: .title2)
+                    Text(title)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(2)
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                Text(phrase.label.isEmpty || phrase.value.hasPrefix("Day") ? countdown.title : "until \(countdown.title)")
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(2)
+            }
+        case .medium:
+            HStack(alignment: .center, spacing: 14) {
+                emoji(40)
+                VStack(alignment: .leading, spacing: 0) {
+                    number(phrase, size: 36, label: .headline)
+                    Text(title)
+                        .font(.headline)
+                        .lineLimit(1)
+                }
+            }
+        case .oneLine:
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                emoji(26)
+                number(phrase, size: 28, label: .headline)
+                    .layoutPriority(1)
+                Text(title)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         }
+    }
+
+    private func emoji(_ size: CGFloat) -> some View {
+        Text(countdown.emoji ?? "🎉")
+            .font(.system(size: size))
+    }
+
+    private func number(_ phrase: CountdownPhrase, size: CGFloat, label: Font) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(phrase.value)
+                .font(.system(size: size, weight: .heavy))
+                .monospacedDigit()
+            if !phrase.label.isEmpty {
+                Text(phrase.label)
+                    .font(label.weight(.bold))
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
     }
 }
 
@@ -387,8 +429,9 @@ struct CountdownsDetailView: View {
                     }
                 }
             }
+            // Inside the scroll view, so the cards scroll on to the edges of the screen.
+            .adaptivePadding(24)
         }
-        .adaptivePadding(24)
     }
 
     /// Why countdowns from the calendar are missing, when they are.
@@ -465,6 +508,7 @@ private struct CountdownCard: View {
                 .lineLimit(2)
             Text(dateText)
                 .font(.subheadline)
+                .multilineTextAlignment(.center)
                 .foregroundStyle(.subdued)
         }
         .adaptivePadding(24)

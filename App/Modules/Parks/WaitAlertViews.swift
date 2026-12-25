@@ -7,18 +7,12 @@ struct WaitAlertBanner: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
     let store: ParksStore
-    let alerts: [FiredWaitAlert]
+    let fired: FiredWaitAlert
+    /// How many more went off that the board has no room for yet.
+    var more = 0
     let onOpen: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
-            ForEach(alerts) { fired in
-                row(fired)
-            }
-        }
-    }
-
-    private func row(_ fired: FiredWaitAlert) -> some View {
         HStack(spacing: 4) {
             Button(action: onOpen) {
                 HStack(spacing: 16) {
@@ -30,7 +24,9 @@ struct WaitAlertBanner: View {
                             .font(.title3.weight(.bold))
                             .lineLimit(sizeClass == .compact ? 2 : 1)
                             .minimumScaleFactor(0.8)
-                        Text(detail(fired))
+                            // The wait comes last, so a long name gives way in its middle.
+                            .truncationMode(.middle)
+                        Text(detail)
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
                             .opacity(0.85)
@@ -40,7 +36,7 @@ struct WaitAlertBanner: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Ride alert: \(WaitAlerts.headline(fired)). \(detail(fired)).")
+            .accessibilityLabel("Ride alert: \(WaitAlerts.headline(fired)). \(detail).")
             .accessibilityHint("Opens the parks.")
             Button {
                 withAnimation { store.dismissAlert(fired) }
@@ -57,19 +53,19 @@ struct WaitAlertBanner: View {
         .foregroundStyle(Color.black.opacity(0.82))
         .padding(.leading, sizeClass == .compact ? 16 : 22)
         .padding(.trailing, 10)
-        .padding(.vertical, 12)
-        .background(
+        .noticeCard(
             LinearGradient(colors: [Color(PaletteColor.mint), Color(PaletteColor.lime)], startPoint: .leading, endPoint: .trailing),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+            glow: Color(PaletteColor.mint)
         )
-        .shadow(color: Color(PaletteColor.mint).opacity(0.35), radius: 14, y: 6)
     }
 
-    /// "Hollywood Studios · 3:42 PM": where, and when the news came.
-    private func detail(_ fired: FiredWaitAlert) -> String {
+    /// "Hollywood Studios · 3:42 PM": where, and when the news came, and whether there is
+    /// more of it.
+    private var detail: String {
         let time = ClockText.time(fired.firedAt, style: hub.settings.timeStyle)
-        guard let park = fired.alert.parkName else { return time }
-        return "\(ParkDayFinder.shortName(park)) · \(time)"
+        let park = fired.alert.parkName.map(ParkDayFinder.shortName)
+        let others = more > 0 ? (more == 1 ? "1 more alert" : "\(more) more alerts") : nil
+        return [park, time, others].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

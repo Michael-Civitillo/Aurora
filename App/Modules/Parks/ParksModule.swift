@@ -27,35 +27,35 @@ final class ParksModule: HubModule {
     func refresh() async { await store.refreshNow() }
     func stop() { store.stop() }
 
+    /// The ride alerts an iPad's board has room for at once. The rest wait their turn.
+    private static let alertsOnBoard = 2
+
     /// Ride alerts that went off, and on a park day, or the evening before one, the plan,
     /// across the top of the board. On a free day, the park to go to tonight.
-    func banner() -> AnyView? {
-        let alerts = store.shownAlerts()
-        let featured = store.featuredParkDay
-        let tonight = store.boardTonight()
-        guard !alerts.isEmpty || featured != nil || tonight != nil else { return nil }
+    func notices() -> [AnyView] {
         let open = { [weak self] in
             guard let self else { return }
             self.hub.open(self)
         }
-        return AnyView(
-            VStack(spacing: 12) {
-                if !alerts.isEmpty {
-                    WaitAlertBanner(store: store, alerts: alerts, onOpen: open)
-                }
-                if let featured {
-                    ParkDayBanner(store: store, featured: featured, onTap: open)
-                }
-                if let tonight {
-                    TonightBanner(option: tonight) { [store] in
-                        store.opensTonight = true
-                        open()
-                    } onPutAway: { [store] in
-                        withAnimation { store.putAwayTonight() }
-                    }
-                }
-            }
-        )
+        // The newest first. A phone's board scrolls, so there they all fit.
+        let alerts = store.shownAlerts()
+        let shown = hub.isPhone ? alerts : Array(alerts.prefix(Self.alertsOnBoard))
+        var notices = shown.map { fired in
+            let isLast = fired.id == shown.last?.id
+            return AnyView(WaitAlertBanner(store: store, fired: fired, more: isLast ? alerts.count - shown.count : 0, onOpen: open))
+        }
+        if let featured = store.featuredParkDay {
+            notices.append(AnyView(ParkDayBanner(store: store, featured: featured, onTap: open)))
+        }
+        if let tonight = store.boardTonight() {
+            notices.append(AnyView(TonightBanner(option: tonight) { [store] in
+                store.opensTonight = true
+                open()
+            } onPutAway: { [store] in
+                withAnimation { store.putAwayTonight() }
+            }))
+        }
+        return notices
     }
 
     /// A ride alert that went off lately, on the photo frame too, or else the park to go

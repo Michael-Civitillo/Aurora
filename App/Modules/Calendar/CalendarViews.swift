@@ -140,8 +140,8 @@ struct CalendarTile: View {
             day.day == today || !day.events.isEmpty
                 || (day.day == today.adding(days: 1) && hub.parkCrowds(on: day.day, today: today) != nil)
         }
-        return TileRows {
-            VStack(alignment: .leading, spacing: 16) {
+        return TileRows { isTight in
+            VStack(alignment: .leading, spacing: isTight ? 14 : 16) {
                 ForEach(days) { day in
                     daySection(day, today: today, now: now)
                 }
@@ -276,9 +276,22 @@ struct CalendarDetailView: View {
             ToolbarItem(placement: .principal) {
                 // Four segments don't fit a phone's title bar, so there it is a menu.
                 if isCompact {
-                    viewPicker
-                        .pickerStyle(.menu)
-                        .skyBarButton()
+                    Menu {
+                        viewPicker
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(mode.title)
+                                .font(.headline)
+                            // The title bar leaves out the mark a menu usually has.
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(Color.primary)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .background(.regularMaterial, in: Capsule())
+                    }
+                    .accessibilityLabel("View, \(mode.title)")
                 } else {
                     viewPicker
                         .pickerStyle(.segmented)
@@ -560,16 +573,28 @@ struct CalendarDetailView: View {
                         dayPanel(eventsByDay: eventsByDay, today: today, now: now)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.bottom, listMargin)
+                    .listEnds(margin: listMargin)
                 }
                 .scrollIndicators(.hidden)
-                .padding(.bottom, -listMargin)
+                .listRunsToEdges(margin: listMargin)
             } else {
-                HStack(alignment: .top, spacing: 16) {
-                    monthGrid(grid, eventsByDay: eventsByDay, today: today)
-                    dayPanel(eventsByDay: eventsByDay, today: today, now: now)
-                        .frame(width: 330)
-                        .frame(maxHeight: .infinity, alignment: .top)
+                GeometryReader { proxy in
+                    if proxy.size.width < max(900, proxy.size.height) {
+                        // On an upright iPad a panel at the side would leave the days too
+                        // narrow for the names of their events, so it goes beneath.
+                        VStack(spacing: 16) {
+                            monthGrid(grid, eventsByDay: eventsByDay, today: today)
+                            dayPanel(eventsByDay: eventsByDay, today: today, now: now, isWide: true)
+                                .frame(height: proxy.size.height * 0.36, alignment: .top)
+                        }
+                    } else {
+                        HStack(alignment: .top, spacing: 16) {
+                            monthGrid(grid, eventsByDay: eventsByDay, today: today)
+                            dayPanel(eventsByDay: eventsByDay, today: today, now: now)
+                                .frame(width: 330)
+                                .frame(maxHeight: .infinity, alignment: .top)
+                        }
+                    }
                 }
             }
         }
@@ -614,28 +639,36 @@ struct CalendarDetailView: View {
         .hubCard(cornerRadius: 24)
     }
 
-    private func dayPanel(eventsByDay: [LocalDay: [AgendaEvent]], today: LocalDay, now: Date) -> some View {
+    /// The chosen day's events and the parks' crowds: one above the other, or side by side
+    /// in a panel wide enough for both.
+    private func dayPanel(eventsByDay: [LocalDay: [AgendaEvent]], today: LocalDay, now: Date, isWide: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(DayText.long(selectedDay))
                 .font(.title3.weight(.bold))
             let events = eventsByDay[selectedDay] ?? []
-            if events.isEmpty {
-                Text("Nothing planned.")
-                    .foregroundStyle(.subdued)
-            }
+            let layout = isWide
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 36))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: events.isEmpty ? 12 : 20))
             // On a phone the whole screen scrolls; on an iPad, the panel scrolls by itself.
-            let list = VStack(alignment: .leading, spacing: 12) {
-                ForEach(events) { event in
-                    Button {
-                        edit(event)
-                    } label: {
-                        EventRow(event: event, day: selectedDay, member: store.member(for: event), now: now, isCompact: true)
+            let list = layout {
+                VStack(alignment: .leading, spacing: 12) {
+                    if events.isEmpty {
+                        Text("Nothing planned.")
+                            .foregroundStyle(.subdued)
                     }
-                    .buttonStyle(.plain)
+                    ForEach(events) { event in
+                        Button {
+                            edit(event)
+                        } label: {
+                            EventRow(event: event, day: selectedDay, member: store.member(for: event), now: now, isCompact: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if let crowds = hub.parkCrowds(on: selectedDay, today: today) {
                     CrowdDayList(crowds: crowds)
-                        .padding(.top, events.isEmpty ? 0 : 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             if isCompact {
@@ -660,22 +693,23 @@ struct CalendarDetailView: View {
         let start = MonthGrid.startOfWeek(containing: visibleDay, firstWeekday: firstWeekday)
         let days = store.days(from: start, count: 7, showing: filter)
         return ScrollViewReader { proxy in
+            // Near the top, clear of the fade under the controls.
+            let top = UnitPoint(x: 0.5, y: 0.03)
             ScrollView {
                 compactWeekDays(days, today: today, now: now)
-                    .padding(.bottom, listMargin)
+                    .listEnds(margin: listMargin)
             }
             .scrollIndicators(.hidden)
-            .padding(.bottom, -listMargin)
+            .listRunsToEdges(margin: listMargin)
             // This week opens on today. The days before it are a scroll away.
-            .onAppear { proxy.scrollTo(today, anchor: .top) }
+            .onAppear { proxy.scrollTo(today, anchor: top) }
             .onChange(of: visibleDay) {
-                proxy.scrollTo(days.contains { $0.day == today } ? today : start, anchor: .top)
+                proxy.scrollTo(days.contains { $0.day == today } ? today : start, anchor: top)
             }
         }
     }
 
-    /// A list that scrolls runs down to the bottom edge of the screen, through the screen's
-    /// own margin, by this much.
+    /// The screen's own margin, which its lists run through to the bottom edge.
     private var listMargin: CGFloat { isCompact ? 16 : 24 }
 
     private func compactWeekDays(_ days: [AgendaDay], today: LocalDay, now: Date) -> some View {
@@ -736,8 +770,11 @@ struct CalendarDetailView: View {
                             Text("\(DayText.title(for: day.day, today: today)), \(DayText.monthDay(day.day))")
                                 .font(.title3.weight(.bold))
                                 .foregroundStyle(day.day == today ? PaletteColor.coral.ink : Color.primary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                             if let crowds = hub.parkCrowds(on: day.day, today: today) {
                                 CrowdPill(crowds: crowds)
+                                    .fixedSize()
                             }
                         }
                         ForEach(day.events) { event in
@@ -757,14 +794,31 @@ struct CalendarDetailView: View {
             .adaptivePadding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
             .hubCard()
-            .padding(.bottom, listMargin)
+            .listEnds(margin: listMargin)
         }
-        .padding(.bottom, -listMargin)
+        .listRunsToEdges(margin: listMargin)
     }
 
     private func edit(_ event: AgendaEvent) {
         guard let source = store.sourceEvent(for: event) else { return }
         editor = .edit(source)
+    }
+}
+
+private extension View {
+    /// For the content of a list that `listRunsToEdges` is on: room for the fade, so the
+    /// first card is whole until it is scrolled, and the screen's margin after the last.
+    func listEnds(margin: CGFloat) -> some View {
+        padding(.top, 12)
+            .padding(.bottom, margin)
+    }
+
+    /// Lets a list scroll out of sight softly under the controls above it, and on to the
+    /// bottom edge of the screen, where its margins would cut the cards in a line.
+    func listRunsToEdges(margin: CGFloat) -> some View {
+        fadesTopEdge()
+            .padding(.top, -12)
+            .padding(.bottom, -margin)
     }
 }
 
@@ -836,12 +890,12 @@ struct MonthCell: View {
     var isCompact = false
 
     var body: some View {
-        VStack(alignment: isCompact ? .center : .leading, spacing: 3) {
+        VStack(alignment: isCompact ? .center : .leading, spacing: isCompact ? 3 : 2) {
             HStack(spacing: 4) {
                 Text("\(day.day)")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(isToday ? Color.white : Color.primary)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 28, height: isCompact ? 28 : 26)
                     .background(isToday ? Color(PaletteColor.coral) : Color.clear, in: Circle())
                 if !isCompact {
                     Spacer(minLength: 0)
@@ -876,7 +930,7 @@ struct MonthCell: View {
                 }
             }
         }
-        .padding(isCompact ? 3 : 6)
+        .padding(isCompact ? 3 : 5)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCompact ? .top : .topLeading)
         .frame(height: isCompact ? 56 : nil)
         .background(
@@ -890,7 +944,7 @@ struct MonthCell: View {
 
     /// The day's first events by name, and how many more there are.
     private func eventList(showing count: Int) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             ForEach(events.prefix(count)) { event in
                 EventChip(event: event, timeStyle: timeStyle, showsTime: false)
             }

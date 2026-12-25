@@ -38,12 +38,6 @@ enum TonightText {
         ].compactMap { $0 }
     }
 
-    /// Facts one after another, with a dot between them. Each dot keeps to the fact before
-    /// it, so that where they don't fit on one line, the next never starts with a dot.
-    static func row(_ facts: [String]) -> String {
-        facts.joined(separator: "\u{00A0}\u{00A0}·  ")
-    }
-
     /// Why a park isn't worth going to tonight: "Open until 6:00 PM".
     static func drawback(_ park: TonightsPick.PassedOver, style: TimeStyle) -> String {
         switch park.drawback {
@@ -86,13 +80,19 @@ struct TonightBanner: View {
                                 .font(.subheadline.weight(.bold))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        let details = summary(isCompact: isCompact)
-                        if !details.isEmpty {
-                            Text(details)
-                                .font(isCompact ? .footnote.weight(.medium) : .subheadline.weight(.medium))
-                                .lineLimit(isCompact ? 3 : 1)
-                                .minimumScaleFactor(0.75)
-                                .opacity(0.95)
+                        let shown = facts(isCompact: isCompact)
+                        if !shown.isEmpty {
+                            Group {
+                                if isCompact {
+                                    Text(FactLine.text(shown))
+                                        .font(.footnote.weight(.medium))
+                                        .lineLimit(3)
+                                } else {
+                                    FactsThatFit(facts: shown)
+                                        .font(.subheadline.weight(.medium))
+                                }
+                            }
+                            .opacity(0.95)
                         }
                     }
                     Spacer(minLength: 8)
@@ -126,12 +126,10 @@ struct TonightBanner: View {
         .foregroundStyle(.white)
         .padding(.leading, isCompact ? 16 : 22)
         .padding(.trailing, 10)
-        .padding(.vertical, 12)
-        .background(
+        .noticeCard(
             LinearGradient(colors: [Color(PaletteColor.ocean), Color(PaletteColor.grape)], startPoint: .leading, endPoint: .trailing),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+            glow: Color(PaletteColor.ocean)
         )
-        .shadow(color: Color(PaletteColor.ocean).opacity(0.35), radius: 14, y: 6)
     }
 
     private var style: TimeStyle {
@@ -145,12 +143,12 @@ struct TonightBanner: View {
     /// How the evening looks there. On an iPad the time to leave stands by itself, so the
     /// line starts with the show it is for. A phone has less room, and leaves the closing
     /// time to the Tonight tab.
-    private func summary(isCompact: Bool) -> String {
-        var parts = TonightText.facts(option, style: style, withClosing: !isCompact)
+    private func facts(isCompact: Bool) -> [String] {
+        var facts = TonightText.facts(option, style: style, withClosing: !isCompact)
         if !isCompact, let show = option.show {
-            parts.insert("\(show.name) \(ClockText.time(show.time, style: style, in: option.timeZone))", at: 0)
+            facts.insert("\(show.name) \(ClockText.time(show.time, style: style, in: option.timeZone))", at: 0)
         }
-        return TonightText.row(parts)
+        return facts
     }
 }
 
@@ -285,7 +283,7 @@ struct TonightView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(ParkDayFinder.shortName(option.park.name))
                         .font(sizeClass == .compact ? .headline : .title3.weight(.semibold))
-                    Text(TonightText.row(TonightText.facts(option, style: style)))
+                    Text(FactLine.text(TonightText.facts(option, style: style)))
                         .font(.subheadline)
                         .foregroundStyle(.subdued)
                     Text(TonightText.deadline(option, style: style))

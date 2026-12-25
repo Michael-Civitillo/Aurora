@@ -106,18 +106,20 @@ struct MealsTile: View {
                     summary(laterDays: 2)
                     summary(laterDays: 1)
                     summary(laterDays: 0)
+                    // Tonight alone, closer together, when notices take the tile's room.
+                    summary(laterDays: 0, isTight: true)
                 }
             }
         }
     }
 
-    private func summary(laterDays: Int) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private func summary(laterDays: Int, isTight: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: isTight ? 2 : 12) {
             Text("Tonight")
-                .font(.headline)
+                .font(isTight ? .subheadline.weight(.semibold) : .headline)
                 .foregroundStyle(PaletteColor.tangerine.ink)
             if let tonight = store.tonight {
-                MealTitle(meal: tonight, size: .large)
+                MealTitle(meal: tonight, size: isTight ? .medium : .large)
             } else {
                 Text("Nothing planned yet")
                     .font(.title3.weight(.semibold))
@@ -150,7 +152,7 @@ struct MealsTile: View {
 /// A meal's emoji and name.
 private struct MealTitle: View {
     enum Size {
-        case large, small
+        case large, medium, small
     }
 
     let meal: AgendaEvent
@@ -158,12 +160,28 @@ private struct MealTitle: View {
 
     var body: some View {
         let parts = EmojiTitle.split(meal.title)
-        HStack(spacing: size == .large ? 12 : 8) {
+        HStack(spacing: size == .small ? 8 : 12) {
             Text(parts.emoji ?? "🍽️")
-                .font(size == .large ? .system(size: 40) : .body)
+                .font(emojiFont)
             Text(parts.title)
-                .font(size == .large ? .title2.weight(.bold) : .body.weight(.semibold))
+                .font(titleFont)
                 .lineLimit(size == .large ? 2 : 1)
+        }
+    }
+
+    private var emojiFont: Font {
+        switch size {
+        case .large: .system(size: 40)
+        case .medium: .system(size: 28)
+        case .small: .body
+        }
+    }
+
+    private var titleFont: Font {
+        switch size {
+        case .large: .title2.weight(.bold)
+        case .medium: .title3.weight(.bold)
+        case .small: .body.weight(.semibold)
         }
     }
 }

@@ -33,9 +33,10 @@ protocol HubModule: AnyObject {
     func detail() -> AnyView
     /// A page for this module's options, or nil if it has none.
     func settingsPane() -> AnyView?
-    /// A banner across the top of the home board, for news that cannot wait, such as a
-    /// tornado warning. Nil when there is nothing to say.
-    func banner() -> AnyView?
+    /// Notices for the top of the home board, for news that cannot wait, such as a tornado
+    /// warning, the most urgent first. Give each the `noticeCard` shape. On an iPad on its
+    /// side two share a row, so one has to read well at half the board's width.
+    func notices() -> [AnyView]
     /// A short line for the photo frame, such as tonight's dinner. Nil to stay out of it.
     func ambient() -> AnyView?
 
@@ -51,7 +52,7 @@ extension HubModule {
     var boardWeight: Double { 1 }
     var hasTitleBarControls: Bool { false }
     func settingsPane() -> AnyView? { nil }
-    func banner() -> AnyView? { nil }
+    func notices() -> [AnyView] { [] }
     func ambient() -> AnyView? { nil }
     func start() {}
     func stop() {}

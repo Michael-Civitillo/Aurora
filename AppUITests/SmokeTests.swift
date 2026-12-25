@@ -982,7 +982,7 @@ final class SmokeTests: XCTestCase {
     func testReviewPadThemes() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        launchForReview(["-AuroraDemoTheme", "candy", "-AuroraDemoParkDay", "YES", "-AuroraDemoPhoto", "YES"], from: 300)
+        launchForReview(["-AuroraDemoTheme", "candy", "-AuroraDemoParkDay", "YES", "-AuroraDemoRideAlert", "YES", "-AuroraDemoPhoto", "YES"], from: 300)
         review("pad-candy-home")
         let banner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Park day'")).firstMatch
         if banner.waitForExistence(timeout: 10) {
@@ -1036,7 +1036,7 @@ final class SmokeTests: XCTestCase {
     }
 
     /// Larger text, as chosen in the Settings app under Display and Text Size.
-    private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryExtraExtraExtraLarge"]
+    private static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
 
     /// How many screens a review has recorded, which numbers them in the order visited.
     @MainActor private var reviewCount = 0

@@ -7,15 +7,19 @@ import SwiftUI
 /// get a column of their own.
 struct FamilyDayView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let day: LocalDay
     let columns: [FamilyColumn]
     let now: Date
     let onSelect: (AgendaEvent) -> Void
 
-    private let gutter: CGFloat = 70
-    private let spacing: CGFloat = 12
-    /// Below this, columns scroll sideways rather than getting any narrower.
-    private let narrowest: CGFloat = 190
+    private var isCompact: Bool { sizeClass == .compact }
+    /// The hours down the side.
+    private var gutter: CGFloat { isCompact ? 50 : 70 }
+    private var spacing: CGFloat { isCompact ? 8 : 12 }
+    /// Below this, columns scroll sideways rather than getting any narrower. A family of
+    /// four fits an upright iPad, and a phone shows two people and the edge of a third.
+    private var narrowest: CGFloat { isCompact ? 124 : 150 }
 
     var body: some View {
         GeometryReader { proxy in
@@ -99,13 +103,13 @@ struct FamilyDayView: View {
     // MARK: Header
 
     private func header(_ column: FamilyColumn) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: isCompact ? 8 : 10) {
             MemberAvatar(
                 emoji: column.member?.emoji ?? "🏠",
                 photoID: column.member?.photoID,
                 color: column.member?.color ?? .sunshine,
-                size: 46,
-                emojiFont: .title2,
+                size: isCompact ? 38 : 46,
+                emojiFont: isCompact ? .title3 : .title2,
                 name: column.member?.name
             )
             VStack(alignment: .leading, spacing: 0) {
@@ -164,6 +168,7 @@ struct FamilyDayView: View {
                     }
                     ForEach(placed[index]) { item in
                         let laneWidth = columnWidth / CGFloat(item.laneCount)
+                        let blockHeight = max(CGFloat(item.endHour - item.startHour) * hourHeight - 3, 26)
                         Button {
                             onSelect(item.event)
                         } label: {
@@ -171,12 +176,12 @@ struct FamilyDayView: View {
                                 event: item.event,
                                 day: day,
                                 isOver: item.event.end <= now,
-                                showsTime: CGFloat(item.endHour - item.startHour) * hourHeight >= 50,
+                                height: blockHeight,
                                 timeStyle: hub.settings.timeStyle
                             )
                         }
                         .buttonStyle(.plain)
-                        .frame(width: max(laneWidth - 4, 20), height: max(CGFloat(item.endHour - item.startHour) * hourHeight - 3, 26))
+                        .frame(width: max(laneWidth - 4, 20), height: blockHeight)
                         .offset(x: CGFloat(item.lane) * laneWidth, y: y(item.startHour) + 1)
                     }
                 }
@@ -222,10 +227,12 @@ private struct FamilyEventBlock: View {
     /// The day on display, which an event running over several days may only cover in part.
     let day: LocalDay
     let isOver: Bool
-    let showsTime: Bool
+    /// How tall the block stands on the grid, by how long the event is.
+    let height: CGFloat
     let timeStyle: TimeStyle
 
     var body: some View {
+        let showsTime = height >= 47
         VStack(alignment: .leading, spacing: 2) {
             Text(event.title)
                 .font(.headline)
@@ -239,6 +246,12 @@ private struct FamilyEventBlock: View {
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
+        // An event that began before the hours on screen keeps its name in view, at the top
+        // of what shows of it, rather than leaving a block of color with nothing on it.
+        .visualEffect { [height] label, proxy in
+            let hidden = -proxy.frame(in: .scrollView(axis: .vertical)).minY
+            return label.offset(y: min(max(hidden, 0), max(height - proxy.size.height, 0)))
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(event.color), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .foregroundStyle(event.color.prefersDarkText ? Color.black.opacity(0.85) : Color.white)

@@ -73,33 +73,43 @@ struct AuroraBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if reduceMotion {
-            sky(at: 0)
-        } else {
-            TimelineView(.animation(minimumInterval: 0.2, paused: isPaused)) { timeline in
-                sky(at: timeline.date.timeIntervalSinceReferenceDate)
-            }
-        }
-    }
-
-    private func sky(at time: TimeInterval) -> some View {
-        ZStack {
-            LinearGradient(colors: theme.sky, startPoint: .top, endPoint: .bottom)
-            ForEach(Array(theme.lights.enumerated()), id: \.offset) { index, color in
-                glow(color, index: index, time: time)
+        GeometryReader { proxy in
+            let reach = Self.reach(in: proxy.size)
+            if reduceMotion {
+                sky(at: 0, reach: reach)
+            } else {
+                TimelineView(.animation(minimumInterval: 0.2, paused: isPaused)) { timeline in
+                    sky(at: timeline.date.timeIntervalSinceReferenceDate, reach: reach)
+                }
             }
         }
         .ignoresSafeArea()
     }
 
-    private func glow(_ color: Color, index: Int, time: TimeInterval) -> some View {
+    /// How far each glow reaches. It goes by the size of the sky, so a phone and a sheet have
+    /// as much dark between the glows as an iPad does. Glows of an iPad's size would flood
+    /// them, and the words that sit right on the sky would be hard to read.
+    private static func reach(in size: CGSize) -> CGFloat {
+        min(560, 0.557 * (size.width * size.height).squareRoot())
+    }
+
+    private func sky(at time: TimeInterval, reach: CGFloat) -> some View {
+        ZStack {
+            LinearGradient(colors: theme.sky, startPoint: .top, endPoint: .bottom)
+            ForEach(Array(theme.lights.enumerated()), id: \.offset) { index, color in
+                glow(color, index: index, time: time, reach: reach)
+            }
+        }
+    }
+
+    private func glow(_ color: Color, index: Int, time: TimeInterval, reach: CGFloat) -> some View {
         let phase = time / (48 + Double(index) * 13) + Double(index) * 1.7
         let center = UnitPoint(x: 0.5 + 0.42 * cos(phase), y: 0.38 + 0.3 * sin(phase * 1.3))
         return RadialGradient(
             colors: [color.opacity(theme.isDark ? 0.5 : 0.6), color.opacity(0)],
             center: center,
             startRadius: 0,
-            endRadius: 560
+            endRadius: reach
         )
         .blendMode(theme.isDark ? .screen : .normal)
     }
@@ -141,6 +151,16 @@ extension PaletteColor {
         let dark = UIColor(color.inkOnDark)
         return (color, Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light }))
     })
+}
+
+extension Color {
+    /// The gold of a starred ride. On a light theme it is deepened to amber, since a bright
+    /// yellow star all but disappears on a pale card.
+    static let star: Color = {
+        let bright = UIColor(PaletteColor.sunshine.rgb)
+        let deep = UIColor(red: 0.69, green: 0.42, blue: 0, alpha: 1)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? bright : deep })
+    }()
 }
 
 /// Any color as text or a symbol, adjusted the same way as `PaletteColor.ink` until it

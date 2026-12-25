@@ -122,24 +122,82 @@ struct FreshnessLabel: View {
     }
 }
 
-/// A tile's rows. When they all fit they are shown as they are. When they don't, they
-/// scroll, and the bottom edge fades to say there are more.
+/// A tile's rows. When they all fit they are shown as they are. When they don't, they are
+/// drawn tighter, and scroll if need be, with the bottom edge faded to say there are more.
+///
+/// The closure is told when to draw tight rows, for a tile that can say less in each to fit
+/// more of them. A tile whose rows are as short as they get can ignore it.
 struct TileRows<Rows: View>: View {
-    private let rows: Rows
+    private let rows: (_ isTight: Bool) -> Rows
 
-    init(@ViewBuilder rows: () -> Rows) {
-        self.rows = rows()
+    init(@ViewBuilder rows: @escaping (_ isTight: Bool) -> Rows) {
+        self.rows = rows
     }
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            rows
+            rows(false)
+            rows(true)
             ScrollView {
-                rows
+                rows(true)
                     .padding(.bottom, 20)
             }
             .scrollIndicators(.hidden)
             .fadesBottomEdge()
+        }
+    }
+}
+
+/// Facts on one line, as many as it has room for. The last ones are left out whole, where a
+/// plain text would shrink or stop in the middle of one, so put the ones that matter first.
+struct FactsThatFit: View {
+    let facts: [String]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Array(stride(from: facts.count, through: 1, by: -1)), id: \.self) { count in
+                Text(FactLine.text(Array(facts.prefix(count))))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+        }
+    }
+}
+
+// MARK: Notices
+
+extension View {
+    /// The shape of every notice across the top of the home board, such as a storm warning
+    /// or tonight's pick: two lines of text on a band of color. It fills the height it is
+    /// given, so two that share a row match, whatever they say.
+    func noticeCard(_ fill: some View, glow: Color) -> some View {
+        frame(minHeight: 44, maxHeight: .infinity)
+            .padding(.vertical, 12)
+            .background { fill.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)) }
+            .shadow(color: glow.opacity(0.35), radius: 14, y: 6)
+    }
+}
+
+/// The notices across the top of a wide board. On an iPad on its side two share a row, to
+/// leave the tiles their height, and an odd one out has the first row to itself.
+struct NoticeStack: View {
+    let notices: [AnyView]
+    let perRow: Int
+
+    var body: some View {
+        if !notices.isEmpty {
+            VStack(spacing: 12) {
+                ForEach(NoticeRows.rows(count: notices.count, perRow: perRow), id: \.self) { row in
+                    HStack(spacing: 12) {
+                        ForEach(row, id: \.self) { index in
+                            notices[index]
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    // As tall as the tallest of them, and no taller.
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }
@@ -174,13 +232,16 @@ extension View {
     }
 
     /// Fades the bottom edge of a scrolling tile, so a row cut off by the tile's edge
-    /// reads as "there is more" rather than as a mistake.
-    func fadesBottomEdge(_ height: CGFloat = 28) -> some View {
+    /// reads as "there is more" rather than as a mistake. On a short tile the fade is
+    /// short too, or it would dim the only row there is.
+    func fadesBottomEdge() -> some View {
         mask {
-            VStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: height)
+            GeometryReader { proxy in
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: min(28, proxy.size.height * 0.16))
+                }
             }
         }
     }

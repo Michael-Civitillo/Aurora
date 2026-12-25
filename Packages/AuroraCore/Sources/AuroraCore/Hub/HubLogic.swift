@@ -192,3 +192,25 @@ public enum RetryDelay {
         return min(15 * pow(2, Double(min(failures, 10) - 1)), 600)
     }
 }
+
+// MARK: Notices
+
+/// How the notices across the top of the home board, such as a storm warning and tonight's
+/// pick, share their rows.
+public enum NoticeRows {
+    /// The notices in each row, by their place in the list, most urgent first.
+    ///
+    /// On an iPad on its side every row of notices is height the tiles do without, so two
+    /// share a row there. When they don't divide evenly the first row holds the odd ones,
+    /// which gives the most urgent notice the most room.
+    public static func rows(count: Int, perRow: Int) -> [Range<Int>] {
+        guard count > 0 else { return [] }
+        let perRow = max(perRow, 1)
+        let odd = count % perRow
+        var rows: [Range<Int>] = odd == 0 ? [] : [0..<odd]
+        for start in stride(from: odd, to: count, by: perRow) {
+            rows.append(start..<(start + perRow))
+        }
+        return rows
+    }
+}

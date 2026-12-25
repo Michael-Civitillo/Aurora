@@ -39,8 +39,8 @@ struct RideDetailView: View {
                                 systemImage: store.isFavorite(ride) ? "star.fill" : "star"
                             )
                         }
-                        // A starred ride's star is the yellow it is in the lists.
-                        .tint(store.isFavorite(ride) ? PaletteColor.sunshine.ink : Color.primary)
+                        // A starred ride's star is the gold it is in the lists.
+                        .tint(store.isFavorite(ride) ? Color.star : Color.primary)
                     }
                 }
             }
@@ -237,7 +237,7 @@ private struct ForecastChart: View {
                     if point.time == best?.time {
                         Image(systemName: "star.fill")
                             .font(.caption)
-                            .foregroundStyle(Color(PaletteColor.sunshine))
+                            .foregroundStyle(Color.star)
                     }
                 }
             }

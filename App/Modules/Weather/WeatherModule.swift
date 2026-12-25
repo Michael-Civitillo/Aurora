@@ -26,12 +26,12 @@ final class WeatherModule: HubModule {
     func refresh() async { await store.refreshNow() }
     func stop() { store.stop() }
 
-    func banner() -> AnyView? {
-        guard store.bannerAlert(at: Date()) != nil else { return nil }
-        return AnyView(AlertBanner(store: store) { [weak self] in
+    func notices() -> [AnyView] {
+        guard store.bannerAlert(at: Date()) != nil else { return [] }
+        return [AnyView(AlertBanner(store: store) { [weak self] in
             guard let self else { return }
             self.hub.open(self)
-        })
+        })]
     }
 
     func ambient() -> AnyView? {
@@ -235,6 +235,8 @@ struct WeatherTile: View {
                             summary(report, now: timeline.date, days: 1, showsHours: true)
                             summary(report, now: timeline.date, days: 0, showsHours: true)
                             summary(report, now: timeline.date, days: 0, showsHours: false)
+                            // Under a couple of notices there is room for the weather now and no more.
+                            CurrentConditions(report: report, now: timeline.date, isLarge: false)
                         }
                     }
                 } else if store.places.isEmpty {
@@ -284,7 +286,7 @@ struct CompactDayRow: View {
                 .font(.headline)
                 .frame(width: 50, alignment: .leading)
             Image(systemName: day.condition.symbolName(isDay: true))
-                .symbolRenderingMode(.multicolor)
+                .weatherSymbol()
                 .font(.title3)
                 .frame(width: 34, height: 24)
             if let chance = day.precipitationChance, chance >= 20 {
@@ -304,6 +306,24 @@ struct CompactDayRow: View {
     }
 }
 
+private struct WeatherSymbolStyle: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .symbolRenderingMode(.multicolor)
+            .shadow(color: Color(red: 0.15, green: 0.25, blue: 0.45).opacity(colorScheme == .light ? 0.5 : 0), radius: 2, y: 1)
+    }
+}
+
+extension View {
+    /// A weather symbol in its own colors. On a light theme a little shade behind it keeps a
+    /// white cloud from getting lost on a pale card.
+    func weatherSymbol() -> some View {
+        modifier(WeatherSymbolStyle())
+    }
+}
+
 /// The big temperature, the sky, and today's range.
 struct CurrentConditions: View {
     @Environment(HubModel.self) private var hub
@@ -315,7 +335,7 @@ struct CurrentConditions: View {
         HStack(alignment: .center, spacing: 16) {
             if let current = report.current {
                 Image(systemName: current.condition.symbolName(isDay: current.isDay))
-                    .symbolRenderingMode(.multicolor)
+                    .weatherSymbol()
                     .font(.system(size: isLarge ? 76 : 52))
                     .frame(minWidth: isLarge ? 96 : 64)
                 VStack(alignment: .leading, spacing: 2) {
@@ -365,6 +385,7 @@ struct HourStrip: View {
     let timeZone: TimeZone
 
     var body: some View {
+        let showsRain = hours.contains { rainChance($0) != nil }
         HStack(spacing: 0) {
             ForEach(hours) { hour in
                 VStack(spacing: 6) {
@@ -372,24 +393,27 @@ struct HourStrip: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.subdued)
                     Image(systemName: hour.condition.symbolName(isDay: hour.isDay))
-                        .symbolRenderingMode(.multicolor)
+                        .weatherSymbol()
                         .font(.title2)
                         .frame(height: 30)
                     Text(WeatherFormat.temperature(celsius: hour.temperatureC, in: hub.settings.units))
                         .font(.headline)
                         .monospacedDigit()
-                    Text(rainText(hour))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(PaletteColor.sky.ink)
+                    // Dry hours keep the room too, so the hours stay in line.
+                    if showsRain {
+                        Text(rainChance(hour) ?? " ")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(PaletteColor.sky.ink)
+                    }
                 }
                 .frame(maxWidth: .infinity)
             }
         }
     }
 
-    /// Shows the chance of rain once it is worth knowing about.
-    private func rainText(_ hour: HourlyWeather) -> String {
-        guard let chance = hour.precipitationChance, chance >= 20 else { return " " }
+    /// The chance of rain, once it is worth knowing about.
+    private func rainChance(_ hour: HourlyWeather) -> String? {
+        guard let chance = hour.precipitationChance, chance >= 20 else { return nil }
         return "\(chance)%"
     }
 }
@@ -426,7 +450,7 @@ struct WeatherDetailView: View {
                     }
                     .pickerStyle(.segmented)
                 }
-                if let place = selectedPlace {
+                if let place = selectedPlace, !store.activeAlerts(for: place, at: Date()).isEmpty {
                     TimelineView(.everyMinute) { timeline in
                         AlertList(
                             alerts: store.activeAlerts(for: place, at: timeline.date),
@@ -544,7 +568,7 @@ struct DayRow: View {
                 .font(.title3.weight(.semibold))
                 .frame(width: isCompact ? 64 : 130, alignment: .leading)
             Image(systemName: day.condition.symbolName(isDay: true))
-                .symbolRenderingMode(.multicolor)
+                .weatherSymbol()
                 .font(.title2)
                 .frame(width: 44, height: 28)
             if !isCompact {

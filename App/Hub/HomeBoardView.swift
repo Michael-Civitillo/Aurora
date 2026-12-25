@@ -34,8 +34,9 @@ struct HomeBoardView: View {
                     ArrangeHeader(shape: nil)
                 } else {
                     CompactHeader()
-                    ForEach(Array(banners.enumerated()), id: \.offset) { _, banner in
-                        banner
+                    NoticeStack(notices: notices, perRow: 1)
+                    if hasBackupNews {
+                        BackupBanner()
                     }
                 }
                 let ids = hub.enabledModules.map { $0.id }
@@ -91,8 +92,10 @@ struct HomeBoardView: View {
                                 .transition(.opacity)
                         }
                     }
-                    ForEach(Array(banners.enumerated()), id: \.offset) { _, banner in
-                        banner
+                    // An iPad on its side is short of height, so notices share rows there.
+                    NoticeStack(notices: notices, perRow: shape == .landscape ? 2 : 1)
+                    if hasBackupNews {
+                        BackupBanner()
                     }
                     if hub.enabledModules.isEmpty {
                         emptyBoard
@@ -106,13 +109,14 @@ struct HomeBoardView: View {
         }
     }
 
-    /// Urgent news from the tiles, such as a tornado warning, then word of an iCloud backup.
-    private var banners: [AnyView] {
-        var all = hub.enabledModules.compactMap { $0.banner() }
-        if hub.cloudBackup.offer != nil || hub.cloudBackup.restoredNotice != nil {
-            all.append(AnyView(BackupBanner()))
-        }
-        return all
+    /// Urgent news from the tiles, such as a tornado warning.
+    private var notices: [AnyView] {
+        hub.enabledModules.flatMap { $0.notices() }
+    }
+
+    /// A backup in iCloud to bring back, or word that one was.
+    private var hasBackupNews: Bool {
+        hub.cloudBackup.offer != nil || hub.cloudBackup.restoredNotice != nil
     }
 
     private var emptyBoard: some View {

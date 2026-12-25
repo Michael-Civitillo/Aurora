@@ -97,7 +97,8 @@ struct CountdownEventPicker: View {
         let days = span.last > span.first
             ? "\(DayText.long(span.first)) to \(DayText.monthDay(span.last))"
             : DayText.long(span.first)
-        return event.calendarName.isEmpty ? days : "\(days) · \(event.calendarName)"
+        // The dot keeps to the date, so a line never starts with it.
+        return event.calendarName.isEmpty ? days : "\(days)\u{00A0}· \(event.calendarName)"
     }
 
     /// The events that match the search, by the month they start in.

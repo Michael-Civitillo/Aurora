@@ -29,20 +29,19 @@ extension TrafficLevel {
 struct DriveBadge: View {
     let estimate: DriveEstimate?
     let level: TrafficLevel?
-    var isCompact = false
+    var size = BadgeSize.large
 
     var body: some View {
         VStack(spacing: -3) {
             Text(estimate.map { "\($0.minutes)" } ?? "–")
-                .font(.system(size: isCompact ? 21 : 25, weight: .heavy))
+                .font(.system(size: size.number, weight: .heavy))
                 .monospacedDigit()
                 .minimumScaleFactor(0.6)
             Text("min")
                 .font(.caption2.weight(.bold))
         }
         .foregroundStyle(estimate == nil ? AnyShapeStyle(.subdued) : AnyShapeStyle(Color.black.opacity(0.8)))
-        .frame(width: isCompact ? 58 : 68, height: isCompact ? 46 : 54)
-        .background(estimate == nil ? Color.gray.opacity(0.28) : (level?.color ?? Color(PaletteColor.sky)), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .badgeShape(size, fill: estimate == nil ? Color.gray.opacity(0.28) : (level?.color ?? Color(PaletteColor.sky)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(voiceOverLabel)
     }
@@ -62,13 +61,15 @@ struct DriveRow: View {
     let park: FollowedPark
     let store: TrafficStore
     var isCompact = false
+    /// On a tile that is short of room, so more drives fit.
+    var isTight = false
 
     var body: some View {
         let estimate = store.estimates[park.id]
         let level = estimate.flatMap { store.level(for: $0) }
-        HStack(spacing: 14) {
-            DriveBadge(estimate: estimate, level: level, isCompact: isCompact)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: isTight ? 12 : 14) {
+            DriveBadge(estimate: estimate, level: level, size: isTight ? .small : isCompact ? .regular : .large)
+            VStack(alignment: .leading, spacing: isTight ? 1 : 3) {
                 Text(ParkDayFinder.shortName(park.name))
                     .font(isCompact ? .headline : .title3.weight(.semibold))
                     .lineLimit(1)
@@ -92,7 +93,7 @@ struct DriveRow: View {
     private func detailText(_ estimate: DriveEstimate, level: TrafficLevel?, now: Date) -> some View {
         if let detail = detail(estimate, now: now) {
             Text(detail)
-                .font(.subheadline)
+                .font(isTight ? .footnote : .subheadline)
                 .foregroundStyle(detailStyle(level))
                 .lineLimit(sizeClass == .compact && !isCompact ? 2 : 1)
         }
@@ -109,9 +110,9 @@ struct DriveRow: View {
         let delay = DriveText.delay(seconds: estimate.seconds, usual: store.usual(for: park.id))
         guard !isCompact else { return delay }
         let arrival = ClockText.time(now.addingTimeInterval(estimate.seconds), style: hub.settings.timeStyle)
-        return [DriveText.distance(estimate.meters, in: hub.settings.units), "arrive \(arrival) if you leave now", delay]
-            .compactMap { $0 }
-            .joined(separator: "  ·  ")
+        // A phone's row has room for the time, which says enough beside how long the drive is.
+        let arrive = sizeClass == .compact ? "there by \(arrival)" : "arrive \(arrival) if you leave now"
+        return FactLine.text([DriveText.distance(estimate.meters, in: hub.settings.units), arrive, delay].compactMap { $0 })
     }
 }
 
@@ -128,10 +129,10 @@ struct TrafficTile: View {
                 } else if store.driveStart == nil {
                     DriveStartPrompt(store: store, isCompact: true)
                 } else {
-                    TileRows {
+                    TileRows { isTight in
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(store.parks) { park in
-                                DriveRow(park: park, store: store, isCompact: true)
+                                DriveRow(park: park, store: store, isCompact: true, isTight: isTight)
                             }
                         }
                     }
@@ -139,7 +140,9 @@ struct TrafficTile: View {
             }
             // The drives have all the room the tile has, down to the note on how fresh they are.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            if store.driveStart != nil {
+            // While the first drives come in one by one, the ones already there say so
+            // themselves, and need the room.
+            if store.driveStart != nil, store.updatedAt != nil || store.problem != nil || store.estimates.isEmpty {
                 FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 15 * 60, gapAbove: 12)
             }
         }

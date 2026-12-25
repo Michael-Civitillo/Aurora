@@ -158,11 +158,62 @@ func instant(_ secondsSinceEpoch: TimeInterval) -> Date {
         #expect(BoardLayout.columns(for: [String](), columnCount: 3).isEmpty)
     }
 
+    @Test func noticesShareRowsWithTheMostUrgentGivenTheMostRoom() {
+        // Side by side on an iPad on its side.
+        #expect(NoticeRows.rows(count: 0, perRow: 2).isEmpty)
+        #expect(NoticeRows.rows(count: 1, perRow: 2) == [0..<1])
+        #expect(NoticeRows.rows(count: 2, perRow: 2) == [0..<2])
+        #expect(NoticeRows.rows(count: 3, perRow: 2) == [0..<1, 1..<3])
+        #expect(NoticeRows.rows(count: 4, perRow: 2) == [0..<2, 2..<4])
+        #expect(NoticeRows.rows(count: 5, perRow: 2) == [0..<1, 1..<3, 3..<5])
+        // One above another on an upright iPad.
+        #expect(NoticeRows.rows(count: 3, perRow: 1) == [0..<1, 1..<2, 2..<3])
+        #expect(NoticeRows.rows(count: 2, perRow: 0) == [0..<1, 1..<2])
+        // Every notice has a place, whatever the numbers.
+        for count in 0...9 {
+            for perRow in 1...4 {
+                let rows = NoticeRows.rows(count: count, perRow: perRow)
+                #expect(rows.flatMap { Array($0) } == Array(0..<count))
+                #expect(rows.allSatisfy { !$0.isEmpty && $0.count <= perRow })
+            }
+        }
+    }
+
     @Test func retriesBackOffAndCap() {
         #expect(RetryDelay.seconds(afterFailures: 0) == 0)
         #expect(RetryDelay.seconds(afterFailures: 1) == 15)
         #expect(RetryDelay.seconds(afterFailures: 3) == 60)
         #expect(RetryDelay.seconds(afterFailures: 10) == 600)
         #expect(RetryDelay.seconds(afterFailures: 500) == 600)
+    }
+}
+
+@Suite struct FactLineTests {
+    /// Where a line may break: at each plain space.
+    private func pieces(_ text: String) -> [String] {
+        text.split(separator: " ").map(String.init)
+    }
+
+    @Test func factsWrapOnlyBetweenOneAndTheNext() {
+        let text = FactLine.text(["22 min average wait", "31 min drive", "No rain expected"])
+        // Three pieces, each a whole fact, with the dot at the end of the one before.
+        #expect(pieces(text).count == 3)
+        #expect(pieces(text)[0].hasPrefix("22") && pieces(text)[0].hasSuffix("·"))
+        #expect(pieces(text)[1].hasPrefix("31") && pieces(text)[1].hasSuffix("·"))
+        #expect(pieces(text)[2].hasPrefix("No") && pieces(text)[2].hasSuffix("expected"))
+        // It still reads as the words it was made from.
+        #expect(text.replacingOccurrences(of: "\u{00A0}", with: " ") == "22 min average wait  ·  31 min drive  ·  No rain expected")
+    }
+
+    @Test func aLongFactMayWrap() {
+        let parade = "Mickey's Once Upon a Christmastime Parade 12:00 PM"
+        let text = FactLine.text([parade, "Busy day"])
+        #expect(text.hasPrefix(parade))
+        #expect(pieces(text).last == "Busy\u{00A0}day")
+    }
+
+    @Test func oneFactHasNoDotAndNoneIsEmpty() {
+        #expect(FactLine.text([]) == "")
+        #expect(FactLine.text(["Quiet"]) == "Quiet")
     }
 }

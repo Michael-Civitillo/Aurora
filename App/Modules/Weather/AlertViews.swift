@@ -74,33 +74,38 @@ struct AlertBanner: View {
         }
     }
 
+    private var isCompact: Bool { sizeClass == .compact }
+
     /// The board's place's own time.
     private var timeZone: TimeZone {
         store.primary?.timeZone ?? .current
     }
 
     private func button(for alert: WeatherAlert, timing: String?) -> some View {
-        Button(action: onTap) {
+        // A phone has no room for the warning and when it ends on one line, so there the
+        // ending leads the line beneath.
+        let title = isCompact ? alert.event : [alert.event, timing].compactMap { $0 }.joined(separator: " ")
+        let ending = isCompact ? timing.map { $0.prefix(1).uppercased() + String($0.dropFirst()) } : nil
+        let details = [ending, alert.area].compactMap { $0 }
+        return Button(action: onTap) {
             HStack(spacing: 16) {
                 Image(systemName: alert.kind.symbol)
                     .font(.system(size: 30, weight: .bold))
                     .frame(width: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text([alert.event, timing]
-                        .compactMap { $0 }
-                        .joined(separator: " "))
+                    Text(title)
                         .font(.title3.weight(.bold))
-                        .lineLimit(1)
+                        .lineLimit(isCompact ? 2 : 1)
                         .minimumScaleFactor(0.7)
-                    if let area = alert.area {
-                        Text(area)
+                    if !details.isEmpty {
+                        Text(FactLine.text(details))
                             .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                            .opacity(0.9)
+                            .lineLimit(isCompact ? 2 : 1)
+                            .opacity(0.95)
                     }
                 }
                 Spacer(minLength: 8)
-                if sizeClass != .compact {
+                if !isCompact {
                     Text("Details")
                         .font(.headline)
                 }
@@ -108,17 +113,13 @@ struct AlertBanner: View {
                     .font(.headline)
             }
             .foregroundStyle(alert.severity.textColor)
-            .padding(.horizontal, sizeClass == .compact ? 16 : 22)
-            .padding(.vertical, 14)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-                shape
-                    .fill(alert.severity.color)
-                    .overlay {
-                        shape.fill(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0)], startPoint: .top, endPoint: .bottom))
-                    }
-            }
-            .shadow(color: alert.severity.color.opacity(0.4), radius: 14, y: 6)
+            .padding(.horizontal, isCompact ? 16 : 22)
+            .noticeCard(
+                alert.severity.color.overlay {
+                    LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0)], startPoint: .top, endPoint: .bottom)
+                },
+                glow: alert.severity.color
+            )
         }
         .buttonStyle(.plain)
         // The same facts as on screen: what, when and where.

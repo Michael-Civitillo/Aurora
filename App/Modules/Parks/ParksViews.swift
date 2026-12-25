@@ -3,16 +3,58 @@ import SwiftUI
 
 // MARK: Wait badge
 
+/// How big the colored block is that leads a ride, a park or a drive.
+enum BadgeSize {
+    /// On a full screen.
+    case large
+    /// On a phone, and on a tile with room.
+    case regular
+    /// On a tile that is short of room.
+    case small
+
+    var width: CGFloat {
+        switch self {
+        case .large: 68
+        case .regular: 58
+        case .small: 52
+        }
+    }
+
+    var height: CGFloat {
+        switch self {
+        case .large: 54
+        case .regular: 46
+        case .small: 40
+        }
+    }
+
+    /// The type size of the number in it.
+    var number: CGFloat {
+        switch self {
+        case .large: 25
+        case .regular: 21
+        case .small: 19
+        }
+    }
+}
+
+extension View {
+    /// Puts a number and its unit on the colored block.
+    func badgeShape(_ size: BadgeSize, fill: Color) -> some View {
+        frame(width: size.width, height: size.height)
+            .background(fill, in: RoundedRectangle(cornerRadius: size == .small ? 12 : 14, style: .continuous))
+    }
+}
+
 /// The colored block that shows a ride's wait, or why it has none.
 struct WaitBadge: View {
     let attraction: LiveAttraction
     let thresholds: WaitBandThresholds
-    var isCompact = false
+    var size = BadgeSize.large
 
     var body: some View {
         content
-            .frame(width: isCompact ? 58 : 68, height: isCompact ? 46 : 54)
-            .background(fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .badgeShape(size, fill: fill)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenText)
     }
@@ -22,7 +64,7 @@ struct WaitBadge: View {
         if let wait = attraction.currentWait {
             VStack(spacing: -3) {
                 Text("\(wait)")
-                    .font(.system(size: isCompact ? 21 : 25, weight: .heavy))
+                    .font(.system(size: size.number, weight: .heavy))
                     .monospacedDigit()
                 Text("min")
                     .font(.caption2.weight(.bold))
@@ -81,6 +123,9 @@ struct RideRow: View {
     let store: ParksStore
     var showsPark = false
     var isCompact = false
+    /// On a tile that is short of room: the name, and the one thing beneath it that helps
+    /// most, so more rides fit.
+    var isTight = false
     /// Opens the ride's own screen. Nil on the tile, where a tap opens the parks screen.
     var onOpen: (() -> Void)?
 
@@ -105,7 +150,7 @@ struct RideRow: View {
                 } label: {
                     Image(systemName: store.isFavorite(attraction) ? "star.fill" : "star")
                         .font(isSmall ? .title3 : .title2)
-                        .foregroundStyle(store.isFavorite(attraction) ? AnyShapeStyle(Color(PaletteColor.sunshine)) : AnyShapeStyle(.subdued))
+                        .foregroundStyle(store.isFavorite(attraction) ? AnyShapeStyle(Color.star) : AnyShapeStyle(.subdued))
                         .frame(width: isSmall ? 44 : 52, height: isSmall ? 44 : 52)
                         .contentShape(Rectangle())
                 }
@@ -115,10 +160,51 @@ struct RideRow: View {
         }
     }
 
-    /// The badge, name, and what the feed says about the ride.
+    @ViewBuilder
     private var summary: some View {
+        if isTight {
+            tightSummary
+        } else {
+            fullSummary
+        }
+    }
+
+    /// Two short lines: the name, then the best time to ride, or failing that the park.
+    private var tightSummary: some View {
+        HStack(spacing: 12) {
+            WaitBadge(attraction: attraction, thresholds: hub.settings.parks.thresholds, size: .small)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(attraction.name)
+                        .font(.headline)
+                        .minimumScaleFactor(0.8)
+                    if let alert = store.waitAlert(for: attraction) {
+                        Image(systemName: "bell.fill")
+                            .font(.caption)
+                            .foregroundStyle(PaletteColor.ocean.ink)
+                            .accessibilityLabel("Ride alert: \(WaitAlerts.describe(alert.trigger))")
+                    }
+                }
+                if let suggestion = store.suggestion(for: attraction) {
+                    Text(suggestionText(suggestion))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(PaletteColor.mint.ink)
+                } else if let detail = detailLine {
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(.subdued)
+                }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// The badge, name, and what the feed says about the ride.
+    private var fullSummary: some View {
         HStack(spacing: isSmall ? 12 : 14) {
-            WaitBadge(attraction: attraction, thresholds: hub.settings.parks.thresholds, isCompact: isSmall)
+            WaitBadge(attraction: attraction, thresholds: hub.settings.parks.thresholds, size: isSmall ? .regular : .large)
             VStack(alignment: .leading, spacing: 3) {
                 Text(attraction.name)
                     .font(isSmall ? .headline : .title3.weight(.semibold))
@@ -133,7 +219,9 @@ struct RideRow: View {
                     Label(suggestionText(suggestion), systemImage: "clock.arrow.circlepath")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(PaletteColor.mint.ink)
-                        .lineLimit(sizeClass == .compact ? 2 : 1)
+                        // A phone is a few points short of it at full size.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 if let alert = store.waitAlert(for: attraction) {
                     Label(WaitAlerts.describe(alert.trigger), systemImage: "bell.fill")
@@ -212,10 +300,10 @@ struct ParksTile: View {
     }
 
     private var favoriteRows: some View {
-        TileRows {
-            VStack(alignment: .leading, spacing: 12) {
+        TileRows { isTight in
+            VStack(alignment: .leading, spacing: isTight ? 10 : 12) {
                 ForEach(store.favorites) { attraction in
-                    RideRow(attraction: attraction, store: store, showsPark: true, isCompact: true)
+                    RideRow(attraction: attraction, store: store, showsPark: true, isCompact: true, isTight: isTight)
                 }
             }
         }
@@ -223,23 +311,32 @@ struct ParksTile: View {
 
     /// The day's park first: its starred rides, or all its rides when none are starred.
     private func parkDayRows(_ park: FollowedPark) -> some View {
-        TileRows {
-            VStack(alignment: .leading, spacing: 12) {
-                Label("\(ParkDayFinder.shortName(park.name)) today", systemImage: "sparkles")
-                    .font(.headline)
-                    .foregroundStyle(PaletteColor.grape.ink)
+        TileRows { isTight in
+            VStack(alignment: .leading, spacing: isTight ? 10 : 12) {
+                // The notice at the top of the board names the park too, so on a short tile
+                // the rides come first.
+                if !isTight {
+                    Label("\(ParkDayFinder.shortName(park.name)) today", systemImage: "sparkles")
+                        .font(.headline)
+                        .foregroundStyle(PaletteColor.grape.ink)
+                }
                 ForEach(store.parkDayRides(in: park.id)) { attraction in
-                    RideRow(attraction: attraction, store: store, isCompact: true)
+                    RideRow(attraction: attraction, store: store, isCompact: true, isTight: isTight)
                 }
             }
         }
     }
 
     private var parkPulses: some View {
-        TileRows {
-            VStack(alignment: .leading, spacing: 14) {
+        TileRows { isTight in
+            VStack(alignment: .leading, spacing: isTight ? 10 : 14) {
                 ForEach(store.followedParks) { park in
-                    ParkPulseRow(park: park, pulse: store.pulse(for: park.id), thresholds: hub.settings.parks.thresholds)
+                    ParkPulseRow(
+                        park: park,
+                        pulse: store.pulse(for: park.id),
+                        thresholds: hub.settings.parks.thresholds,
+                        isTight: isTight
+                    )
                 }
                 hint("Star rides to pin them here.")
             }
@@ -258,17 +355,19 @@ struct ParkPulseRow: View {
     let park: FollowedPark
     let pulse: ParkPulse
     let thresholds: WaitBandThresholds
+    /// On a tile that is short of room.
+    var isTight = false
 
     var body: some View {
         HStack(spacing: 12) {
             averageBadge
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: isTight ? 1 : 2) {
                 Text(park.name)
                     .font(.headline)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(summary)
-                    .font(.subheadline)
+                    .font(isTight ? .footnote : .subheadline)
                     .foregroundStyle(.subdued)
                     .lineLimit(1)
             }
@@ -276,20 +375,20 @@ struct ParkPulseRow: View {
         }
     }
 
+    private var badgeSize: BadgeSize {
+        isTight ? .small : .regular
+    }
+
     private var averageBadge: some View {
         VStack(spacing: -3) {
             Text(pulse.averageWait.map(String.init) ?? "–")
-                .font(.system(size: 21, weight: .heavy))
+                .font(.system(size: badgeSize.number, weight: .heavy))
                 .monospacedDigit()
             Text("avg")
                 .font(.caption2.weight(.bold))
         }
         .foregroundStyle(pulse.averageWait == nil ? AnyShapeStyle(.subdued) : AnyShapeStyle(Color.black.opacity(0.8)))
-        .frame(width: 58, height: 46)
-        .background(
-            pulse.averageWait.map { thresholds.band(forMinutes: $0).color } ?? Color.gray.opacity(0.28),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
+        .badgeShape(badgeSize, fill: pulse.averageWait.map { thresholds.band(forMinutes: $0).color } ?? Color.gray.opacity(0.28))
     }
 
     private var summary: String {
@@ -340,8 +439,6 @@ struct ParksDetailView: View {
                             .padding(.top, 4)
                     }
                 }
-                // A fresh list for each tab: rows never carry over from the one before.
-                .id(selection)
                 .adaptivePadding(22)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .hubCard()
@@ -350,6 +447,9 @@ struct ParksDetailView: View {
                 // Room for the fade, so the card is whole until it is scrolled.
                 .padding(.top, 12)
             }
+            // A fresh list for each tab: it starts at the top, however far down the one before
+            // was, and rows never carry over.
+            .id(selection)
             .fadesTopEdge()
         }
         .padding(.top, 12)

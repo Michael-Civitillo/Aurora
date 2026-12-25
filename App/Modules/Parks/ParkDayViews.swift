@@ -38,9 +38,9 @@ enum ParkDayText {
         }
     }
 
-    /// Everything above in one line, with the crowds, the drive there and the next parade
-    /// or fireworks. The parts are split by dots on screen, and by `separator` for VoiceOver.
-    static func summary(_ plan: Briefing.ParkPlan, now: Date, hasForecast: Bool, style: TimeStyle, separator: String = "  ·  ") -> String {
+    /// Everything above, with the crowds, the drive there and the next parade or fireworks,
+    /// the ones that matter most first.
+    static func facts(_ plan: Briefing.ParkPlan, now: Date, hasForecast: Bool, style: TimeStyle, withShow: Bool = true) -> [String] {
         var parts = [hours(plan, now: now, style: style)]
         if let crowd = plan.crowd {
             parts.append(Self.crowd(crowd))
@@ -51,10 +51,10 @@ enum ParkDayText {
         if let rain = rain(plan, hasForecast: hasForecast, style: style) {
             parts.append(rain)
         }
-        if let show = plan.headliners.first {
+        if withShow, let show = plan.headliners.first {
             parts.append("\(show.name) \(ClockText.time(show.time, style: style, in: plan.timeZone))")
         }
-        return parts.joined(separator: separator)
+        return parts
     }
 }
 
@@ -70,7 +70,13 @@ struct ParkDayBanner: View {
 
     var body: some View {
         TimelineView(.everyMinute) { timeline in
+            let isCompact = sizeClass == .compact
             let plan = hub.planWithDrive(store.plan(for: featured, at: timeline.date), to: featured.parkDay.park.id)
+            // The day's plan names the shows. On a phone's notice a parade's full name would
+            // take the room of everything else.
+            let facts = ParkDayText.facts(
+                plan, now: timeline.date, hasForecast: hasForecast, style: hub.settings.timeStyle, withShow: !isCompact
+            )
             Button(action: onTap) {
                 HStack(spacing: 16) {
                     Image(systemName: featured.isTomorrow ? "moon.stars.fill" : "sparkles")
@@ -80,15 +86,21 @@ struct ParkDayBanner: View {
                         Text(ParkDayText.title(featured))
                             .font(.title3.weight(.bold))
                             .lineLimit(1)
-                        Text(ParkDayText.summary(plan, now: timeline.date, hasForecast: hasForecast, style: hub.settings.timeStyle))
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(sizeClass == .compact ? 3 : 1)
-                            .minimumScaleFactor(0.75)
-                            .opacity(0.95)
+                        Group {
+                            if isCompact {
+                                Text(FactLine.text(facts))
+                                    .font(.footnote.weight(.medium))
+                                    .lineLimit(3)
+                            } else {
+                                FactsThatFit(facts: facts)
+                                    .font(.subheadline.weight(.medium))
+                            }
+                        }
+                        .opacity(0.95)
                     }
                     Spacer(minLength: 8)
                     // On a phone the chevron says it all, leaving room for the summary.
-                    if sizeClass != .compact {
+                    if !isCompact {
                         Text(featured.isTomorrow ? "Preview" : "Plan")
                             .font(.headline)
                     }
@@ -96,16 +108,14 @@ struct ParkDayBanner: View {
                         .font(.headline)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, sizeClass == .compact ? 16 : 22)
-                .padding(.vertical, 14)
-                .background(
+                .padding(.horizontal, isCompact ? 16 : 22)
+                .noticeCard(
                     LinearGradient(colors: [Color(PaletteColor.grape), Color(PaletteColor.orchid)], startPoint: .leading, endPoint: .trailing),
-                    in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    glow: Color(PaletteColor.grape)
                 )
-                .shadow(color: Color(PaletteColor.grape).opacity(0.35), radius: 14, y: 6)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(spokenSummary(plan, now: timeline.date))
+            .accessibilityLabel(spokenSummary(facts))
             .accessibilityHint("Opens the plan for the day.")
         }
     }
@@ -114,11 +124,10 @@ struct ParkDayBanner: View {
         store.parkWeather[featured.parkDay.park.id] != nil
     }
 
-    /// The title and the summary the banner shows, for VoiceOver.
-    private func spokenSummary(_ plan: Briefing.ParkPlan, now: Date) -> String {
+    /// The title and the facts, whether or not the notice has room for them all, for VoiceOver.
+    private func spokenSummary(_ facts: [String]) -> String {
         let title = ParkDayText.title(featured)
-        let summary = ParkDayText.summary(plan, now: now, hasForecast: hasForecast, style: hub.settings.timeStyle, separator: ". ")
-        return "Park day: \(title)\(title.hasSuffix("!") ? "" : ".") \(summary)."
+        return "Park day: \(title)\(title.hasSuffix("!") ? "" : ".") \(facts.joined(separator: ". "))."
     }
 }
 

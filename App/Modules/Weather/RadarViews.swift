@@ -42,12 +42,16 @@ struct RadarCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 SectionTitle("Rain radar", symbol: "cloud.rain.fill")
+                    .lineLimit(1)
+                    .layoutPriority(1)
                 Spacer(minLength: 8)
                 if let frame = currentFrame {
                     Text(frameLabel(frame))
                         .font(.headline)
                         .monospacedDigit()
                         .foregroundStyle(.subdued)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
                 Button {
                     isPlaying.toggle()
@@ -75,13 +79,10 @@ struct RadarCard: View {
             .frame(height: sizeClass == .compact ? 320 : 440)
             .background(Color.primary.opacity(0.06))
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            HStack(spacing: 4) {
-                Text("Radar from")
-                Link("RainViewer", destination: URL(string: "https://www.rainviewer.com")!)
-                Text("for the last hour. Blue is rain, pink is snow, and yellow is heavy.")
-            }
-            .font(.footnote)
-            .foregroundStyle(.subdued)
+            // One text with the link inside it, so that it wraps as a sentence does.
+            Text("Radar from [RainViewer](https://www.rainviewer.com) for the last hour. Blue is rain, pink is snow, and yellow is heavy.")
+                .font(.footnote)
+                .foregroundStyle(.subdued)
         }
         .adaptivePadding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
