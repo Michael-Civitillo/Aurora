@@ -71,7 +71,7 @@ struct TonightBanner: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
                             .font(.title3.weight(.bold))
-                            .lineLimit(1)
+                            .lineLimit(isCompact ? 2 : 1)
                             .minimumScaleFactor(0.8)
                         // When to leave comes first. An iPad has room for it at the end of the
                         // banner, in large type; on a phone it gets a line of its own.

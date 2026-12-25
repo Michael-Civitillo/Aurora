@@ -110,6 +110,8 @@ struct CrowdPill: View {
     var body: some View {
         let level = crowds.overall
         Pill(text: "Parks \(level.label.lowercased())", symbol: level.symbol, color: level.color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Expected crowds at the parks: \(level.label)")
     }
@@ -169,6 +171,7 @@ struct CrowdDayList: View {
                         Text(ParkDayFinder.shortName(entry.park.name))
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                         if let reason = entry.estimate.reasons.first {
                             Text(reason)
                                 .font(.caption)
@@ -181,6 +184,8 @@ struct CrowdDayList: View {
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(.ink(entry.estimate.level.color))
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
                 .accessibilityElement(children: .combine)
             }

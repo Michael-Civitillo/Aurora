@@ -68,7 +68,7 @@ struct FamilyDayView: View {
                                 Button {
                                     onSelect(event)
                                 } label: {
-                                    EventChip(event: event, timeStyle: hub.settings.timeStyle, showsTime: false)
+                                    EventChip(event: event, timeStyle: hub.settings.timeStyle, showsTime: false, titleLines: isCompact ? 2 : 1)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -177,6 +177,7 @@ struct FamilyDayView: View {
                                 day: day,
                                 isOver: item.event.end <= now,
                                 height: blockHeight,
+                                isNarrow: isCompact,
                                 timeStyle: hub.settings.timeStyle
                             )
                         }
@@ -229,16 +230,19 @@ private struct FamilyEventBlock: View {
     let isOver: Bool
     /// How tall the block stands on the grid, by how long the event is.
     let height: CGFloat
+    /// On a phone, where a block is too narrow for most names on one line. The name has both
+    /// lines there, and the hours beside the grid say when, unless the event is a long one.
+    let isNarrow: Bool
     let timeStyle: TimeStyle
 
     var body: some View {
-        let showsTime = height >= 47
+        let showsTime = height >= (isNarrow ? 76 : 47)
         VStack(alignment: .leading, spacing: 2) {
             Text(event.title)
-                .font(.headline)
-                .lineLimit(showsTime ? 2 : 1)
+                .font(isNarrow ? .subheadline.weight(.semibold) : .headline)
+                .lineLimit(showsTime || isNarrow ? 2 : 1)
             if showsTime {
-                Text(event.times(on: day, style: timeStyle))
+                Text(when)
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                     .opacity(0.9)
@@ -257,5 +261,13 @@ private struct FamilyEventBlock: View {
         .foregroundStyle(event.color.prefersDarkText ? Color.black.opacity(0.85) : Color.white)
         .opacity(isOver ? 0.5 : 1)
         .accessibilityElement(children: .combine)
+    }
+
+    /// "3:30 PM to 4:30 PM", or on a narrow block only when it starts.
+    private var when: String {
+        guard isNarrow, Agenda.part(of: event, on: day, timeZone: .current) == .whole else {
+            return event.times(on: day, style: timeStyle)
+        }
+        return ClockText.time(event.start, style: timeStyle)
     }
 }

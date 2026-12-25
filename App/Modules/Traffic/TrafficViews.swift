@@ -130,7 +130,7 @@ struct TrafficTile: View {
                     DriveStartPrompt(store: store, isCompact: true)
                 } else {
                     TileRows { isTight in
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 12) {
                             ForEach(store.parks) { park in
                                 DriveRow(park: park, store: store, isCompact: true, isTight: isTight)
                             }

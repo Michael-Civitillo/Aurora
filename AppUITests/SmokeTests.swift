@@ -1018,6 +1018,26 @@ final class SmokeTests: XCTestCase {
         reviewSettingsPages("pad-large", [("Parks", "Parks", 1)])
     }
 
+    /// The accessibility text sizes, on either device.
+    @MainActor
+    func testReviewLargestText() throws {
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+        if !isPhone { XCUIDevice.shared.orientation = .landscapeLeft }
+        launchForReview(
+            ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL", "-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"],
+            from: 700
+        )
+        let name = isPhone ? "phone-largest" : "pad-largest"
+        review("\(name)-home", down: isPhone ? 4 : 0)
+        reviewTonight(name)
+        reviewParks(name, lower: false)
+        reviewCalendar(name)
+        reviewOtherTiles(name, lower: false, editors: false)
+        reviewEmergency(name, lower: false)
+        openSettingsForReview(name)
+        reviewSettingsPages(name, [("Parks", "Parks", 1)])
+    }
+
     /// What is below the fold on each of Settings' pages on an iPad, whose sheet is short.
     @MainActor
     func testReviewPadSettingsLower() throws {
@@ -1318,13 +1338,19 @@ final class SmokeTests: XCTestCase {
 
     /// Scrolls the board, or a page longer than the screen, until the element can be
     /// touched: down first, then back up.
+    ///
+    /// The way back is a drag from the middle of the screen, a little at a time. A swipe down
+    /// starts near the top, which on an iPad is the title bar of the Settings sheet, and pulls
+    /// the whole sheet away instead of scrolling its page.
     @MainActor
     private func scrollIntoView(_ element: XCUIElement) {
         for _ in 0..<6 where !(element.exists && element.isHittable) {
             app.swipeUp()
         }
-        for _ in 0..<12 where !(element.exists && element.isHittable) {
-            app.swipeDown()
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        for _ in 0..<16 where !(element.exists && element.isHittable) {
+            middle.press(forDuration: 0.05, thenDragTo: lower)
         }
     }
 

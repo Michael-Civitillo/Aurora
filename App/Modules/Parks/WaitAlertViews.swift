@@ -28,7 +28,7 @@ struct WaitAlertBanner: View {
                             .truncationMode(.middle)
                         Text(detail)
                             .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
+                            .lineLimit(sizeClass == .compact ? 2 : 1)
                             .opacity(0.85)
                     }
                     Spacer(minLength: 8)

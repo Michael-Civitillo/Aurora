@@ -216,12 +216,15 @@ struct RideRow: View {
                         .lineLimit(2)
                 }
                 if let suggestion = store.suggestion(for: attraction) {
-                    Label(suggestionText(suggestion), systemImage: "clock.arrow.circlepath")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(PaletteColor.mint.ink)
-                        // A phone is a few points short of it at full size.
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                    let best = Label(suggestionText(suggestion), systemImage: "clock.arrow.circlepath")
+                    // A phone is a few points short of it on one line, so there it is a little
+                    // smaller. With larger text it takes two.
+                    ViewThatFits(in: .horizontal) {
+                        best.font(.subheadline.weight(.semibold)).lineLimit(1)
+                        best.font(.footnote.weight(.semibold)).lineLimit(1)
+                        best.font(.subheadline.weight(.semibold)).lineLimit(2)
+                    }
+                    .foregroundStyle(PaletteColor.mint.ink)
                 }
                 if let alert = store.waitAlert(for: attraction) {
                     Label(WaitAlerts.describe(alert.trigger), systemImage: "bell.fill")
@@ -240,7 +243,7 @@ struct RideRow: View {
     private var detailLine: String? {
         var parts: [String] = []
         if showsPark, let park = store.parkName(for: attraction) {
-            parts.append(park)
+            parts.append(isSmall ? ParkDayFinder.shortName(park) : park)
         }
         if attraction.status == .operating {
             if let single = attraction.singleRiderWait {
@@ -301,7 +304,7 @@ struct ParksTile: View {
 
     private var favoriteRows: some View {
         TileRows { isTight in
-            VStack(alignment: .leading, spacing: isTight ? 10 : 12) {
+            VStack(alignment: .leading, spacing: 12) {
                 ForEach(store.favorites) { attraction in
                     RideRow(attraction: attraction, store: store, showsPark: true, isCompact: true, isTight: isTight)
                 }
@@ -312,7 +315,7 @@ struct ParksTile: View {
     /// The day's park first: its starred rides, or all its rides when none are starred.
     private func parkDayRows(_ park: FollowedPark) -> some View {
         TileRows { isTight in
-            VStack(alignment: .leading, spacing: isTight ? 10 : 12) {
+            VStack(alignment: .leading, spacing: 12) {
                 // The notice at the top of the board names the park too, so on a short tile
                 // the rides come first.
                 if !isTight {
@@ -329,7 +332,7 @@ struct ParksTile: View {
 
     private var parkPulses: some View {
         TileRows { isTight in
-            VStack(alignment: .leading, spacing: isTight ? 10 : 14) {
+            VStack(alignment: .leading, spacing: isTight ? 12 : 14) {
                 ForEach(store.followedParks) { park in
                     ParkPulseRow(
                         park: park,

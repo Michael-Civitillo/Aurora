@@ -85,12 +85,15 @@ struct EventChip: View {
     var showsTime = true
     /// The day the chip sits on, so a longer event's later days don't repeat its start time.
     var day: LocalDay?
+    /// How many lines the title may take: two beside a time, and one without, unless said
+    /// otherwise.
+    var titleLines: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(event.title)
                 .font(.caption.weight(.semibold))
-                .lineLimit(showsTime ? 2 : 1)
+                .lineLimit(titleLines ?? (showsTime ? 2 : 1))
             if showsTime, !event.isAllDay {
                 Text(timeText)
                     .font(.caption2)
@@ -281,14 +284,16 @@ struct CalendarDetailView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Text(mode.title)
-                                .font(.headline)
+                                .font(.subheadline.weight(.semibold))
                             // The title bar leaves out the mark a menu usually has.
                             Image(systemName: "chevron.up.chevron.down")
-                                .font(.caption.weight(.bold))
+                                .font(.caption2.weight(.bold))
                         }
                         .foregroundStyle(Color.primary)
-                        .padding(.horizontal, 16)
-                        .frame(height: 40)
+                        // Small enough that every view's name fits in the middle of the bar.
+                        // One that doesn't is moved to the side.
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
                         .background(.regularMaterial, in: Capsule())
                     }
                     .accessibilityLabel("View, \(mode.title)")
@@ -720,6 +725,8 @@ struct CalendarDetailView: View {
                         Text("\(DayText.title(for: day.day, today: today)), \(DayText.monthDay(day.day))")
                             .font(.headline)
                             .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.coral.ink) : AnyShapeStyle(.primary))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                         Spacer(minLength: 0)
                         if let crowds = hub.parkCrowds(on: day.day, today: today) {
                             CrowdBadge(level: crowds.overall)

@@ -159,6 +159,8 @@ struct FactsThatFit: View {
                 Text(FactLine.text(Array(facts.prefix(count))))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+                    // One fact that is still too long keeps its end, where a show's time is.
+                    .truncationMode(.middle)
             }
         }
     }

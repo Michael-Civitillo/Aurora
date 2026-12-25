@@ -291,9 +291,9 @@ struct MealsDetailView: View {
                         }
                     }
                     .padding(20)
-                    // Side by side on an iPad, the cards of a row are the same height. In a
-                    // phone's single column, each is as tall as its meals.
-                    .frame(maxWidth: .infinity, minHeight: sizeClass == .compact ? nil : 140, alignment: .topLeading)
+                    // Side by side on an iPad, the cards of a row are as tall as the tallest of
+                    // them. In a phone's single column, each is as tall as its meals.
+                    .frame(maxWidth: .infinity, minHeight: sizeClass == .compact ? nil : 140, maxHeight: .infinity, alignment: .topLeading)
                     .hubCard(cornerRadius: 24)
                 }
             }

@@ -97,10 +97,10 @@ struct AlertBanner: View {
                         .font(.title3.weight(.bold))
                         .lineLimit(isCompact ? 2 : 1)
                         .minimumScaleFactor(0.7)
-                    if !details.isEmpty {
-                        Text(FactLine.text(details))
+                    ForEach(details, id: \.self) { detail in
+                        Text(detail)
                             .font(.subheadline.weight(.medium))
-                            .lineLimit(isCompact ? 2 : 1)
+                            .lineLimit(1)
                             .opacity(0.95)
                     }
                 }

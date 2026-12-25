@@ -512,15 +512,14 @@ private struct CountdownCard: View {
                 .foregroundStyle(.subdued)
         }
         .adaptivePadding(24)
-        .frame(maxWidth: .infinity, minHeight: 250)
+        // As tall as the tallest card beside it.
+        .frame(maxWidth: .infinity, minHeight: 250, maxHeight: .infinity)
         .background(Color(countdown.color).opacity(0.18), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .hubCard()
     }
 
     private var dateText: String {
-        countdown.length > 1
-            ? "\(DayText.long(countdown.firstDay)) to \(DayText.monthDay(countdown.lastDay))"
-            : DayText.long(countdown.firstDay)
+        DayText.span(from: countdown.firstDay, to: countdown.lastDay)
     }
 }
 

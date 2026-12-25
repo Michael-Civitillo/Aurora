@@ -234,6 +234,7 @@ struct WeatherTile: View {
                             summary(report, now: timeline.date, days: 2, showsHours: true)
                             summary(report, now: timeline.date, days: 1, showsHours: true)
                             summary(report, now: timeline.date, days: 0, showsHours: true)
+                            summary(report, now: timeline.date, days: 0, showsHours: true, tipCount: 1)
                             summary(report, now: timeline.date, days: 0, showsHours: false)
                             // Under a couple of notices there is room for the weather now and no more.
                             CurrentConditions(report: report, now: timeline.date, isLarge: false)
@@ -256,14 +257,14 @@ struct WeatherTile: View {
         }
     }
 
-    private func summary(_ report: WeatherReport, now: Date, days: Int, showsHours: Bool) -> some View {
+    private func summary(_ report: WeatherReport, now: Date, days: Int, showsHours: Bool, tipCount: Int = 3) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             CurrentConditions(report: report, now: now, isLarge: false)
             if showsHours {
                 HourStrip(hours: report.upcomingHours(from: now, count: 5), timeZone: report.timeZone)
             }
             if let today = report.today(at: now) {
-                TipList(tips: WeatherAdvice.tips(for: today))
+                TipList(tips: Array(WeatherAdvice.tips(for: today).prefix(tipCount)))
             }
             if days > 0 {
                 Divider()
@@ -345,6 +346,10 @@ struct CurrentConditions: View {
                     Text(temperature(current.temperatureC))
                         .font(.system(size: isLarge ? 84 : 58, weight: .heavy))
                         .monospacedDigit()
+                        // With larger text the column beside it gives way, not the number,
+                        // whose degree sign would drop to a line of its own.
+                        .lineLimit(1)
+                        .fixedSize()
                         .contentTransition(.numericText(value: current.temperatureC))
                         .animation(.smooth(duration: 0.6), value: current.temperatureC)
                     Text(current.condition.label)
@@ -355,24 +360,21 @@ struct CurrentConditions: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(report.place.name)
                     .font(.headline)
-                    .lineLimit(1)
                 if let today = report.today(at: now) {
                     Text(isLarge
                         ? "High \(temperature(today.highC))  Low \(temperature(today.lowC))"
                         : "H \(temperature(today.highC))  L \(temperature(today.lowC))")
                         .font(.subheadline)
                         .foregroundStyle(.subdued)
-                        .lineLimit(1)
-                        .fixedSize()
                 }
                 if let feelsLike = report.current?.feelsLikeC {
                     Text("Feels like \(temperature(feelsLike))")
                         .font(.subheadline)
                         .foregroundStyle(.subdued)
-                        .lineLimit(1)
-                        .fixedSize()
                 }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
         }
     }
 

@@ -94,9 +94,7 @@ struct CountdownEventPicker: View {
     /// "Saturday, December 19 · Family", with the last day for an event that lasts several.
     private func detail(for event: AgendaEvent) -> String {
         let span = Agenda.daySpan(of: event, timeZone: .current)
-        let days = span.last > span.first
-            ? "\(DayText.long(span.first)) to \(DayText.monthDay(span.last))"
-            : DayText.long(span.first)
+        let days = DayText.span(from: span.first, to: span.last)
         // The dot keeps to the date, so a line never starts with it.
         return event.calendarName.isEmpty ? days : "\(days)\u{00A0}· \(event.calendarName)"
     }

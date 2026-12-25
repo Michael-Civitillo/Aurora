@@ -51,6 +51,14 @@ enum DayText {
         format(day, style.weekday(.wide).month(.wide).day())
     }
 
+    /// "Thursday, November 26 to Nov 29", or the day by itself when it is only the one. Where
+    /// it wraps, "to Nov 29" stays together.
+    static func span(from first: LocalDay, to last: LocalDay) -> String {
+        guard last > first else { return long(first) }
+        let end = "to \(monthDay(last))".replacingOccurrences(of: " ", with: "\u{00A0}")
+        return "\(long(first)) \(end)"
+    }
+
     /// "November 2026"
     static func monthYear(_ day: LocalDay) -> String {
         format(day, style.month(.wide).year())
