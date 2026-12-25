@@ -63,7 +63,8 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 15), "The weather screen did not open")
         record("04-weather")
         let radar = text("Rain radar")
-        for _ in 0..<4 where !(radar.exists && radar.isHittable) {
+        for _ in 0..<4 {
+            if radar.exists && radar.isHittable { break }
             app.swipeUp()
         }
         XCTAssertTrue(radar.waitForExistence(timeout: 10), "The weather screen has no radar")
@@ -1016,14 +1017,20 @@ final class SmokeTests: XCTestCase {
     /// The way back is a drag from the middle of the screen, a little at a time. A swipe down
     /// starts near the top, which on an iPad is the title bar of the Settings sheet, and pulls
     /// the whole sheet away instead of scrolling its page.
+    ///
+    /// Each look at the element has the app go through all that is on screen, which a slow Mac
+    /// takes seconds over, so there is not one more than needed. (A loop's `where` would go on
+    /// looking after the element has been found.)
     @MainActor
     private func scrollIntoView(_ element: XCUIElement) {
-        for _ in 0..<6 where !(element.exists && element.isHittable) {
+        for _ in 0..<6 {
+            if element.exists && element.isHittable { return }
             app.swipeUp()
         }
         let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-        for _ in 0..<16 where !(element.exists && element.isHittable) {
+        for _ in 0..<16 {
+            if element.exists && element.isHittable { return }
             middle.press(forDuration: 0.05, thenDragTo: lower)
         }
     }
@@ -1091,10 +1098,11 @@ final class SmokeTests: XCTestCase {
         // A slow Mac takes a while to draw the change. Touched again before it has, the
         // switch would go back to where it was.
         func hasFlipped() -> Bool {
-            for _ in 0..<10 where (toggle.value as? String) == before {
+            for _ in 0..<10 {
+                if (toggle.value as? String) != before { return true }
                 sleep(1)
             }
-            return (toggle.value as? String) != before
+            return false
         }
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         if !hasFlipped() {
@@ -1107,7 +1115,8 @@ final class SmokeTests: XCTestCase {
     /// Waits for something to leave the screen, such as a sheet being put away.
     @MainActor
     private func waitUntilGone(_ element: XCUIElement, seconds: Int = 10) -> Bool {
-        for _ in 0..<seconds where element.exists {
+        for _ in 0..<seconds {
+            if !element.exists { return true }
             sleep(1)
         }
         return !element.exists
