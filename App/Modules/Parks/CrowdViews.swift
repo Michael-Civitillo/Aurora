@@ -294,11 +294,12 @@ struct CrowdCalendarView: View {
             VStack(spacing: 3) {
                 Image(systemName: level.symbol)
                     .font(.subheadline.weight(.bold))
-                Text(estimate.isFromQueueTimes ? "\(estimate.score)%" : (level == .veryQuiet || level == .veryBusy ? "Very" : level.label))
+                Text(estimate.isFromQueueTimes ? "\(estimate.score)%" : level.label)
                     .font(.caption.weight(.bold))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 2)
             }
             .foregroundStyle(isDarkContent ? Color.black.opacity(0.75) : Color.white)
             .frame(width: cellWidth, height: 54)

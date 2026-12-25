@@ -121,26 +121,26 @@ struct TrafficTile: View {
     let store: TrafficStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if store.parks.isEmpty {
-                TileHint(text: "Follow some parks in Settings to see the drive to each.")
-            } else if store.driveStart == nil {
-                DriveStartPrompt(store: store, isCompact: true)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(store.parks) { park in
-                            DriveRow(park: park, store: store, isCompact: true)
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                if store.parks.isEmpty {
+                    TileHint(text: "Follow some parks in Settings to see the drive to each.")
+                } else if store.driveStart == nil {
+                    DriveStartPrompt(store: store, isCompact: true)
+                } else {
+                    TileRows {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(store.parks) { park in
+                                DriveRow(park: park, store: store, isCompact: true)
+                            }
                         }
                     }
-                    .padding(.bottom, 20)
                 }
-                .scrollIndicators(.hidden)
-                .fadesBottomEdge()
             }
-            Spacer(minLength: 0)
+            // The drives have all the room the tile has, down to the note on how fresh they are.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if store.driveStart != nil {
-                FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 15 * 60)
+                FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 15 * 60, gapAbove: 12)
             }
         }
     }
@@ -168,7 +168,7 @@ struct DriveStartPrompt: View {
                     Button("Use This \(ThisDevice.name)'s Location") {
                         Task { await store.allowLocation() }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButtonStyle()
                     .controlSize(isCompact ? .regular : .large)
                 case .denied, .restricted:
                     Text("Location is off for Aurora. Allow it in the \(ThisDevice.name)'s Settings, or choose an address in Aurora's Settings, under Traffic.")

@@ -172,6 +172,7 @@ private struct MealTitle: View {
 
 struct MealsDetailView: View {
     @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let store: MealStore
     @State private var editor: EditorRequest?
 
@@ -190,7 +191,7 @@ struct MealsDetailView: View {
                     Text("Make a calendar called Meals in Google Calendar or iCloud, add it to this \(ThisDevice.name), then choose it in Settings. Add one event per meal: all-day for dinner, or at a time for breakfast and lunch.")
                 } actions: {
                     Button("Open Settings") { hub.openSettings() }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButtonStyle()
                 }
                 .hubCard()
                 .adaptivePadding(24)
@@ -201,7 +202,7 @@ struct MealsDetailView: View {
                     Text("Your meals calendar is no longer on this \(ThisDevice.name). Choose it again in Settings.")
                 } actions: {
                     Button("Open Settings") { hub.openSettings() }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButtonStyle()
                 }
                 .hubCard()
                 .adaptivePadding(24)
@@ -219,6 +220,7 @@ struct MealsDetailView: View {
                     Label("Add meal", systemImage: "plus")
                 }
                 .disabled(store.calendarID == nil || store.isCalendarMissing || store.service.access != .granted || hub.isDemo)
+                .skyBarButton()
             }
         }
         .eventEditor($editor, service: store.service)
@@ -271,7 +273,9 @@ struct MealsDetailView: View {
                         }
                     }
                     .padding(20)
-                    .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
+                    // Side by side on an iPad, the cards of a row are the same height. In a
+                    // phone's single column, each is as tall as its meals.
+                    .frame(maxWidth: .infinity, minHeight: sizeClass == .compact ? nil : 140, alignment: .topLeading)
                     .hubCard(cornerRadius: 24)
                 }
             }

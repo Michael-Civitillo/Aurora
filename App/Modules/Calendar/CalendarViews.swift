@@ -140,7 +140,7 @@ struct CalendarTile: View {
             day.day == today || !day.events.isEmpty
                 || (day.day == today.adding(days: 1) && hub.parkCrowds(on: day.day, today: today) != nil)
         }
-        return ScrollView {
+        return TileRows {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(days) { day in
                     daySection(day, today: today, now: now)
@@ -149,10 +149,7 @@ struct CalendarTile: View {
                     QueueTimesCredit()
                 }
             }
-            .padding(.bottom, 20)
         }
-        .fadesBottomEdge()
-        .scrollIndicators(.hidden)
     }
 
     private func daySection(_ day: AgendaDay, today: LocalDay, now: Date) -> some View {
@@ -281,6 +278,7 @@ struct CalendarDetailView: View {
                 if isCompact {
                     viewPicker
                         .pickerStyle(.menu)
+                        .skyBarButton()
                 } else {
                     viewPicker
                         .pickerStyle(.segmented)
@@ -292,12 +290,14 @@ struct CalendarDetailView: View {
                     visibleDay = .today
                     selectedDay = .today
                 }
+                .skyBarButton()
                 Button {
                     editor = .new(on: mode == .month ? selectedDay : mode == .family ? visibleDay : .today)
                 } label: {
                     Label("Add event", systemImage: "plus")
                 }
                 .disabled(store.service.access != .granted || hub.isDemo)
+                .skyBarButton()
             }
         }
         .eventEditor($editor, service: store.service)
@@ -440,7 +440,7 @@ struct CalendarDetailView: View {
             Button("Link calendars") {
                 linking = member
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButtonStyle()
             .controlSize(.large)
         }
         .adaptivePadding(28)
@@ -560,8 +560,10 @@ struct CalendarDetailView: View {
                         dayPanel(eventsByDay: eventsByDay, today: today, now: now)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .padding(.bottom, listMargin)
                 }
                 .scrollIndicators(.hidden)
+                .padding(.bottom, -listMargin)
             } else {
                 HStack(alignment: .top, spacing: 16) {
                     monthGrid(grid, eventsByDay: eventsByDay, today: today)
@@ -657,43 +659,61 @@ struct CalendarDetailView: View {
         let today = LocalDay(now, in: .current)
         let start = MonthGrid.startOfWeek(containing: visibleDay, firstWeekday: firstWeekday)
         let days = store.days(from: start, count: 7, showing: filter)
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                ForEach(days) { day in
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 10) {
-                            Text("\(DayText.title(for: day.day, today: today)), \(DayText.monthDay(day.day))")
-                                .font(.headline)
-                                .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.coral.ink) : AnyShapeStyle(.primary))
-                            Spacer(minLength: 0)
-                            if let crowds = hub.parkCrowds(on: day.day, today: today) {
-                                CrowdBadge(level: crowds.overall)
-                            }
-                        }
-                        if day.events.isEmpty {
-                            Text("Nothing planned.")
-                                .font(.subheadline)
-                                .foregroundStyle(.subdued)
-                        }
-                        ForEach(day.events) { event in
-                            Button {
-                                edit(event)
-                            } label: {
-                                EventRow(event: event, day: day.day, member: store.member(for: event), now: now, isCompact: true)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .hubCard(cornerRadius: 20)
-                }
-                if hub.crowdsUseQueueTimes(on: days.map(\.day), today: today) {
-                    QueueTimesCredit()
-                }
+        return ScrollViewReader { proxy in
+            ScrollView {
+                compactWeekDays(days, today: today, now: now)
+                    .padding(.bottom, listMargin)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.bottom, -listMargin)
+            // This week opens on today. The days before it are a scroll away.
+            .onAppear { proxy.scrollTo(today, anchor: .top) }
+            .onChange(of: visibleDay) {
+                proxy.scrollTo(days.contains { $0.day == today } ? today : start, anchor: .top)
             }
         }
-        .scrollIndicators(.hidden)
+    }
+
+    /// A list that scrolls runs down to the bottom edge of the screen, through the screen's
+    /// own margin, by this much.
+    private var listMargin: CGFloat { isCompact ? 16 : 24 }
+
+    private func compactWeekDays(_ days: [AgendaDay], today: LocalDay, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(days) { day in
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        Text("\(DayText.title(for: day.day, today: today)), \(DayText.monthDay(day.day))")
+                            .font(.headline)
+                            .foregroundStyle(day.day == today ? AnyShapeStyle(PaletteColor.coral.ink) : AnyShapeStyle(.primary))
+                        Spacer(minLength: 0)
+                        if let crowds = hub.parkCrowds(on: day.day, today: today) {
+                            CrowdBadge(level: crowds.overall)
+                        }
+                    }
+                    if day.events.isEmpty {
+                        Text("Nothing planned.")
+                            .font(.subheadline)
+                            .foregroundStyle(.subdued)
+                    }
+                    ForEach(day.events) { event in
+                        Button {
+                            edit(event)
+                        } label: {
+                            EventRow(event: event, day: day.day, member: store.member(for: event), now: now, isCompact: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .hubCard(cornerRadius: 20)
+                .id(day.day)
+            }
+            if hub.crowdsUseQueueTimes(on: days.map(\.day), today: today) {
+                QueueTimesCredit()
+            }
+        }
     }
 
     // MARK: Agenda
@@ -737,7 +757,9 @@ struct CalendarDetailView: View {
             .adaptivePadding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
             .hubCard()
+            .padding(.bottom, listMargin)
         }
+        .padding(.bottom, -listMargin)
     }
 
     private func edit(_ event: AgendaEvent) {
@@ -844,17 +866,15 @@ struct MonthCell: View {
                         .frame(width: 18, height: 4)
                         .accessibilityLabel("Expected crowds at the parks: \(crowd.label)")
                 }
-            } else {
-                ForEach(events.prefix(2)) { event in
-                    EventChip(event: event, timeStyle: timeStyle, showsTime: false)
-                }
-                if events.count > 2 {
-                    Text("+\(events.count - 2) more")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.subdued)
+            } else if !events.isEmpty {
+                // As many events as the cell has room for. One that asked for more room than
+                // its row has would stand taller than the cells beside it.
+                ViewThatFits(in: .vertical) {
+                    eventList(showing: 2)
+                    eventList(showing: 1)
+                    eventList(showing: 0)
                 }
             }
-            Spacer(minLength: 0)
         }
         .padding(isCompact ? 3 : 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isCompact ? .top : .topLeading)
@@ -866,6 +886,21 @@ struct MonthCell: View {
         .opacity(isInMonth ? 1 : 0.4)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    /// The day's first events by name, and how many more there are.
+    private func eventList(showing count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(events.prefix(count)) { event in
+                EventChip(event: event, timeStyle: timeStyle, showsTime: false)
+            }
+            if events.count > count {
+                Text(count == 0 ? (events.count == 1 ? "1 event" : "\(events.count) events") : "+\(events.count - count) more")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.subdued)
+                    .lineLimit(1)
+            }
+        }
     }
 }
 

@@ -172,7 +172,7 @@ struct BackupBanner: View {
                 Button("Not Now") { backup.declineOffer() }
                     .buttonStyle(.bordered)
                 Button("Restore") { backup.acceptOffer() }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButtonStyle()
             }
         } else if let restored = backup.restoredNotice {
             card(
@@ -180,7 +180,7 @@ struct BackupBanner: View {
                 detail: "Restored from the iCloud backup saved \(BackupText.when(restored.savedAt, style: hub.settings.timeStyle)). Aurora will ask for calendar and photo access again."
             ) {
                 Button("OK") { backup.dismissRestoredNotice() }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButtonStyle()
             }
         }
     }

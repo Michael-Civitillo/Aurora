@@ -145,6 +145,7 @@ struct ModuleScreen: View {
                         Label("Home", systemImage: "house.fill")
                             .labelStyle(.titleAndIcon)
                     }
+                    .skyBarButton()
                 }
             }
             .background(AuroraBackground(theme: hub.theme))
@@ -153,11 +154,18 @@ struct ModuleScreen: View {
 }
 
 extension View {
-    /// Applies the theme's light or dark appearance and the hub's rounded type.
+    /// Applies the theme's light or dark appearance, the hub's rounded type, and its accent
+    /// color.
+    ///
+    /// Most of what takes the accent is text: buttons, links, and the choices in menus. So
+    /// the tint is the accent's ink, which reads on the cards of either kind of theme where
+    /// the color itself is too close to both. Switches and filled buttons keep the color
+    /// itself, with white on it.
     func hubAppearance(_ theme: AuroraTheme) -> some View {
         self
             .preferredColorScheme(theme.isDark ? .dark : .light)
             .fontDesign(.rounded)
-            .tint(Color(PaletteColor.grape))
+            .tint(PaletteColor.grape.ink)
+            .toggleStyle(AccentToggleStyle())
     }
 }

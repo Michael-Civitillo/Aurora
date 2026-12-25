@@ -222,29 +222,34 @@ struct WeatherTile: View {
     let store: WeatherStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let report = store.primary {
-                TimelineView(.everyMinute) { timeline in
-                    // A tall tile also lists the days ahead; a short one keeps to now.
-                    ViewThatFits(in: .vertical) {
-                        summary(report, now: timeline.date, days: 5, showsHours: true)
-                        summary(report, now: timeline.date, days: 4, showsHours: true)
-                        summary(report, now: timeline.date, days: 3, showsHours: true)
-                        summary(report, now: timeline.date, days: 2, showsHours: true)
-                        summary(report, now: timeline.date, days: 1, showsHours: true)
-                        summary(report, now: timeline.date, days: 0, showsHours: true)
-                        summary(report, now: timeline.date, days: 0, showsHours: false)
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                if let report = store.primary {
+                    TimelineView(.everyMinute) { timeline in
+                        // A tall tile also lists the days ahead; a short one keeps to now.
+                        ViewThatFits(in: .vertical) {
+                            summary(report, now: timeline.date, days: 5, showsHours: true)
+                            summary(report, now: timeline.date, days: 4, showsHours: true)
+                            summary(report, now: timeline.date, days: 3, showsHours: true)
+                            summary(report, now: timeline.date, days: 2, showsHours: true)
+                            summary(report, now: timeline.date, days: 1, showsHours: true)
+                            summary(report, now: timeline.date, days: 0, showsHours: true)
+                            summary(report, now: timeline.date, days: 0, showsHours: false)
+                        }
                     }
+                } else if store.places.isEmpty {
+                    Text("Add a place in Settings.")
+                        .font(.subheadline)
+                        .foregroundStyle(.subdued)
+                } else {
+                    Color.clear
                 }
-            } else if store.places.isEmpty {
-                Text("Add a place in Settings.")
-                    .font(.subheadline)
-                    .foregroundStyle(.subdued)
             }
-            Spacer(minLength: 0)
+            // The forecast has all the room the tile has, so it shows as much as fits.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // The age of the forecast on show, which another place's update says nothing about.
             if !store.places.isEmpty {
-                FreshnessLabel(updated: store.primary?.fetchedAt, problem: store.problem, quietFor: 45 * 60)
+                FreshnessLabel(updated: store.primary?.fetchedAt, problem: store.problem, quietFor: 45 * 60, gapAbove: 14)
             }
         }
     }
@@ -281,7 +286,7 @@ struct CompactDayRow: View {
             Image(systemName: day.condition.symbolName(isDay: true))
                 .symbolRenderingMode(.multicolor)
                 .font(.title3)
-                .frame(width: 34)
+                .frame(width: 34, height: 24)
             if let chance = day.precipitationChance, chance >= 20 {
                 Text(String(chance) + "%")
                     .font(.subheadline.weight(.semibold))
@@ -541,7 +546,7 @@ struct DayRow: View {
             Image(systemName: day.condition.symbolName(isDay: true))
                 .symbolRenderingMode(.multicolor)
                 .font(.title2)
-                .frame(width: 44)
+                .frame(width: 44, height: 28)
             if !isCompact {
                 Text(day.condition.label)
                     .font(.body)

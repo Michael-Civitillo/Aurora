@@ -192,6 +192,31 @@ extension ShapeStyle where Self == InkStyle {
     static func ink(_ color: Color) -> InkStyle { InkStyle(color: color) }
 }
 
+// MARK: The accent color
+
+/// A switch in the accent color itself. The tint is that color's ink, for text, which on a
+/// dark theme is too pale to set a switch's white knob apart.
+struct AccentToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration)
+            .tint(Color(PaletteColor.grape))
+    }
+}
+
+extension View {
+    /// A filled button in the accent color itself, which white text reads on.
+    func prominentButtonStyle() -> some View {
+        buttonStyle(.borderedProminent)
+            .tint(Color(PaletteColor.grape))
+    }
+
+    /// For a button in the title bar of a screen that sits on the sky. A color can get lost
+    /// over the sky's brighter lights, so these are plain white, or black on a light theme.
+    func skyBarButton() -> some View {
+        tint(Color.primary)
+    }
+}
+
 // MARK: Cards
 
 private struct HubTintKey: EnvironmentKey {

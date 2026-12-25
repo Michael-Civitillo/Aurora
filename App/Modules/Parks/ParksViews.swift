@@ -188,42 +188,42 @@ struct ParksTile: View {
     let store: ParksStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if store.followedParks.isEmpty {
-                hint("Choose parks to follow in Settings.")
-            } else if store.live.isEmpty {
-                Spacer(minLength: 0)
-            } else if let featured = store.featuredParkDay, !featured.isTomorrow {
-                parkDayRows(featured.parkDay.park)
-            } else if store.favorites.isEmpty {
-                parkPulses
-            } else {
-                favoriteRows
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                if store.followedParks.isEmpty {
+                    hint("Choose parks to follow in Settings.")
+                } else if store.live.isEmpty {
+                    Color.clear
+                } else if let featured = store.featuredParkDay, !featured.isTomorrow {
+                    parkDayRows(featured.parkDay.park)
+                } else if store.favorites.isEmpty {
+                    parkPulses
+                } else {
+                    favoriteRows
+                }
             }
-            Spacer(minLength: 0)
+            // The rows have all the room the tile has, down to the note on how fresh they are.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // With no parks there is nothing to fetch, so no freshness to report.
             if !store.followedParks.isEmpty {
-                FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 10 * 60)
+                FreshnessLabel(updated: store.updatedAt, problem: store.problem, quietFor: 10 * 60, gapAbove: 12)
             }
         }
     }
 
     private var favoriteRows: some View {
-        ScrollView {
+        TileRows {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(store.favorites) { attraction in
                     RideRow(attraction: attraction, store: store, showsPark: true, isCompact: true)
                 }
             }
-            .padding(.bottom, 20)
         }
-        .scrollIndicators(.hidden)
-        .fadesBottomEdge()
     }
 
     /// The day's park first: its starred rides, or all its rides when none are starred.
     private func parkDayRows(_ park: FollowedPark) -> some View {
-        ScrollView {
+        TileRows {
             VStack(alignment: .leading, spacing: 12) {
                 Label("\(ParkDayFinder.shortName(park.name)) today", systemImage: "sparkles")
                     .font(.headline)
@@ -232,24 +232,18 @@ struct ParksTile: View {
                     RideRow(attraction: attraction, store: store, isCompact: true)
                 }
             }
-            .padding(.bottom, 20)
         }
-        .scrollIndicators(.hidden)
-        .fadesBottomEdge()
     }
 
     private var parkPulses: some View {
-        ScrollView {
+        TileRows {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(store.followedParks) { park in
                     ParkPulseRow(park: park, pulse: store.pulse(for: park.id), thresholds: hub.settings.parks.thresholds)
                 }
                 hint("Star rides to pin them here.")
             }
-            .padding(.bottom, 20)
         }
-        .scrollIndicators(.hidden)
-        .fadesBottomEdge()
     }
 
     private func hint(_ text: String) -> some View {
@@ -324,7 +318,7 @@ struct ParksDetailView: View {
     private static let crowdsID = "crowds"
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 4) {
             parkPicker
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
@@ -353,7 +347,10 @@ struct ParksDetailView: View {
                 .hubCard()
                 .padding(.horizontal, margin)
                 .padding(.bottom, margin)
+                // Room for the fade, so the card is whole until it is scrolled.
+                .padding(.top, 12)
             }
+            .fadesTopEdge()
         }
         .padding(.top, 12)
         .toolbar {
@@ -367,6 +364,7 @@ struct ParksDetailView: View {
                 } label: {
                     Label("Sort", systemImage: "arrow.up.arrow.down")
                 }
+                .skyBarButton()
             }
         }
         .onAppear {
@@ -395,6 +393,18 @@ struct ParksDetailView: View {
     }
 
     private var parkPicker: some View {
+        ScrollViewReader { proxy in
+            tabs
+                // A tab opened from elsewhere, such as a park from tonight's pick, can be off
+                // the side of a phone's screen.
+                .onChange(of: selection) {
+                    withAnimation { proxy.scrollTo(selection, anchor: .center) }
+                }
+                .onAppear { proxy.scrollTo(selection, anchor: .center) }
+        }
+    }
+
+    private var tabs: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
                 if let featured = store.featuredParkDay {
@@ -442,6 +452,7 @@ struct ParksDetailView: View {
             .foregroundStyle(selection == id ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
+        .id(id)
     }
 
     @ViewBuilder

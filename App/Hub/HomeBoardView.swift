@@ -63,6 +63,8 @@ struct HomeBoardView: View {
         .scrollIndicators(.hidden)
         // The list is pulled down to fetch everything again.
         .refreshable { await hub.refreshAll() }
+        // Tiles fade away under the status bar, whose clock they would otherwise run into.
+        .fadesTopEdge(8, coversTopSafeArea: true)
     }
 
     // MARK: Wide screens
@@ -120,7 +122,7 @@ struct HomeBoardView: View {
             Text("Switch tiles on in Settings.")
         } actions: {
             Button("Open Settings") { hub.isShowingSettings = true }
-                .buttonStyle(.borderedProminent)
+                .prominentButtonStyle()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .hubCard()

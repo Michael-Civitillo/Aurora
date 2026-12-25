@@ -76,7 +76,7 @@ struct ArrangeHeader: View {
         Button("Done") {
             hub.stopArranging()
         }
-        .buttonStyle(.borderedProminent)
+        .prominentButtonStyle()
         .controlSize(.large)
     }
 }

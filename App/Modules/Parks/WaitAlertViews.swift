@@ -107,7 +107,7 @@ struct WaitAlertCard: View {
                         Label(ride.status == .closed ? "Tell me when it opens" : "Tell me when it's back up", systemImage: "bell")
                             .font(.headline)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButtonStyle()
                 } else {
                     Text("Tell me when the wait is down to")
                         .font(.headline)

@@ -27,6 +27,7 @@ struct RideDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .skyBarButton()
                 }
                 if let ride = store.attraction(id: rideID) {
                     ToolbarItem(placement: .topBarLeading) {
@@ -38,6 +39,8 @@ struct RideDetailView: View {
                                 systemImage: store.isFavorite(ride) ? "star.fill" : "star"
                             )
                         }
+                        // A starred ride's star is the yellow it is in the lists.
+                        .tint(store.isFavorite(ride) ? PaletteColor.sunshine.ink : Color.primary)
                     }
                 }
             }

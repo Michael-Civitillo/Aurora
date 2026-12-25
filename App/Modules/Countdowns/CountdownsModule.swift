@@ -323,6 +323,7 @@ struct CountdownsDetailView: View {
                 } label: {
                     Label("Add countdown", systemImage: "plus")
                 }
+                .skyBarButton()
             }
         }
         .eventEditor($editor, service: store.service)
@@ -368,7 +369,7 @@ struct CountdownsDetailView: View {
                         Button("New Countdown") {
                             localEditor = LocalCountdownRequest(countdown: store.newLocalCountdown(), isNew: true)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButtonStyle()
                         Button("Pick from Calendar") { isPicking = true }
                             .buttonStyle(.bordered)
                     }
@@ -405,7 +406,7 @@ struct CountdownsDetailView: View {
                 Text("Your countdowns calendar is no longer on this \(ThisDevice.name). Choose it again in Settings.")
             } actions: {
                 Button("Open Settings") { hub.openSettings() }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButtonStyle()
             }
             .hubCard()
         }

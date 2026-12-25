@@ -87,6 +87,9 @@ struct FreshnessLabel: View {
     /// On a tile, nothing shows while the data is younger than this, so the board only
     /// mentions freshness when something is old or wrong.
     var quietFor: TimeInterval?
+    /// The room to leave above the label. A label that keeps quiet takes none, so a tile's
+    /// rows have the whole tile until there is something to say.
+    var gapAbove: CGFloat = 0
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
@@ -94,6 +97,7 @@ struct FreshnessLabel: View {
                 EmptyView()
             } else {
                 label(now: timeline.date)
+                    .padding(.top, gapAbove)
             }
         }
     }
@@ -118,7 +122,57 @@ struct FreshnessLabel: View {
     }
 }
 
+/// A tile's rows. When they all fit they are shown as they are. When they don't, they
+/// scroll, and the bottom edge fades to say there are more.
+struct TileRows<Rows: View>: View {
+    private let rows: Rows
+
+    init(@ViewBuilder rows: () -> Rows) {
+        self.rows = rows()
+    }
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            rows
+            ScrollView {
+                rows
+                    .padding(.bottom, 20)
+            }
+            .scrollIndicators(.hidden)
+            .fadesBottomEdge()
+        }
+    }
+}
+
 extension View {
+    /// Fades the top edge of a list, so rows scroll out of sight softly under whatever sits
+    /// above it, rather than being cut in a line. The rest of the list shows to the edges
+    /// of the screen, as it does without this.
+    ///
+    /// - Parameter coversTopSafeArea: True for a list that scrolls under the status bar,
+    ///   which is then part of the fade.
+    func fadesTopEdge(_ height: CGFloat = 12, coversTopSafeArea: Bool = false) -> some View {
+        mask {
+            GeometryReader { proxy in
+                VStack(spacing: 0) {
+                    // Under the status bar, rows are gone by the time they reach its clock.
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .clear, location: coversTopSafeArea ? 0.5 : 0),
+                            .init(color: .black, location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: height + (coversTopSafeArea ? proxy.safeAreaInsets.top : 0))
+                    Color.black
+                }
+                .ignoresSafeArea(edges: coversTopSafeArea ? .all : [.horizontal, .bottom])
+            }
+        }
+    }
+
     /// Fades the bottom edge of a scrolling tile, so a row cut off by the tile's edge
     /// reads as "there is more" rather than as a mistake.
     func fadesBottomEdge(_ height: CGFloat = 28) -> some View {

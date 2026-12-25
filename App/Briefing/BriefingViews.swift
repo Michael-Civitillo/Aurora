@@ -31,7 +31,7 @@ struct BriefingOverlay: View {
                         Label("Stop", systemImage: "stop.fill")
                             .font(.headline)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .prominentButtonStyle()
                     .controlSize(.large)
                 }
                 Text(speech.text)

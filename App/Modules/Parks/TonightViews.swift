@@ -240,7 +240,7 @@ struct TonightView: View {
                 Label("See the rides", systemImage: "ticket.fill")
                     .font(.headline)
             }
-            .buttonStyle(.borderedProminent)
+            .prominentButtonStyle()
             .padding(.top, 4)
         }
     }

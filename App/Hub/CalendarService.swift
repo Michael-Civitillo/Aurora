@@ -458,7 +458,7 @@ struct CalendarAccessView: View {
                 Button("Connect Calendar") {
                     Task { await service.requestAccess() }
                 }
-                .buttonStyle(.borderedProminent)
+                .prominentButtonStyle()
                 .controlSize(.large)
             case .writeOnly, .denied:
                 Text("Calendar access is off.")

@@ -87,9 +87,11 @@ struct EmergencyView: View {
                         Label("Home", systemImage: "house.fill")
                             .labelStyle(.titleAndIcon)
                     }
+                    .skyBarButton()
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Edit") { isEditing = true }
+                        .skyBarButton()
                 }
             }
             .sheet(item: $calling) { contact in

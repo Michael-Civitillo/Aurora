@@ -74,7 +74,7 @@ struct CountdownEventPicker: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(parts.title)
                         .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color.primary)
                     Text(detail(for: item.event))
                         .font(.subheadline)
                         .foregroundStyle(.subdued)
