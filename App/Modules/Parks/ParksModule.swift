@@ -642,6 +642,7 @@ final class ParksStore {
             expires: WaitAlerts.expiry(at: now, timeZone: timeZone(for: ride), closing: closing(for: ride, at: now))
         )
         changeRideWatch { $0.set(alert) }
+        hub.deviceSync.alertSet(alert)
         // A phone goes in a pocket, so the news has to come as a notification. An iPad on
         // the wall shows it and says it, and asks only when the family wants one there too.
         if hub.isPhone, !hub.isDemo, hub.settings.parks.notifiesRideAlerts {
@@ -651,6 +652,12 @@ final class ParksStore {
 
     func removeWaitAlert(rideID: String) {
         changeRideWatch { $0.stop(rideID: rideID) }
+        hub.deviceSync.alertStopped(rideID: rideID)
+    }
+
+    /// Takes up the alerts the family set or stopped on another device.
+    func takeUpShared(_ alerts: [WaitAlert], at now: Date) {
+        changeRideWatch { $0.takeUp(alerts, now: now) }
     }
 
     /// The alerts that went off lately and still belong on the board, newest first.
@@ -711,7 +718,8 @@ final class ParksStore {
             try? SharedFolder.starredWaitsFile?.save(waits)
             WidgetCenter.shared.reloadTimelines(ofKind: StarredWaitsState.widgetKind)
         }
-        if hub.settings.parks.notifiesRideAlerts, !rideWatch.waiting.isEmpty {
+        // With other devices to share with, one of them may set an alert while this one is away.
+        if hub.settings.parks.notifiesRideAlerts, !rideWatch.waiting.isEmpty || hub.deviceSync.isOn {
             BackgroundAlerts.schedule()
         } else {
             BackgroundAlerts.cancel()

@@ -95,11 +95,17 @@ enum BackgroundAlerts {
     static func run() async {
         let settings = SiriData.settings()
         let file = SiriData.rideWatchFile
-        guard settings.parks.notifiesRideAlerts, settings.enabledModuleIDs.contains("parks"), var watch = file.load() else { return }
-        watch.tidy(at: Date())
-        guard !watch.waiting.isEmpty else { return }
+        guard settings.parks.notifiesRideAlerts, settings.enabledModuleIDs.contains("parks") else { return }
         // The next look is asked for first, in case this one is cut short.
         schedule()
+        DeviceSync.takeUpAlerts(in: file, settings: settings, now: Date())
+        var watch = file.load() ?? RideWatch()
+        watch.tidy(at: Date())
+        guard !watch.waiting.isEmpty else {
+            // Nothing to look at. Only another device could set an alert before Aurora opens.
+            if !(CloudBackup.isBuiltIn && settings.backup.sharesWithDevices) { cancel() }
+            return
+        }
 
         let destinationIDs = watch.destinationIDs(followed: settings.parks.destinationIDs)
         let rides = await withTaskGroup(of: [LiveAttraction].self, returning: [LiveAttraction].self) { group in
@@ -111,9 +117,6 @@ enum BackgroundAlerts {
         let style = settings.timeStyle
         await file.check(rides, now: Date()) { fired in
             await RideAlertNotice.send(fired, style: style)
-        }
-        if file.load()?.waiting.isEmpty ?? true {
-            cancel()
         }
     }
 }

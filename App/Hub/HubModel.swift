@@ -1,3 +1,4 @@
+import AppIntents
 import AuroraCore
 import Observation
 import SwiftUI
@@ -45,6 +46,9 @@ final class HubModel {
     let speaker = BriefingSpeaker()
     /// Keeps a copy of the settings in the family's iCloud, in a copy of Aurora built with it.
     let cloudBackup: CloudBackup
+    /// Shares the family, parks, stars and ride alerts with the family's other devices, in a
+    /// copy of Aurora built with iCloud.
+    let deviceSync: DeviceSync
     /// The photos picked for family members, kept beside the settings.
     let familyPhotos: FamilyPhotos
     /// Whether ride alerts may go out as notifications.
@@ -75,11 +79,13 @@ final class HubModel {
         self.calendarService = CalendarService(isDemo: isDemo)
         self.photoLibrary = PhotoLibrary()
         self.cloudBackup = CloudBackup(settingsFile: chosenStore.fileURL, isDemo: isDemo)
+        self.deviceSync = DeviceSync(isDemo: isDemo)
         self.familyPhotos = FamilyPhotos(store: FamilyPhotoStore(besideSettingsFile: chosenStore.fileURL))
         self.modules = ModuleRegistry.makeModules(hub: self)
         assert(modules.map { $0.id } == ModuleRegistry.ids, "ModuleRegistry.ids is out of step with makeModules(hub:)")
         self.settings.reconcileModules(available: modules.map { $0.id })
         cloudBackup.attach(to: self)
+        deviceSync.attach(to: self)
         observeInput()
         // The demo sends no notifications, and asks for no permission to.
         if !isDemo {
@@ -105,6 +111,27 @@ final class HubModel {
     func update(_ change: (inout HubSettings) -> Void) {
         var copy = settings
         change(&copy)
+        let old = settings
+        commit(copy)
+        if settings != old { deviceSync.settingsChanged(from: old, to: settings) }
+    }
+
+    /// Takes up what the family changed on another device. It isn't a change made here, so
+    /// it isn't shared back.
+    func takeUpShared(_ shared: HubSettings) {
+        let old = settings.parks
+        commit(shared)
+        guard settings.parks != old else { return }
+        // Siri learns the starred rides, and a park newly followed has its waits to fetch.
+        AuroraShortcuts.updateAppShortcutParameters()
+        if settings.parks.parks != old.parks, let parks = module(of: ParksModule.self)?.store {
+            Task { await parks.refreshSoon() }
+        }
+    }
+
+    /// Puts new settings in place and saves them, and lets everything that depends on them
+    /// know.
+    private func commit(_ copy: HubSettings) {
         guard copy != settings else { return }
         if copy.briefing != settings.briefing { briefingChangedAt = Date() }
         // Loaded events leave out hidden calendars and carry their owner's color, so every
@@ -125,7 +152,12 @@ final class HubModel {
     }
 
     /// Replaces every setting at once, as when a backup is restored from iCloud.
-    func restore(_ restored: HubSettings) {
+    ///
+    /// - Parameter isChosen: True when the family picked the backup. What it changes is then
+    ///   a change like any other, and shared. One that goes in by itself on a new install
+    ///   may be old, so what the other devices share counts for more.
+    func restore(_ restored: HubSettings, isChosen: Bool) {
+        let old = settings
         var copy = restored
         copy.reconcileModules(available: modules.map { $0.id })
         // Photos are not part of a backup, so its people keep the photos they have here.
@@ -137,6 +169,7 @@ final class HubModel {
         hasUnusedPhotos = true
         settings = copy
         persist()
+        if isChosen { deviceSync.settingsChanged(from: old, to: copy) }
         guard isActive else { return }
         applyKeepAwake()
         // Any setting may have changed, so every tile starts over with the new ones.
@@ -467,7 +500,11 @@ final class HubModel {
         if !wasActive { calendarService.start() }
         syncModules()
         // Last, so a backup restored onto a new install finds the tiles running.
-        if !wasActive { cloudBackup.start() }
+        // Then whatever the family changed on their other devices, on top of that.
+        if !wasActive {
+            cloudBackup.start()
+            deviceSync.look()
+        }
         // The family may have been to the Settings app to change their answer.
         if !isDemo { Task { await notifier.refresh() } }
     }
@@ -481,6 +518,7 @@ final class HubModel {
         if settings.enabledModuleIDs.contains("parks") {
             module(of: ParksModule.self)?.store.leaveScreen()
         }
+        deviceSync.flush()
         cloudBackup.flush()
         UIApplication.shared.isIdleTimerDisabled = false
     }

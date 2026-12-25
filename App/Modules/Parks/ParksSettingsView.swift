@@ -28,7 +28,7 @@ struct ParksSettingsView: View {
             } header: {
                 Text("Parks you follow")
             } footer: {
-                Text("Any park the feed covers can be followed, not only the Orlando ones. Tap Edit to reorder or remove.")
+                Text("Any park the feed covers can be followed, not only the Orlando ones. Tap Edit to reorder or remove.\(hub.deviceSync.isOn ? " Your other devices follow the same parks." : "")")
             }
 
             TonightSettingsSection(store: store)

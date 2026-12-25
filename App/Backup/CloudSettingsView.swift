@@ -1,17 +1,20 @@
 import AuroraCore
 import SwiftUI
 
-/// Settings, iCloud backup: whether the settings are saved to iCloud, and the backups there.
-struct BackupSettingsView: View {
+/// Settings, iCloud: whether the settings are backed up, whether the family's setup is
+/// shared with their other devices, and what iCloud holds.
+struct CloudSettingsView: View {
     @Environment(HubModel.self) private var hub
     @State private var restoring: SettingsBackup?
     @State private var isConfirmingDelete = false
 
     private var backup: CloudBackup { hub.cloudBackup }
+    private var sync: DeviceSync { hub.deviceSync }
 
     var body: some View {
         Form {
             if backup.isOn {
+                sharingSection
                 savingSection
                 otherBackupsSection
                 deleteSection
@@ -19,7 +22,7 @@ struct BackupSettingsView: View {
                 unavailableSection
             }
         }
-        .navigationTitle("iCloud backup")
+        .navigationTitle("iCloud")
         .confirmationDialog(
             "Replace this \(ThisDevice.name)'s settings with the backup?",
             isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
@@ -28,7 +31,24 @@ struct BackupSettingsView: View {
         ) { chosen in
             Button("Restore", role: .destructive) { backup.restore(chosen) }
         } message: { chosen in
-            Text("Everything in Settings changes to the backup saved \(BackupText.when(chosen.savedAt, style: hub.settings.timeStyle)).")
+            Text("Everything in Settings changes to the backup saved \(BackupText.when(chosen.savedAt, style: hub.settings.timeStyle)).\(sync.isOn ? " The family, parks and starred rides change on your other devices too." : "")")
+        }
+    }
+
+    private var sharingSection: some View {
+        Section {
+            Toggle("Share with your other devices", isOn: hub.binding(\.backup.sharesWithDevices))
+            if sync.isOn, let looked = sync.lastLookedAt {
+                LabeledContent("Up to date", value: BackupText.when(looked, style: hub.settings.timeStyle))
+            }
+            if let problem = sync.problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+            }
+        } header: {
+            Text("Set up once")
+        } footer: {
+            Text("Your family, the parks you follow, your starred rides and your ride alerts stay the same on every iPad and iPhone signed in to the same iCloud account, so someone you remove here is removed there too. The board's layout, photos, linked calendars, the emergency page and everything else stay with each device.")
         }
     }
 
@@ -42,6 +62,8 @@ struct BackupSettingsView: View {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
             }
+        } header: {
+            Text("Backup")
         } footer: {
             Text("Aurora keeps a copy of everything in Settings, the emergency page included, in your own iCloud and updates it whenever something changes. A new install of Aurora on an \(ThisDevice.name) signed in to the same iCloud account picks it up by itself. Calendar events and photos are not copied, and Aurora asks for access to them again.")
         }
@@ -91,15 +113,22 @@ struct BackupSettingsView: View {
                 Text("Removes every backup Aurora keeps in iCloud, those from other devices included.")
             }
         }
+        if !hub.settings.backup.sharesWithDevices, sync.isInICloud {
+            Section {
+                Button("Remove the Shared Setup", role: .destructive) { sync.removeFromICloud() }
+            } footer: {
+                Text("Takes the family, parks, starred rides and ride alerts your devices share out of iCloud. They stay on each device. A device that still shares puts them back.")
+            }
+        }
     }
 
     private var unavailableSection: some View {
         Section {
             if hub.isDemo {
-                Text("The demo family is not backed up.")
+                Text("The demo family is not backed up or shared.")
                     .foregroundStyle(.subdued)
             } else {
-                Text("This copy of Aurora was built without iCloud, so its settings stay on this \(ThisDevice.name).")
+                Text("This copy of Aurora was built without iCloud, so its settings stay on this \(ThisDevice.name). They can't be backed up, or shared with your other devices.")
                 Text("iCloud needs a paid Apple Developer membership. With one, add AURORA_ICLOUD = YES to Config/Local.xcconfig and build Aurora again. The README has the steps.")
                     .font(.callout)
                     .foregroundStyle(.subdued)

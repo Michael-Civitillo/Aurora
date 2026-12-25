@@ -17,7 +17,7 @@ import Observation
 @Observable
 final class CloudBackup {
     /// True in a copy of Aurora that was built with iCloud.
-    static var isBuiltIn: Bool {
+    nonisolated static var isBuiltIn: Bool {
         #if AURORA_ICLOUD
         return true
         #else
@@ -140,8 +140,9 @@ final class CloudBackup {
 
     // MARK: Restoring
 
-    /// Replaces this copy's settings with a backup's.
-    func restore(_ backup: SettingsBackup) {
+    /// Replaces this copy's settings with a backup's, which the family chose, or which went
+    /// in by itself on a new install.
+    func restore(_ backup: SettingsBackup, isChosen: Bool = true) {
         guard isOn, let hub, var install else { return }
         pendingSave?.cancel()
         pendingSave = nil
@@ -154,7 +155,7 @@ final class CloudBackup {
         var settings = backup.settings
         // It came from iCloud, so it carries on being saved there.
         settings.backup.savesToICloud = true
-        hub.restore(settings)
+        hub.restore(settings, isChosen: isChosen)
         saveIfNeeded()
     }
 
@@ -196,6 +197,9 @@ final class CloudBackup {
             problem = "iCloud has no room left for Aurora's backups."
         }
         refresh()
+        // After the backups, so a new install has its own settings back before it takes up
+        // what the family's other devices share.
+        hub?.deviceSync.look()
     }
 
     private func refresh() {
@@ -210,7 +214,7 @@ final class CloudBackup {
         let candidate = SettingsBackups.candidate(in: backups, for: install, device: ThisDevice.name)
         switch SettingsBackups.decision(for: install, candidate: candidate, isUntouched: !hasSettingsFile) {
         case .restore(let backup):
-            restore(backup)
+            restore(backup, isChosen: false)
             restoredNotice = backup
         case .offer(let backup):
             offer = backup

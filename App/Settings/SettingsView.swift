@@ -59,9 +59,9 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink {
-                        BackupSettingsView()
+                        CloudSettingsView()
                     } label: {
-                        SettingsLabel("iCloud backup", symbol: "icloud.fill", tint: .sky)
+                        SettingsLabel("iCloud", symbol: "icloud.fill", tint: .sky)
                     }
                     NavigationLink {
                         AboutView()
@@ -147,7 +147,7 @@ struct FamilySettingsView: View {
                     Label("Add someone", systemImage: "plus.circle.fill")
                 }
             } footer: {
-                Text("Each person gets a color and an emoji or a photo. Tap someone to link their calendars: their events take on their color everywhere, and tapping them on the home board shows only their events.")
+                Text("Each person gets a color and an emoji or a photo. Tap someone to link their calendars: their events take on their color everywhere, and tapping them on the home board shows only their events.\(hub.deviceSync.isOn ? " Your other devices have the same family, so adding or removing someone here does it there too. Link their calendars on each device." : "")")
             }
         }
         .navigationTitle("Family")
@@ -292,7 +292,7 @@ struct FamilyMemberEditor: View {
     private var photoFooter: String {
         let device = ThisDevice.name
         let kept = CloudBackup.isBuiltIn
-            ? "A photo stays on this \(device): the iCloud backup keeps the emoji instead."
+            ? "A photo stays on this \(device): the iCloud backup and your other devices have the emoji instead."
             : "A photo stays on this \(device)."
         return "Choose a photo from the \(device)'s library, or an emoji. \(kept)"
     }
@@ -712,7 +712,7 @@ struct AboutView: View {
                     .font(.callout)
                     .foregroundStyle(.subdued)
                 Text(CloudBackup.isBuiltIn
-                    ? "Aurora has no accounts of its own and no analytics. Your settings stay on this \(ThisDevice.name), with a copy in your own iCloud unless you switch that off under iCloud backup."
+                    ? "Aurora has no accounts of its own and no analytics. Your settings stay on this \(ThisDevice.name) and in your own iCloud, unless you switch that off in Settings, under iCloud."
                     : "Aurora has no accounts and no analytics. Your settings stay on this \(ThisDevice.name).")
                     .font(.callout)
                     .foregroundStyle(.subdued)

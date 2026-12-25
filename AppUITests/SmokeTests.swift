@@ -168,7 +168,7 @@ final class SmokeTests: XCTestCase {
             ("Parks", "Parks"),
             ("Traffic", "Traffic"),
             ("Countdowns", "Countdowns"),
-            ("iCloud backup", "iCloud backup"),
+            ("iCloud", "iCloud"),
             ("About and credits", "About"),
         ]
         for (index, page) in pages.enumerated() {
