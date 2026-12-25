@@ -16,11 +16,15 @@ enum RideAlertNotice {
         }
     }
 
+    /// The same, asking iOS what the family's answer is now.
+    static func isAllowedNow() async -> Bool {
+        isAllowed(await UNUserNotificationCenter.current().notificationSettings().authorizationStatus)
+    }
+
     /// Tells the family that an alert went off. Returns false when iOS wouldn't take the
     /// notification, so the alert can keep waiting for the app.
     static func send(_ fired: FiredWaitAlert, style: TimeStyle) async -> Bool {
-        let center = UNUserNotificationCenter.current()
-        guard isAllowed(await center.notificationSettings().authorizationStatus) else { return false }
+        guard await isAllowedNow() else { return false }
         let content = UNMutableNotificationContent()
         content.title = WaitAlerts.headline(fired)
         content.body = WaitAlerts.notice(fired, time: ClockText.time(fired.firedAt, style: style))
@@ -29,7 +33,7 @@ enum RideAlertNotice {
         content.userInfo = [rideIDKey: fired.alert.rideID]
         let id = "ride-alert-\(fired.alert.rideID)-\(Int(fired.alert.setAt.timeIntervalSince1970))"
         do {
-            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+            try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
             return true
         } catch {
             return false

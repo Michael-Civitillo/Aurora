@@ -334,7 +334,12 @@ enum SiriData {
                 ? "Every park is left out of tonight's pick. Choose some in Aurora's settings, under Parks."
                 : offline
         }
-        return SpokenAnswers.tonight(TonightsPick.make(from: evenings, at: now, homeTimeZone: .current))
+        // The drives are from home, which isn't where a phone has to be when it is asked.
+        let isPhone = await MainActor.run { UIDevice.current.userInterfaceIdiom == .phone }
+        return SpokenAnswers.tonight(
+            TonightsPick.make(from: evenings, at: now, homeTimeZone: .current),
+            fromHome: isPhone && settings.traffic.usesDeviceLocation
+        )
     }
 
     /// What the feeds say about one resort now.

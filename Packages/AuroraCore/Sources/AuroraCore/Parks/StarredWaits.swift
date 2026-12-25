@@ -87,9 +87,11 @@ public struct StarredWaits: Hashable, Codable, Sendable {
     /// fetched at all, the last waits stay as they were, with the time they are from.
     ///
     /// - Parameters:
-    ///   - live: The resorts that were fetched.
+    ///   - live: The resorts that were fetched. The app keeps the last waits of one it can't
+    ///     reach any more, and after ten minutes they count as not fetched.
     ///   - homeTimeZone: The clock the calendar's park day is by.
     public static func make(_ setup: WidgetSetup, live: [DestinationLive], previous: StarredWaits?, now: Date, homeTimeZone: TimeZone) -> StarredWaits? {
+        let live = live.filter { now.timeIntervalSince($0.fetchedAt) < 600 }
         guard !live.isEmpty else { return previous }
         let fetched = Set(live.map(\.destinationID))
         let attractions = Dictionary(live.flatMap(\.attractions).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -113,6 +115,18 @@ public struct StarredWaits: Hashable, Codable, Sendable {
             rides: ordered.map { Ride(id: $0.id, name: $0.name, parkName: parkNames[$0.id] ?? "", status: $0.status, wait: $0.currentWait) },
             updatedAt: now
         )
+    }
+
+    /// Whether every ride starred now is among these. One starred since they were fetched
+    /// isn't.
+    public func covers(_ setup: WidgetSetup) -> Bool {
+        Set(setup.rides.map(\.id)).isSubset(of: rides.map(\.id))
+    }
+
+    /// These waits without the rides that aren't starred any more.
+    public func onlyStarred(in setup: WidgetSetup) -> StarredWaits {
+        let starred = Set(setup.rides.map(\.id))
+        return StarredWaits(rides: rides.filter { starred.contains($0.id) }, updatedAt: updatedAt)
     }
 
     /// When the widget should ask again: a quarter of an hour while any of the rides is

@@ -430,8 +430,9 @@ extension TonightsPick {
 
 extension SpokenAnswers {
     /// "EPCOT looks best tonight. Of your parks, it has the shortest lines..." The pick,
-    /// how it is there, when to leave, and the park that comes next.
-    public static func tonight(_ pick: TonightsPick) -> String {
+    /// how it is there, when to leave, and the park that comes next. With `fromHome` it says
+    /// that the drive starts there, for a device that may be somewhere else.
+    public static func tonight(_ pick: TonightsPick, fromHome: Bool = false) -> String {
         guard let best = pick.best else {
             // A park that closes too soon means it is late. Otherwise the hours or the
             // drives are what's missing.
@@ -456,7 +457,7 @@ extension SpokenAnswers {
             facts.append("it should be \(crowd.label.lowercased())")
         }
         if let drive = best.drive {
-            facts.append("it's about a \(DriveText.spokenLength(drive)) drive")
+            facts.append("it's about a \(DriveText.spokenLength(drive)) drive\(fromHome ? " from home" : "")")
         }
         if !facts.isEmpty {
             let line = facts.joined(separator: ", and ")
@@ -466,7 +467,7 @@ extension SpokenAnswers {
             sentences.append("Rain is likely from \(SpokenTime.text(rain.start, in: zone)) to \(SpokenTime.text(rain.end, in: zone)).")
         }
         // The clock on the wall at home, or at the park with no drive to go by.
-        let deadline = best.leaveBy.map { "Leave by \(SpokenTime.text($0, in: zone))" }
+        let deadline = best.leaveBy.map { "Leave \(fromHome ? "home " : "")by \(SpokenTime.text($0, in: zone))" }
             ?? "Be there by \(SpokenTime.text(best.arriveBy, in: zone))"
         if let show = best.show {
             sentences.append("\(deadline) to make \(spokenName(show.name)) at \(SpokenTime.text(show.time, in: zone)).")

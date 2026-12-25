@@ -96,14 +96,14 @@ struct StarredWaitsProvider: TimelineProvider {
 /// Fetches the waits for the widget, and holds them up against the ride alerts while it is
 /// at it, which gives an alert more chances than the app alone gets in the background.
 enum StarredWaitsLoader {
-    /// Fetches the waits, unless the last ones are newer than this many seconds: the app
-    /// leaves its own as it goes off screen.
+    /// Fetches the waits, unless the last ones are newer than this many seconds and have every
+    /// ride: the app leaves its own when a ride is starred and as it goes off screen.
     static func refresh(ifOlderThan age: TimeInterval) async {
         guard let setup = SharedFolder.widgetSetupFile?.load() else { return }
         let previous = SharedFolder.starredWaitsFile?.load()
-        if let previous, (0..<age).contains(Date().timeIntervalSince(previous.updatedAt)) { return }
+        if let previous, previous.covers(setup), (0..<age).contains(Date().timeIntervalSince(previous.updatedAt)) { return }
 
-        let watch = setup.notifiesRideAlerts ? SharedFolder.rideWatchFile?.load() : nil
+        let watch = rideWatch(for: setup, at: Date())
         let wanted = Set(setup.destinationIDs).union(watch?.destinationIDs(followed: setup.destinationIDs) ?? [])
         let live = await withTaskGroup(of: DestinationLive?.self, returning: [DestinationLive].self) { group in
             for id in wanted {
@@ -129,6 +129,14 @@ enum StarredWaitsLoader {
         }
     }
 
+    /// The ride alerts to look out for, which are none while they may not go out as
+    /// notifications. The app clears out the ones whose day is over, but only while it is open.
+    private static func rideWatch(for setup: WidgetSetup, at now: Date) -> RideWatch? {
+        guard setup.notifiesRideAlerts, var watch = SharedFolder.rideWatchFile?.load() else { return nil }
+        watch.tidy(at: now)
+        return watch
+    }
+
     /// What to show now, and the same waits marked as old for when iOS puts a refresh off.
     static func entries(at now: Date) -> [StarredWaitsEntry] {
         guard let setup = SharedFolder.widgetSetupFile?.load() else {
@@ -138,7 +146,7 @@ enum StarredWaitsLoader {
             StarredWaitsEntry(date: date, state: state, thresholds: setup.thresholds, timeStyle: setup.timeStyle)
         }
         guard !setup.rides.isEmpty else { return [entry(.noStars, at: now)] }
-        guard let waits = SharedFolder.starredWaitsFile?.load(), !waits.rides.isEmpty else { return [entry(.offline, at: now)] }
+        guard let waits = SharedFolder.starredWaitsFile?.load()?.onlyStarred(in: setup), !waits.rides.isEmpty else { return [entry(.offline, at: now)] }
         guard !waits.isOld(at: now) else { return [entry(.waits(waits, isOld: true), at: now)] }
         return [
             entry(.waits(waits, isOld: false), at: now),
@@ -148,8 +156,8 @@ enum StarredWaitsLoader {
 
     /// A quarter of an hour while rides run or an alert is waiting, and an hour otherwise.
     static func nextRefresh(after now: Date) -> Date {
-        let isWaiting = SharedFolder.rideWatchFile?.load()?.waiting.isEmpty == false
-        let waits = SharedFolder.starredWaitsFile?.load()
-        return isWaiting ? now.addingTimeInterval(900) : waits?.nextUpdate(after: now) ?? now.addingTimeInterval(3600)
+        let watch = SharedFolder.widgetSetupFile?.load().flatMap { rideWatch(for: $0, at: now) }
+        if watch?.waiting.isEmpty == false { return now.addingTimeInterval(900) }
+        return SharedFolder.starredWaitsFile?.load()?.nextUpdate(after: now) ?? now.addingTimeInterval(3600)
     }
 }

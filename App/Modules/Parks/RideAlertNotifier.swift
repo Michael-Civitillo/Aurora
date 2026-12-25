@@ -79,6 +79,22 @@ enum BackgroundAlerts {
     /// Also listed in Config/Aurora-Info.plist, as iOS requires.
     static let taskID = "aurora.ride-alerts"
 
+    /// Tells iOS what to run when it lets Aurora look, which it has to hear before the app has
+    /// finished launching.
+    ///
+    /// SwiftUI's `.backgroundTask` does the same in a line. In an app that also reads the
+    /// scene phase it can crash at launch, though, which an Apple engineer puts down to a bug
+    /// in SwiftUI: https://developer.apple.com/forums/thread/775497
+    static func register() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: taskID, using: .main) { task in
+            let look = Task { @MainActor in
+                await run()
+                task.setTaskCompleted(success: !Task.isCancelled)
+            }
+            task.expirationHandler = { look.cancel() }
+        }
+    }
+
     /// Asks iOS for a look, a quarter of an hour from now at the soonest.
     static func schedule() {
         let request = BGAppRefreshTaskRequest(identifier: taskID)
@@ -92,10 +108,10 @@ enum BackgroundAlerts {
     }
 
     /// One look, for which iOS gives half a minute.
-    static func run() async {
+    private static func run() async {
         let settings = SiriData.settings()
         let file = SiriData.rideWatchFile
-        guard settings.parks.notifiesRideAlerts, settings.enabledModuleIDs.contains("parks") else { return }
+        guard settings.parks.notifiesRideAlerts, settings.enabledModuleIDs.contains("parks"), await RideAlertNotice.isAllowedNow() else { return }
         // The next look is asked for first, in case this one is cut short.
         schedule()
         DeviceSync.takeUpAlerts(in: file, settings: settings, now: Date())

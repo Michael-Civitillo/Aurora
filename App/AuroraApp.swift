@@ -8,6 +8,10 @@ struct AuroraApp: App {
     /// background does not stop the hub while another is still on screen.
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        BackgroundAlerts.register()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -21,9 +25,6 @@ struct AuroraApp: App {
             case .background: hub.deactivate()
             default: break
             }
-        }
-        .backgroundTask(.appRefresh(BackgroundAlerts.taskID)) {
-            await BackgroundAlerts.run()
         }
     }
 }

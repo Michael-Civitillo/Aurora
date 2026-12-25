@@ -695,10 +695,12 @@ final class ParksStore {
         changeRideWatch { $0.putAway(fired) }
     }
 
-    /// Sets off the alerts whose moment has come, with the waits just fetched.
-    private func checkWaitAlerts(at now: Date = Date()) {
+    /// Sets off the alerts whose moment has come, by the waits just fetched at these
+    /// destinations. One whose fetch failed still has its last waits here, which can be from
+    /// hours ago on a phone that has just been opened.
+    private func checkWaitAlerts(for destinationIDs: [String], at now: Date = Date()) {
         guard !rideWatch.waiting.isEmpty else { return }
-        let due = rideWatch.due(rides: attractions, now: now)
+        let due = rideWatch.due(rides: destinationIDs.flatMap { live[$0]?.attractions ?? [] }, now: now)
         changeRideWatch { watch in
             // Noted each time, so the widget leaves the alerts to the app while it is open.
             watch.checked(at: now)
@@ -739,11 +741,7 @@ final class ParksStore {
     func leaveScreen() {
         guard !hub.isDemo else { return }
         updateWidget()
-        // Unless the widget has newer ones, as when the feed couldn't be reached from here.
-        if let widgetSetup, let updatedAt, let file = SharedFolder.starredWaitsFile,
-           file.load().map({ $0.updatedAt < updatedAt }) ?? true,
-           let waits = StarredWaits.make(widgetSetup, live: Array(live.values), previous: nil, now: updatedAt, homeTimeZone: .current) {
-            try? file.save(waits)
+        if leaveWaits(isSetupNew: false) {
             WidgetCenter.shared.reloadTimelines(ofKind: StarredWaitsState.widgetKind)
         }
         // With other devices to share with, one of them may set an alert while this one is away.
@@ -778,7 +776,23 @@ final class ParksStore {
         guard setup != widgetSetup else { return }
         widgetSetup = setup
         try? file.save(setup)
+        _ = leaveWaits(isSetupNew: true)
         WidgetCenter.shared.reloadTimelines(ofKind: StarredWaitsState.widgetKind)
+    }
+
+    /// Leaves the widget the waits the board has, so that starring one ride after another
+    /// doesn't have it fetch them each time. Waits the widget fetched later itself stay, as
+    /// when the feed can't be reached from here, unless they are for other rides than the
+    /// ones starred now. Returns whether any were left.
+    private func leaveWaits(isSetupNew: Bool) -> Bool {
+        guard let widgetSetup, let updatedAt, let file = SharedFolder.starredWaitsFile else { return false }
+        let last = file.load()
+        let isLater = last.map { $0.updatedAt < updatedAt } ?? true
+        guard isLater || (isSetupNew && Self.isWithin(300, of: updatedAt, now: Date())),
+              let waits = StarredWaits.make(widgetSetup, live: Array(live.values), previous: last, now: updatedAt, homeTimeZone: .current)
+        else { return false }
+        try? file.save(waits)
+        return true
     }
 
     // MARK: Refreshing
@@ -850,7 +864,7 @@ final class ParksStore {
             updatedAt = Date()
             saveRideDirectory()
             recordHistory(for: updated)
-            checkWaitAlerts()
+            checkWaitAlerts(for: updated)
             let logged = showtimeLog
             for id in updated {
                 showtimeLog.record(live[id]?.attractions ?? [], at: Date())

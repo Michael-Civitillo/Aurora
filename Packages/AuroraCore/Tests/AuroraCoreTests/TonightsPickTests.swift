@@ -334,6 +334,15 @@ private let luminous = ShowTimes(name: "Luminous The Symphony of Us", times: [at
         #expect(SpokenAnswers.tonight(found) == "EPCOT looks best tonight. Of your parks, it has the shortest lines and the only night show you can still make. Rides are averaging a 22 minute wait, and it's about a 24 minute drive. Leave by 7:50 PM to make Luminous The Symphony of Us at 9 PM. Hollywood Studios comes next.")
     }
 
+    @Test func siriSaysTheDriveIsFromHomeWhereItMayNotBe() {
+        let found = pick([evening("EPCOT", wait: 22, drive: 24, rainyHours: [], shows: [luminous])])
+        let answer = SpokenAnswers.tonight(found, fromHome: true)
+        #expect(answer.contains("it's about a 24 minute drive from home. Leave home by 7:50 PM to make Luminous"))
+        // With no drive to go by, there is nothing to say about home.
+        let noDrive = pick([evening("EPCOT", drive: nil)])
+        #expect(SpokenAnswers.tonight(noDrive, fromHome: true) == SpokenAnswers.tonight(noDrive))
+    }
+
     @Test func siriMentionsRainAndClosing() {
         let found = pick([evening("Universal Epic Universe", wait: nil, crowd: .busy, drive: nil, rainyHours: [18])])
         #expect(SpokenAnswers.tonight(found) == "Epic Universe looks best tonight. It should be busy. Rain is likely from 6 PM to 7 PM. Be there by 6:15 PM to have two hours before it closes at 9 PM.")

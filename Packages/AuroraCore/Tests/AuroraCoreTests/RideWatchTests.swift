@@ -175,8 +175,8 @@ private func entry(_ id: String, park: String = "Magic Kingdom Park", parkID: St
     RideDirectoryEntry(id: id, name: id, parkID: parkID, parkName: park, destinationID: resort)
 }
 
-private func live(_ resort: String, _ rides: [LiveAttraction]) -> DestinationLive {
-    DestinationLive(destinationID: resort, name: resort, timeZoneID: "America/New_York", attractions: rides, fetchedAt: fourPM)
+private func live(_ resort: String, _ rides: [LiveAttraction], at fetchedAt: Date = fourPM) -> DestinationLive {
+    DestinationLive(destinationID: resort, name: resort, timeZoneID: "America/New_York", attractions: rides, fetchedAt: fetchedAt)
 }
 
 @Suite struct StarredWaitsTests {
@@ -189,10 +189,12 @@ private func live(_ resort: String, _ rides: [LiveAttraction]) -> DestinationLiv
         StarredWaits.make(setup, live: live, previous: previous, now: now, homeTimeZone: newYork)
     }
 
-    private var bothResorts: [DestinationLive] {
+    private var bothResorts: [DestinationLive] { bothResorts(at: fourPM) }
+
+    private func bothResorts(at now: Date) -> [DestinationLive] {
         [
-            live("wdw", [ride("tron", wait: 90), ride("slinky", wait: 45), ride("not starred", wait: 5)]),
-            live("uor", [ride("velocicoaster", wait: 60)]),
+            live("wdw", [ride("tron", wait: 90), ride("slinky", wait: 45), ride("not starred", wait: 5)], at: now),
+            live("uor", [ride("velocicoaster", wait: 60)], at: now),
         ]
     }
 
@@ -212,7 +214,7 @@ private func live(_ resort: String, _ rides: [LiveAttraction]) -> DestinationLiv
         visiting.parkID = "studios"
         #expect(waits(visiting, bothResorts)?.rides.map(\.id) == ["slinky", "tron", "velocicoaster"])
         // The day after, it is an ordinary day again.
-        #expect(waits(visiting, bothResorts, at: midnight)?.rides.map(\.id) == ["tron", "velocicoaster", "slinky"])
+        #expect(waits(visiting, bothResorts(at: midnight), at: midnight)?.rides.map(\.id) == ["tron", "velocicoaster", "slinky"])
     }
 
     @Test func aRideThatIsDownHasNoWait() {
@@ -226,13 +228,37 @@ private func live(_ resort: String, _ rides: [LiveAttraction]) -> DestinationLiv
 
     @Test func aResortOutOfReachKeepsItsWaitsForHalfAnHour() {
         let before = waits(setup, bothResorts)
-        let soon = waits(setup, [bothResorts[0]], previous: before, at: fourPM.addingTimeInterval(900))
-        #expect(soon?.rides.first(where: { $0.id == "velocicoaster" })?.wait == 60)
-        let later = waits(setup, [bothResorts[0]], previous: before, at: fourPM.addingTimeInterval(1800))
-        #expect(later?.rides.first(where: { $0.id == "velocicoaster" })?.wait == nil)
+        func disneyOnly(after seconds: TimeInterval) -> StarredWaits? {
+            let now = fourPM.addingTimeInterval(seconds)
+            return waits(setup, [bothResorts(at: now)[0]], previous: before, at: now)
+        }
+        #expect(disneyOnly(after: 900)?.rides.first(where: { $0.id == "velocicoaster" })?.wait == 60)
+        #expect(disneyOnly(after: 1800)?.rides.first(where: { $0.id == "velocicoaster" })?.wait == nil)
         // Nothing fetched at all: the last waits stay, with the time they are from.
         #expect(waits(setup, [], previous: before, at: fourPM.addingTimeInterval(7200)) == before)
         #expect(waits(setup, []) == nil)
+    }
+
+    @Test func theAppsOldWaitsAreNotNewsToTheWidget() {
+        // The phone was opened at 4 PM, hours after it last reached Disney, and still can't.
+        let morning = fourPM.addingTimeInterval(-6 * 3600)
+        let found = waits(setup, [bothResorts(at: morning)[0], bothResorts[1]])
+        #expect(found?.rides.first(where: { $0.id == "velocicoaster" })?.wait == 60)
+        #expect(found?.rides.first(where: { $0.id == "tron" })?.wait == nil)
+        #expect(found?.rides.first(where: { $0.id == "tron" })?.status == .unknown)
+    }
+
+    @Test func ridesStarredOneAfterAnotherAllShow() {
+        var one = setup
+        one.rides = [entry("tron")]
+        let first = waits(one, bothResorts)
+        #expect(first?.covers(one) == true)
+        // Two more are starred seconds later. The last waits are new, but don't have them.
+        #expect(first?.covers(setup) == false)
+        #expect(waits(setup, bothResorts)?.covers(setup) == true)
+        // One unstarred goes at once, without waiting for new waits.
+        #expect(waits(setup, bothResorts)?.covers(one) == true)
+        #expect(waits(setup, bothResorts)?.onlyStarred(in: one) == first)
     }
 
     @Test func theWidgetAsksOftenOnlyWhileRidesRun() {
