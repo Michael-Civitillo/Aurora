@@ -182,10 +182,7 @@ final class SmokeTests: XCTestCase {
         // screen of a sideways iPad
         tap("Photo frame")
         XCTAssertTrue(app.navigationBars["Photo frame"].waitForExistence(timeout: 10), "The Photo frame page did not open")
-        scrollIntoView(app.buttons["Preview the photo frame"])
-        tap("Preview the photo frame")
-        let frame = app.otherElements["photo-frame"]
-        XCTAssertTrue(frame.waitForExistence(timeout: 10), "The photo frame did not appear")
+        previewPhotoFrame()
         sleep(3)
         record("30-photo-frame")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -649,9 +646,7 @@ final class SmokeTests: XCTestCase {
         let chosen = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "All photos, On this day and At the parks")).firstMatch
         XCTAssertTrue(chosen.waitForExistence(timeout: 10), "The Photo frame page does not say which photos were chosen")
 
-        scrollIntoView(app.buttons["Preview the photo frame"])
-        tap("Preview the photo frame")
-        XCTAssertTrue(app.otherElements["photo-frame"].waitForExistence(timeout: 10), "The photo frame did not appear")
+        previewPhotoFrame()
         // A new simulator comes with a few sample photos. They are noted, not required.
         let photo = app.descendants(matching: .any)["frame-photo"]
         let hasPhoto = photo.waitForExistence(timeout: 20)
@@ -909,6 +904,22 @@ final class SmokeTests: XCTestCase {
         for _ in 0..<12 where !(element.exists && element.isHittable) {
             app.swipeDown()
         }
+    }
+
+    /// Opens the photo frame from its settings page.
+    ///
+    /// A busy simulator has been seen to lose a touch, with nothing on screen reacting to it.
+    /// That still counts as a failure, but the test touches the button again and says what
+    /// came of it, which tells a lost touch from a button that doesn't work.
+    @MainActor
+    private func previewPhotoFrame() {
+        scrollIntoView(app.buttons["Preview the photo frame"])
+        tap("Preview the photo frame")
+        let frame = app.otherElements["photo-frame"]
+        guard !frame.waitForExistence(timeout: 10) else { return }
+        tap("Preview the photo frame")
+        let opened = frame.waitForExistence(timeout: 10)
+        XCTFail("The photo frame did not appear at the first touch, \(opened ? "but did" : "or") at the second")
     }
 
     /// The weather tile's temperature, such as "62°", which appears once live weather
