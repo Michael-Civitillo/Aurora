@@ -31,6 +31,9 @@ struct LocalCountdownEditor: View {
 
                 Section {
                     DatePicker(lastsSeveralDays ? "Starts" : "Date", selection: firstDate, displayedComponents: .date)
+                        // The calendar fills the day picked with the tint, under white, which
+                        // the accent's ink is too pale for on a dark theme.
+                        .tint(Color(PaletteColor.grape))
                     Toggle("Lasts more than a day", isOn: $lastsSeveralDays)
                         .onChange(of: lastsSeveralDays) { _, isOn in
                             // A trip starts out two days long rather than ending as it starts.
@@ -40,6 +43,7 @@ struct LocalCountdownEditor: View {
                         }
                     if lastsSeveralDays {
                         DatePicker("Ends", selection: lastDate, in: draft.firstDay.start(in: .current)..., displayedComponents: .date)
+                            .tint(Color(PaletteColor.grape))
                     }
                     Toggle("Every year", isOn: $draft.repeatsYearly)
                 } header: {
