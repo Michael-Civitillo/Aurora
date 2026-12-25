@@ -1107,23 +1107,22 @@ final class SmokeTests: XCTestCase {
 
     /// Flips a switch on a form by touching the switch itself, at the end of its row. A
     /// tap in the middle of the row lands on its label and changes nothing.
+    ///
+    /// GitHub's Intel Macs draw some touches out until they no longer count as a tap, so one
+    /// that changed nothing is made again. They also take a while to show a change, and touched
+    /// again before that, the switch would go back to where it was.
     @MainActor
     private func flip(_ toggle: XCUIElement) {
         let before = toggle.value as? String
-        // A slow Mac takes a while to draw the change. Touched again before it has, the
-        // switch would go back to where it was.
-        func hasFlipped() -> Bool {
-            for _ in 0..<10 {
-                if (toggle.value as? String) != before { return true }
+        for touch in 1...4 {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            for _ in 0..<6 {
+                if (toggle.value as? String) != before {
+                    if touch > 1 { print("The switch took \(touch) touches to flip") }
+                    return
+                }
                 sleep(1)
             }
-            return false
-        }
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        if !hasFlipped() {
-            // Where the switch is the whole element, its middle is the place to touch.
-            toggle.tap()
-            _ = hasFlipped()
         }
     }
 
