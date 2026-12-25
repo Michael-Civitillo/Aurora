@@ -222,14 +222,12 @@ private struct WaitChip: View {
 }
 
 /// The evening sky behind the widget on the Home Screen.
-struct StarredWaitsBackground: View {
-    var body: some View {
-        LinearGradient(
-            colors: ["#070B24", "#16245A", "#2A1A57"].compactMap { RGBColor(hex: $0).map { Color($0) } },
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
+enum StarredWaitsBackground {
+    static let sky = LinearGradient(
+        colors: ["#070B24", "#16245A", "#2A1A57"].compactMap { RGBColor(hex: $0).map { Color($0) } },
+        startPoint: .top,
+        endPoint: .bottom
+    )
 }
 
 extension StarredWaits.Ride {

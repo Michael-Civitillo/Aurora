@@ -40,7 +40,7 @@ struct StarredWaitsWidgetView: View {
         .fontDesign(.rounded)
         .widgetURL(URL(string: "aurora://parks"))
         .containerBackground(for: .widget) {
-            StarredWaitsBackground()
+            StarredWaitsBackground.sky
         }
     }
 

@@ -20,13 +20,13 @@ struct WidgetHelpView: View {
                             .frame(width: 172, height: 62)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 12)
-                            .background(StarredWaitsBackground(), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .background(StarredWaitsBackground.sky, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
                     preview("On the Home Screen") {
                         content(.medium)
                             .padding(16)
                             .frame(width: 338, height: 158)
-                            .background(StarredWaitsBackground(), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            .background(StarredWaitsBackground.sky, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     }
                 }
                 .environment(\.colorScheme, .dark)
