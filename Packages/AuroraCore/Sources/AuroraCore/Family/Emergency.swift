@@ -81,6 +81,25 @@ public struct HealthNote: Identifiable, Hashable, Codable, Sendable {
         }
     }
 
+    /// This note along with another about the same person, as when two entries for someone
+    /// turn out to be one. Nothing that either says is left out.
+    public func joined(with other: HealthNote) -> HealthNote {
+        func both(_ first: String, _ second: String) -> String {
+            let parts = [first, second]
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            guard parts.count == 2 else { return parts.first ?? "" }
+            // The same thing noted twice is said once.
+            return parts[0].lowercased() == parts[1].lowercased() ? parts[0] : parts.joined(separator: "\n")
+        }
+        return HealthNote(
+            memberID: memberID,
+            allergies: both(allergies, other.allergies),
+            medications: both(medications, other.medications),
+            notes: both(notes, other.notes)
+        )
+    }
+
     enum CodingKeys: String, CodingKey {
         case memberID, allergies, medications, notes
     }
@@ -125,7 +144,8 @@ public struct HealthSummary: Sendable {
     public let unlisted: [FamilyMember]
 }
 
-/// The page a babysitter opens in an emergency. Kept in the settings on this iPad only.
+/// The page a babysitter opens in an emergency. Kept in the settings on this device, and in
+/// the family's own iCloud when they back their settings up there.
 public struct EmergencyInfo: Hashable, Codable, Sendable {
     /// The number for police, fire and ambulance.
     public var emergencyNumber: String

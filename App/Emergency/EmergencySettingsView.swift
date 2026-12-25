@@ -20,7 +20,8 @@ struct EmergencyContactReference: Identifiable, Hashable {
     let id: UUID
 }
 
-/// Where a family fills in the emergency page. Everything stays on this iPad.
+/// Where a family fills in the emergency page. Everything stays on this device, and in the
+/// family's own iCloud when they back their settings up there.
 struct EmergencySettingsView: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -88,7 +89,7 @@ struct EmergencySettingsView: View {
             } header: {
                 Text("Notes for the sitter")
             } footer: {
-                Text("Emergency info is kept on this \(ThisDevice.name) only, and Aurora never sends it anywhere. Anyone using the \(ThisDevice.name) can see it.")
+                Text(privacy)
             }
         }
         .navigationTitle("Emergency info")
@@ -101,6 +102,13 @@ struct EmergencySettingsView: View {
             HealthNoteEditor(memberID: member.id)
                 .environment(hub)
         }
+    }
+
+    private var privacy: String {
+        let place = hub.cloudBackup.hasCopyInICloud
+            ? "Emergency info is kept on this \(ThisDevice.name), with a copy in your own iCloud backup, and Aurora never sends it anywhere else."
+            : "Emergency info is kept on this \(ThisDevice.name) only, and Aurora never sends it anywhere."
+        return place + " Anyone using the \(ThisDevice.name) can see it."
     }
 
     /// Who to call if the sitter can't reach the parents. The page shows them at the top.

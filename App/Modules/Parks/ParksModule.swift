@@ -32,13 +32,13 @@ final class ParksModule: HubModule {
 
     /// Ride alerts that went off, and on a park day, or the evening before one, the plan,
     /// across the top of the board. On a free day, the park to go to tonight.
-    func notices() -> [AnyView] {
+    func notices(at now: Date) -> [AnyView] {
         let open = { [weak self] in
             guard let self else { return }
             self.hub.open(self)
         }
         // The newest first. A phone's board scrolls, so there they all fit.
-        let alerts = store.shownAlerts()
+        let alerts = store.shownAlerts(at: now)
         let shown = hub.isPhone ? alerts : Array(alerts.prefix(Self.alertsOnBoard))
         var notices = shown.map { fired in
             let isLast = fired.id == shown.last?.id
@@ -47,7 +47,7 @@ final class ParksModule: HubModule {
         if let featured = store.featuredParkDay {
             notices.append(AnyView(ParkDayBanner(store: store, featured: featured, onTap: open)))
         }
-        if let tonight = store.boardTonight() {
+        if let tonight = store.boardTonight(at: now) {
             notices.append(AnyView(TonightBanner(option: tonight) { [store] in
                 store.opensTonight = true
                 open()
@@ -125,7 +125,8 @@ final class ParksStore {
     private let weatherClient = OpenMeteoClient()
     private let loop = RefreshLoop()
     private let clockLoop = RefreshLoop()
-    @ObservationIgnored private var schedulesLoadedAt: Date?
+    /// When each resort's hours were last asked for, and whether they came.
+    @ObservationIgnored private var schedulePaces: [String: RefreshPace] = [:]
     /// When each park's crowd calendar was last read in full. Kept across launches.
     @ObservationIgnored private var queueTimesReadAt: [String: Date] = [:]
     /// When reading Queue-Times last failed. Kept across launches.
@@ -297,6 +298,8 @@ final class ParksStore {
         }
         let followedIDs = Set(followedParks.map(\.id))
         var found = queueTimesDays.filter { followedIDs.contains($0.key) }
+        // Whether any page came. One without levels, as for a month Queue-Times hasn't
+        // predicted yet, came too: it is looked at again in 12 hours, like the rest.
         var readAny = false
         reading: for park in parks {
             guard let number = queueTimesNumber(for: park) else {
@@ -330,7 +333,8 @@ final class ParksStore {
         if readAny {
             queueTimesDays = found
             crowdCache = [:]
-            queueTimesProblem = nil
+            // No levels at all, for any park, more likely means that the site has changed.
+            queueTimesProblem = found.values.allSatisfy(\.isEmpty) ? "Queue-Times has no crowd levels to read right now." : nil
         } else if !Task.isCancelled, !parks.isEmpty {
             // Tried again in an hour. Until then, the last calendars or Aurora's estimate stand in.
             queueTimesProblem = failure.map { "Queue-Times can't be reached right now. \($0.friendlyMessage)" }
@@ -526,7 +530,7 @@ final class ParksStore {
                     // As Aurora opens, the last drives stand in until the new ones are in.
                     drive: hub.liveDrive(to: park.id, within: 2 * 3600),
                     distance: resortPlaces[park.destinationID].flatMap { resort in home?.distance(to: resort) },
-                    forecast: forecastForTonight(at: park),
+                    forecast: forecastForTonight(at: park, now: now),
                     starred: settings.favoriteAttractionIDs,
                     now: now,
                     fallbackTimeZone: parkTimeZone(park.id)
@@ -558,14 +562,11 @@ final class ParksStore {
         }
     }
 
-    /// The hours ahead at a park, from its own forecast or that of another park at its
-    /// resort, which is near enough to share its weather.
-    private func forecastForTonight(at park: FollowedPark) -> [HourlyWeather]? {
-        if let own = parkWeather[park.id] { return own.hourly }
-        return followedParks.lazy
-            .filter { $0.destinationID == park.destinationID }
-            .compactMap { self.parkWeather[$0.id]?.hourly }
-            .first
+    /// The hours ahead at a park, from the newest forecast for any park at its resort, which
+    /// are near enough to share their weather. A park's own can be left from a visit days ago.
+    private func forecastForTonight(at park: FollowedPark, now: Date) -> [HourlyWeather]? {
+        let reports = followedParks.filter { $0.destinationID == park.destinationID }.compactMap { parkWeather[$0.id] }
+        return WeatherReport.newest(of: reports, at: now)?.hourly
     }
 
     /// The parks whose own forecasts are wanted: the featured park day's, and from noon on
@@ -599,6 +600,11 @@ final class ParksStore {
             guard !Task.isCancelled else { return }
             // The plan works without it. Try again in ten minutes rather than at every refresh.
             parkWeatherLoadedAt[park.id] = Date().addingTimeInterval(-1200)
+            // This morning's forecast still says something about today. One from a visit last
+            // week doesn't.
+            if let report = parkWeather[park.id], Date().timeIntervalSince(report.fetchedAt) > 12 * 3600 {
+                parkWeather[park.id] = nil
+            }
             if parkWeather[park.id] == nil {
                 parkWeatherFailed.insert(park.id)
             }
@@ -759,13 +765,11 @@ final class ParksStore {
         guard !hub.isDemo, !live.isEmpty || followedParks.isEmpty, let file = SharedFolder.widgetSetupFile else { return }
         let settings = hub.settings.parks
         let starred = settings.favoriteAttractionIDs
-        let listed = RideDirectory.entries(from: Array(live.values), parks: followedParks).filter { starred.contains($0.id) }
         // A resort that didn't load keeps the rides the widget had for it.
-        let followed = Set(followedParks.map(\.id))
-        let kept = (widgetSetup?.rides ?? []).filter { live[$0.destinationID] == nil && starred.contains($0.id) && followed.contains($0.parkID) }
+        let rides = RideDirectory.entries(from: Array(live.values), parks: followedParks, keeping: widgetSetup?.rides ?? [])
         let visit = featuredParkDay.flatMap { $0.isTomorrow ? nil : $0.parkDay }
         let setup = WidgetSetup(
-            rides: listed + kept,
+            rides: rides.filter { starred.contains($0.id) },
             thresholds: settings.thresholds,
             sort: settings.sort,
             timeStyle: hub.settings.timeStyle,
@@ -900,32 +904,38 @@ final class ParksStore {
     }
 
     /// Keeps the names of the rides in followed parks on disk, for Siri to match
-    /// against. Written only when the list changes.
+    /// against. Written only when the list changes. A resort that hasn't answered since
+    /// Aurora opened keeps the names it has there.
     private func saveRideDirectory() {
         guard !hub.isDemo else { return }
-        let entries = RideDirectory.entries(from: Array(live.values), parks: followedParks)
-        guard !entries.isEmpty else { return }
         let file = SiriData.rideDirectoryFile
-        guard file.load() != entries else { return }
+        let saved = file.load() ?? []
+        let entries = RideDirectory.entries(from: Array(live.values), parks: followedParks, keeping: saved)
+        guard !entries.isEmpty, entries != saved else { return }
         try? file.save(entries)
         AuroraShortcuts.updateAppShortcutParameters()
     }
 
-    /// Hours change rarely, so they are fetched every three hours, or when a followed park has none.
+    /// Hours change rarely, so each resort's are fetched every three hours. A resort whose
+    /// hours didn't come is asked again after a pause. One that answers without a park the
+    /// family follows has none for it, and asking sooner wouldn't change that.
     private func refreshSchedulesIfNeeded(for destinationIDs: [String]) async {
-        let isMissingPark = followedParks.contains { schedules[$0.id] == nil }
-        let isOld = schedulesLoadedAt.map { Date().timeIntervalSince($0) > 3 * 3600 } ?? true
-        guard isOld || isMissingPark else { return }
-        var loadedAny = false
         for id in destinationIDs {
-            guard let list = try? await provider.schedules(destinationID: id) else { continue }
-            for schedule in list {
-                schedules[schedule.id] = schedule
-                crowdCache[schedule.id] = nil
+            var pace = schedulePaces[id] ?? RefreshPace()
+            guard pace.isDue(at: Date(), every: 3 * 3600) else { continue }
+            do {
+                for schedule in try await provider.schedules(destinationID: id) {
+                    schedules[schedule.id] = schedule
+                    crowdCache[schedule.id] = nil
+                }
+                pace.answered(at: Date())
+            } catch {
+                // Cut short, as when the app leaves the screen: asked again when it opens.
+                guard !Task.isCancelled else { return }
+                pace.failed(at: Date())
             }
-            loadedAny = true
+            schedulePaces[id] = pace
         }
-        if loadedAny { schedulesLoadedAt = Date() }
     }
 
     func loadDestinations() async {

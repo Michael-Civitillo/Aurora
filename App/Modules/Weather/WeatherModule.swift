@@ -26,9 +26,9 @@ final class WeatherModule: HubModule {
     func refresh() async { await store.refreshNow() }
     func stop() { store.stop() }
 
-    func notices() -> [AnyView] {
-        guard store.bannerAlert(at: Date()) != nil else { return [] }
-        return [AnyView(AlertBanner(store: store) { [weak self] in
+    func notices(at now: Date) -> [AnyView] {
+        guard let alert = store.bannerAlert(at: now) else { return [] }
+        return [AnyView(AlertBanner(store: store, alert: alert, now: now) { [weak self] in
             guard let self else { return }
             self.hub.open(self)
         })]

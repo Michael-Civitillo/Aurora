@@ -48,7 +48,14 @@ public struct RideDirectoryEntry: Identifiable, Hashable, Codable, Sendable {
 
 public enum RideDirectory {
     /// Every ride, plus shows with a standby line, in the parks the family follows. By name.
-    public static func entries(from live: [DestinationLive], parks: [FollowedPark]) -> [RideDirectoryEntry] {
+    ///
+    /// - Parameter saved: The list as it was. A resort with nothing in `live`, as when its
+    ///   waits couldn't be fetched, keeps the rides it has there.
+    public static func entries(
+        from live: [DestinationLive],
+        parks: [FollowedPark],
+        keeping saved: [RideDirectoryEntry] = []
+    ) -> [RideDirectoryEntry] {
         let parksByID = Dictionary(parks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
         var entries: [RideDirectoryEntry] = []
@@ -66,6 +73,10 @@ public enum RideDirectory {
                     destinationID: destination.destinationID
                 ))
             }
+        }
+        let answered = Set(live.filter { !$0.attractions.isEmpty }.map(\.destinationID))
+        entries += saved.filter { ride in
+            !answered.contains(ride.destinationID) && parksByID[ride.parkID] != nil && seen.insert(ride.id).inserted
         }
         return entries.sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) }
     }

@@ -32,4 +32,16 @@ public enum RainOutlook {
         }
         return windows
     }
+
+    /// Whether the hours between `start` and `end` should stay dry: none of them has more than
+    /// a slight chance of rain, or has rain or storms for its weather. That asks for more than
+    /// `windows` finding nothing, as an afternoon with a 45% chance of storms isn't a dry one,
+    /// though rain isn't likely in any one of its hours.
+    ///
+    /// Nil when the forecast says nothing about those hours.
+    public static func staysDry(in hourly: [HourlyWeather], from start: Date, to end: Date, slightChance: Int = 20) -> Bool? {
+        let hours = hourly.filter { $0.time.addingTimeInterval(3600) > start && $0.time < end }
+        guard !hours.isEmpty else { return nil }
+        return hours.allSatisfy { ($0.precipitationChance ?? 0) < slightChance && !$0.condition.isWet }
+    }
 }

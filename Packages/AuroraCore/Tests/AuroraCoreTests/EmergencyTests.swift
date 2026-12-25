@@ -243,6 +243,19 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         #expect(HealthNote(memberID: UUID(), medications: "EpiPen").lines.map(\.topic) == [.medications])
     }
 
+    @Test func twoNotesAboutOnePersonLoseNothing() {
+        let first = HealthNote(memberID: UUID(), allergies: "Peanuts", medications: " EpiPen\n", notes: "Asthma")
+        let second = HealthNote(memberID: UUID(), medications: "Inhaler, in his backpack", notes: "asthma ")
+        let joined = first.joined(with: second)
+        #expect(joined.memberID == first.memberID)
+        #expect(joined.allergies == "Peanuts")
+        #expect(joined.medications == "EpiPen\nInhaler, in his backpack")
+        // What both say is said once.
+        #expect(joined.notes == "Asthma")
+        #expect(second.joined(with: first).lines.map(\.topic) == [.allergies, .medications, .notes])
+        #expect(HealthNote(memberID: UUID()).joined(with: HealthNote(memberID: UUID())).isEmpty)
+    }
+
     @Test func theHealthSectionFollowsTheFamilyOrder() {
         let mia = FamilyMember(name: "Mia", emoji: "🦄", color: .orchid)
         let sam = FamilyMember(name: "Sam", emoji: "🚀", color: .ocean)

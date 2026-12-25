@@ -227,6 +227,20 @@ private func event(_ id: String, startHour: Double, hours: Double, allDay: Bool 
         #expect(try String(contentsOf: aside, encoding: .utf8) == "{ this is not json")
     }
 
+    @Test func settingsThatCantBeReadForNowAreNotTakenForNone() throws {
+        let store = SettingsStore(fileURL: temporaryFile())
+        // Nothing saved yet is no trouble.
+        #expect(try store.read() == HubSettings())
+
+        // A folder in the file's place is there and can't be read, much like the file on an
+        // iPad that hasn't been unlocked since it restarted.
+        try FileManager.default.createDirectory(at: store.fileURL, withIntermediateDirectories: true)
+        #expect(throws: (any Error).self) { try store.read() }
+        // For a look at them defaults will do, and what is there stays.
+        #expect(store.load() == HubSettings())
+        #expect(FileManager.default.fileExists(atPath: store.fileURL.path))
+    }
+
     @Test func tilesFollowTheModulesInTheApp() {
         var settings = HubSettings()
         settings.modules = [

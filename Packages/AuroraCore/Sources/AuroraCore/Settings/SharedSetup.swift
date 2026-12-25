@@ -350,10 +350,12 @@ public struct SharedSetup: Hashable, Codable, Sendable {
             } else {
                 family[index].id = id
             }
-            if var note = result.emergency.healthNote(for: former.id), result.emergency.healthNote(for: id) == nil {
+            // So does their health note. Where both had one the two are joined, or a sitter would
+            // never see what the other one said.
+            if var note = result.emergency.healthNote(for: former.id) {
                 result.emergency.healthNotes.removeAll { $0.memberID == former.id }
                 note.memberID = id
-                result.emergency.setHealthNote(note)
+                result.emergency.setHealthNote(result.emergency.healthNote(for: id)?.joined(with: note) ?? note)
             }
         }
         let here = Dictionary(family.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })

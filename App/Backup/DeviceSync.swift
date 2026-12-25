@@ -51,7 +51,7 @@ final class DeviceSync {
         guard CloudBackup.isBuiltIn, !isDemo else { return }
         let stored = store.data(forKey: DeviceSharing.storeKey)
         isInICloud = stored != nil
-        guard isOn, let hub else { return }
+        guard isOn, let hub, !hub.hasUnreadSettings else { return }
 
         var sharing = self.sharing ?? DeviceSharing(device: Self.deviceID, setup: Self.file.load() ?? SharedSetup())
         let before = sharing.setup

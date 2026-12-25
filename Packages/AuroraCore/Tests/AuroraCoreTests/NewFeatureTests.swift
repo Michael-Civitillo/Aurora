@@ -170,6 +170,25 @@ private func timed(_ id: String, _ title: String, hour: Double, day offset: Int 
         #expect(onlyEpic.contains { $0.name == "Stardust Racers" })
     }
 
+    @Test func aResortThatDidNotAnswerKeepsItsRides() throws {
+        let saved = try directory()
+        let disney = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_wdw"), fetchedAt: instant(0))
+        var universal = try ThemeParksWiki.parseLive(Fixture.data("themeparks_live_uor"), fetchedAt: instant(0))
+        let parks = ParksSettings.orlandoParks
+        // Universal's waits couldn't be fetched, and then came with nothing in them.
+        #expect(RideDirectory.entries(from: [disney], parks: parks, keeping: saved) == saved)
+        universal.attractions = []
+        #expect(RideDirectory.entries(from: [disney, universal], parks: parks, keeping: saved) == saved)
+        #expect(RideDirectory.entries(from: [disney], parks: parks).count < saved.count)
+
+        // A ride its own resort no longer lists goes, and so do those of a park no longer followed.
+        let gone = RideDirectoryEntry(id: "gone", name: "Gone", parkID: parks[0].id, parkName: parks[0].name, destinationID: disney.destinationID)
+        #expect(RideDirectory.entries(from: [disney], parks: parks, keeping: saved + [gone]) == saved)
+        let disneyParks = parks.filter { $0.destinationID == disney.destinationID }
+        #expect(RideDirectory.entries(from: [disney], parks: disneyParks, keeping: saved)
+            == RideDirectory.entries(from: [disney], parks: disneyParks))
+    }
+
     @Test func spokenNamesFindTheirRides() throws {
         let entries = try directory()
         func first(_ text: String) -> String? { RideDirectory.search(entries, matching: text).first?.name }

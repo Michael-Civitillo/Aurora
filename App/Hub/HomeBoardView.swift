@@ -9,15 +9,14 @@ import SwiftUI
 /// the tiles shrink to rows with arrows to reorder them and a menu for their height.
 struct HomeBoardView: View {
     @Environment(HubModel.self) private var hub
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        Group {
-            if sizeClass == .compact {
-                compactBoard
-            } else {
-                regularBoard
-            }
+        // Every minute the board looks at its notices again, so one that has ended gives its
+        // place back to the tiles, even when nothing else changes.
+        TimelineView(.everyMinute) { _ in
+            // The time itself, and not when the minute began: a warning from a moment ago
+            // must not wait for the next one.
+            Board(now: Date())
         }
         // The tiles have fixed sizes, and each opens a screen that scrolls.
         .capsTextSize()
@@ -25,6 +24,21 @@ struct HomeBoardView: View {
         .background(AuroraBackground(theme: hub.theme, isPaused: hub.idleScreen != .none))
         // A light tap under the finger as arranging begins and ends, on a device that can give one.
         .sensoryFeedback(.selection, trigger: hub.isArranging)
+    }
+}
+
+/// The header, the notices in effect at `now`, and the tiles.
+private struct Board: View {
+    @Environment(HubModel.self) private var hub
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    let now: Date
+
+    var body: some View {
+        if sizeClass == .compact {
+            compactBoard
+        } else {
+            regularBoard
+        }
     }
 
     // MARK: Narrow screens
@@ -113,7 +127,7 @@ struct HomeBoardView: View {
 
     /// Urgent news from the tiles, such as a tornado warning.
     private var notices: [AnyView] {
-        hub.enabledModules.flatMap { $0.notices() }
+        hub.enabledModules.flatMap { $0.notices(at: now) }
     }
 
     /// A backup in iCloud to bring back, or word that one was.

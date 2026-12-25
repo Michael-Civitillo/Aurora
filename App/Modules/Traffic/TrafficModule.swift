@@ -181,18 +181,16 @@ final class TrafficStore {
         var isThrottled = false
         for park in parks {
             do {
-                let request = MKDirections.Request()
-                request.source = source
-                request.destination = try await destination(for: park)
-                request.transportType = .automobile
-                request.departureDate = Date()
-                let eta = try await MKDirections(request: request).calculateETA()
-                let estimate = DriveEstimate(parkID: park.id, seconds: eta.expectedTravelTime, meters: eta.distance, fetchedAt: Date())
+                let estimate = try await drive(to: park, from: source)
+                // Drives start somewhere else since this began, which has a refresh of its own.
+                // This one would put drives from the old place among the new.
+                guard driveStart == start else { return .ok }
                 estimates[park.id] = estimate
                 if let learningKey {
                     baseline.record(estimate, homeKey: learningKey)
                 }
             } catch {
+                guard driveStart == start else { return .ok }
                 // There is no drive to this park, and asking again won't find one. It shows
                 // none, and the other drives still count.
                 if Self.meansNoDrive(error) {
@@ -222,6 +220,17 @@ final class TrafficStore {
         problem = nil
         updatedAt = Date()
         return .ok
+    }
+
+    /// The drive to a park as it is now.
+    private func drive(to park: FollowedPark, from source: MKMapItem) async throws -> DriveEstimate {
+        let request = MKDirections.Request()
+        request.source = source
+        request.destination = try await destination(for: park)
+        request.transportType = .automobile
+        request.departureDate = Date()
+        let eta = try await MKDirections(request: request).calculateETA()
+        return DriveEstimate(parkID: park.id, seconds: eta.expectedTravelTime, meters: eta.distance, fetchedAt: Date())
     }
 
     /// Whether an error means there is no drive to a park at all: Apple Maps has no road

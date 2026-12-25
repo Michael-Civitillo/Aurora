@@ -63,8 +63,9 @@ public enum QueueTimes {
         "12dbb85b-265f-44e6-bccf-f1faa17211fc": 334,   // Epic Universe
     ]
 
-    /// Reads the days off a crowd calendar page. Days without a level are left out. An
-    /// empty result means the page is not a calendar, or its layout has changed.
+    /// Reads the days off a crowd calendar page. Days without a level are left out. An empty
+    /// result means that none has one yet, that the page is not a calendar, or that its
+    /// layout has changed.
     public static func parseCalendar(_ html: String) -> [QueueTimesDay] {
         let (cell, percent, level) = (CalendarPatterns.cell, CalendarPatterns.percent, CalendarPatterns.level)
         let text = html as NSString
@@ -165,13 +166,12 @@ public struct QueueTimesClient: Sendable {
         self.http = http
     }
 
-    /// A park's crowd levels for a month: measured days and predictions.
+    /// A park's crowd levels for a month: measured days and predictions. Empty when the page
+    /// came but has none, as for a month Queue-Times hasn't predicted yet. Asking again soon
+    /// would find no more, so that isn't an error to try again after.
     public func calendar(park: Int, year: Int, month: Int) async throws -> [QueueTimesDay] {
         let body = try await http.get(QueueTimes.calendarURL(park: park, year: year, month: month)).successBody()
-        let days = QueueTimes.parseCalendar(String(decoding: body, as: UTF8.self))
-        // A page without days means the site changed. Say so, rather than show nothing.
-        guard !days.isEmpty else { throw FeedError.unreadable("No crowd calendar on the page") }
-        return days
+        return QueueTimes.parseCalendar(String(decoding: body, as: UTF8.self))
     }
 
     /// Every park Queue-Times covers.

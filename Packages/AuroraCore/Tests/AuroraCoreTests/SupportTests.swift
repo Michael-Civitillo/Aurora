@@ -186,6 +186,34 @@ func instant(_ secondsSinceEpoch: TimeInterval) -> Date {
         #expect(RetryDelay.seconds(afterFailures: 10) == 600)
         #expect(RetryDelay.seconds(afterFailures: 500) == 600)
     }
+
+    @Test func whatRarelyChangesIsAskedForRarely() {
+        let threeHours: TimeInterval = 3 * 3600
+        var pace = RefreshPace()
+        #expect(pace.isDue(at: instant(0), every: threeHours))
+        pace.answered(at: instant(0))
+        #expect(!pace.isDue(at: instant(120), every: threeHours))
+        #expect(!pace.isDue(at: instant(threeHours - 1), every: threeHours))
+        #expect(pace.isDue(at: instant(threeHours), every: threeHours))
+        // The clock was moved back, which puts nothing off for good.
+        #expect(pace.isDue(at: instant(-60), every: threeHours))
+    }
+
+    @Test func whatKeepsFailingIsAskedForLessAndLess() {
+        let threeHours: TimeInterval = 3 * 3600
+        var pace = RefreshPace()
+        pace.failed(at: instant(0))
+        #expect(!pace.isDue(at: instant(14), every: threeHours))
+        #expect(pace.isDue(at: instant(15), every: threeHours))
+        for _ in 0..<20 { pace.failed(at: instant(0)) }
+        // No longer whenever the board refreshes, but still well within the three hours.
+        #expect(!pace.isDue(at: instant(120), every: threeHours))
+        #expect(pace.isDue(at: instant(600), every: threeHours))
+        // It never waits longer than an answer would be good for.
+        #expect(pace.isDue(at: instant(60), every: 60))
+        pace.answered(at: instant(600))
+        #expect(!pace.isDue(at: instant(1300), every: threeHours))
+    }
 }
 
 @Suite struct FactLineTests {

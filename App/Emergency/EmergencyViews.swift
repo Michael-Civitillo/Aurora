@@ -208,12 +208,18 @@ struct EmergencyView: View {
                     .font(.headline)
                     .multilineTextAlignment(.center)
             }
-            Label("Kept on this \(ThisDevice.name) only. Aurora never sends it anywhere.", systemImage: "lock.fill")
+            Label(privacy, systemImage: "lock.fill")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.subdued)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
+    }
+
+    private var privacy: String {
+        hub.cloudBackup.hasCopyInICloud
+            ? "Kept on this \(ThisDevice.name) and in your own iCloud backup. Aurora never sends it anywhere else."
+            : "Kept on this \(ThisDevice.name) only. Aurora never sends it anywhere."
     }
 }
 

@@ -48,10 +48,12 @@ final class CloudBackup {
     /// Only touched in a copy built with iCloud.
     private var store: NSUbiquitousKeyValueStore { .default }
 
-    init(settingsFile: URL, isDemo: Bool) {
+    /// - Parameter canRead: False while nothing kept on disk can be read, what this copy
+    ///   remembers about itself included. It must not be taken for a first run then.
+    init(settingsFile: URL, isDemo: Bool, canRead: Bool) {
         self.settingsFile = settingsFile
         self.isDemo = isDemo
-        guard Self.isBuiltIn, !isDemo else { return }
+        guard Self.isBuiltIn, !isDemo, canRead else { return }
         if let data = UserDefaults.standard.data(forKey: Self.installKey),
            let saved = try? JSONDecoder().decode(BackupInstall.self, from: data) {
             install = saved
@@ -82,6 +84,12 @@ final class CloudBackup {
     /// Backups other than this copy's own, which are the ones worth restoring.
     var otherBackups: [SettingsBackup] {
         backups.filter { $0.id != install?.id }
+    }
+
+    /// Whether these settings, the emergency page among them, are in iCloud too: in this
+    /// copy's own backup, or in one an earlier install left there.
+    var hasCopyInICloud: Bool {
+        isOn && (hub?.settings.backup.savesToICloud == true || !backups.isEmpty)
     }
 
     /// True for the backup this copy's settings last came from.
@@ -237,7 +245,8 @@ final class CloudBackup {
     }
 
     private func saveIfNeeded() {
-        guard isOn, let hub, let install, hub.settings.backup.savesToICloud else { return }
+        // Settings that only stand in for ones that couldn't be read are no backup of them.
+        guard isOn, let hub, !hub.hasUnreadSettings, let install, hub.settings.backup.savesToICloud else { return }
         // A copy with nothing set up has nothing worth keeping yet.
         guard hasSettingsFile, SettingsBackups.needsSaving(hub.settings, as: install, in: backups) else { return }
         let backup = SettingsBackup(id: install.id, device: ThisDevice.name, savedAt: Date(), settings: hub.settings)

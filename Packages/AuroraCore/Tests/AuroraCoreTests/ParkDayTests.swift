@@ -148,6 +148,32 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
         #expect(RainOutlook.windows(in: hourly, from: instant(0), to: instant(nov26Orlando + 23 * 3600), threshold: 90).isEmpty)
     }
 
+    @Test func aDryDayIsMoreThanOneWithNoRainLikely() {
+        /// Hours from 1 PM on.
+        func sky(_ chances: [Int?], _ condition: WeatherCondition) -> [HourlyWeather] {
+            chances.enumerated().map { offset, chance in
+                HourlyWeather(time: instant(nov26Orlando + Double(13 + offset) * 3600), temperatureC: 30, precipitationChance: chance, condition: condition, isDay: true)
+            }
+        }
+        let opens = instant(nov26Orlando + 9 * 3600)
+        let closes = instant(nov26Orlando + 22 * 3600)
+        // Storms all afternoon, with rain not quite likely in any one hour of it.
+        let stormy = sky([45, 45, 45, 45], .thunderstorm)
+        #expect(RainOutlook.windows(in: stormy, from: opens, to: closes).isEmpty)
+        #expect(RainOutlook.staysDry(in: stormy, from: opens, to: closes) == false)
+        #expect(RainOutlook.staysDry(in: sky([5, 45, 5], .partlyCloudy), from: opens, to: closes) == false)
+        #expect(RainOutlook.staysDry(in: sky([nil], .showers), from: opens, to: closes) == false)
+        // A slight chance is as good as it gets on many a day in Florida.
+        #expect(RainOutlook.staysDry(in: sky([0, 19, nil], .partlyCloudy), from: opens, to: closes) == true)
+        // Rain after the park closes doesn't count, and a forecast that doesn't reach the
+        // hours that matter says nothing about them.
+        let early = sky([5, 5], .clear) + sky([nil, nil, 90], .heavyRain).suffix(1)
+        #expect(RainOutlook.staysDry(in: early, from: opens, to: instant(nov26Orlando + 15 * 3600)) == true)
+        #expect(RainOutlook.staysDry(in: stormy, from: opens, to: instant(nov26Orlando + 13 * 3600)) == nil)
+        #expect(RainOutlook.staysDry(in: stormy, from: instant(nov26Orlando + 17 * 3600), to: closes) == nil)
+        #expect(RainOutlook.staysDry(in: [], from: opens, to: closes) == nil)
+    }
+
     @Test func aRainyForecastDayFromTheFixture() throws {
         let report = try OpenMeteo.parseForecast(Fixture.data("openmeteo_forecast_documented"), place: .orlando, fetchedAt: instant(0))
         let friday = nov26Orlando + 86_400
@@ -396,6 +422,26 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
         #expect(friday.opens == instant(nov26Orlando + 86_400 + 8.5 * 3600))
         let beach = try #require(schedules.first { $0.name == "Disney's Blizzard Beach Water Park" })
         #expect(beach.earlyEntry(on: thanksgiving) == nil)
+    }
+
+    @Test func stormsNotLikelyInAnyOneHourAreStillInThePlan() throws {
+        let today = try #require(featured("Magic Kingdom day", at: 7))
+        let stormy = (13..<20).map { hour in
+            HourlyWeather(time: instant(nov26Orlando + Double(hour) * 3600), temperatureC: 31, precipitationChance: 45, condition: .thunderstorm, isDay: true)
+        }
+        func plan(_ forecast: [HourlyWeather], at hour: Double) -> Briefing.ParkPlan {
+            Briefing.ParkPlan(featured: today, schedule: nil, forecast: forecast, attractions: [],
+                              now: instant(nov26Orlando + hour * 3600), fallbackTimeZone: newYork)
+        }
+        let morning = plan(stormy, at: 7)
+        #expect(morning.rain.isEmpty)
+        #expect(morning.staysDry == false)
+        // So the day's tip about storms stands.
+        let day = DailyWeather(day: thanksgiving, highC: 31, lowC: 24, precipitationChance: 45, condition: .thunderstorm)
+        #expect(WeatherAdvice.tips(for: day, staysDry: morning.staysDry == true).first?.text == "Storms likely. Plan some indoor time.")
+        // Nothing is claimed about hours the forecast doesn't reach, as when it is from last week.
+        #expect(plan(stormy, at: 20.5).staysDry == nil)
+        #expect(plan([], at: 7).staysDry == nil)
     }
 
     @Test func aPlanForTheDay() throws {

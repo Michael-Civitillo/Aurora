@@ -193,6 +193,35 @@ public enum RetryDelay {
     }
 }
 
+/// When something that rarely changes, such as a resort's hours, was last asked for, and
+/// whether it came, which says when to ask again. A failure is tried again after a pause that
+/// grows each time, rather than whenever the board refreshes.
+public struct RefreshPace: Hashable, Sendable {
+    private var askedAt: Date?
+    private var failures = 0
+
+    /// Never asked for.
+    public init() {}
+
+    public mutating func answered(at now: Date) {
+        askedAt = now
+        failures = 0
+    }
+
+    public mutating func failed(at now: Date) {
+        askedAt = now
+        failures += 1
+    }
+
+    /// - Parameter interval: How long an answer is good for.
+    public func isDue(at now: Date, every interval: TimeInterval) -> Bool {
+        guard let askedAt else { return true }
+        let wait = failures == 0 ? interval : min(RetryDelay.seconds(afterFailures: failures), interval)
+        // A time still to come, as when the clock was moved back, puts nothing off for good.
+        return !(0..<wait).contains(now.timeIntervalSince(askedAt))
+    }
+}
+
 // MARK: Notices
 
 /// How the notices across the top of the home board, such as a storm warning and tonight's

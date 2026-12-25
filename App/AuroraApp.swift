@@ -16,13 +16,23 @@ struct AuroraApp: App {
         WindowGroup {
             RootView()
                 .environment(hub)
+                // A new hub gets new views, so nothing goes on with the old one, such as the
+                // beat that dims the screen at night.
+                .id(ObjectIdentifier(hub))
                 // The widget is the only thing that opens Aurora with an address.
                 .onOpenURL { _ in hub.openRide(nil) }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
+            var current = hub
+            if phase != .background, current.hasUnreadSettings, SiriData.canReadSettings {
+                // Started before the iPad was unlocked, Aurora couldn't read anything it keeps.
+                // Someone has it open now, so it starts over with the family's own settings.
+                current = HubModel()
+                hub = current
+            }
             switch phase {
-            case .active: hub.activate()
-            case .background: hub.deactivate()
+            case .active: current.activate()
+            case .background: current.deactivate()
             default: break
             }
         }

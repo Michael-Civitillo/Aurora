@@ -20,12 +20,14 @@ enum ParkDayText {
         return now < hours.closes ? "Open until \(clock(hours.closes))" : "Closed for the night"
     }
 
-    /// "Rain likely 3:00 PM to 5:00 PM", or nil when the park's forecast has not arrived.
-    static func rain(_ plan: Briefing.ParkPlan, hasForecast: Bool, style: TimeStyle) -> String? {
-        guard hasForecast else { return nil }
-        guard let window = plan.rain.first else { return "No rain expected" }
-        let clock = { (date: Date) in ClockText.time(date, style: style, in: plan.timeZone) }
-        return "Rain likely \(clock(window.start)) to \(clock(window.end))"
+    /// "Rain likely 3:00 PM to 5:00 PM", "Rain possible" when it isn't likely in any one hour,
+    /// or "No rain expected". Nil without a forecast for the hours the park is open.
+    static func rain(_ plan: Briefing.ParkPlan, style: TimeStyle) -> String? {
+        if let window = plan.rain.first {
+            let clock = { (date: Date) in ClockText.time(date, style: style, in: plan.timeZone) }
+            return "Rain likely \(clock(window.start)) to \(clock(window.end))"
+        }
+        return plan.staysDry.map { $0 ? "No rain expected" : "Rain possible" }
     }
 
     /// "Busy day", from the crowd estimate.
@@ -40,7 +42,7 @@ enum ParkDayText {
 
     /// Everything above, with the crowds, the drive there and the next parade or fireworks,
     /// the ones that matter most first.
-    static func facts(_ plan: Briefing.ParkPlan, now: Date, hasForecast: Bool, style: TimeStyle, withShow: Bool = true) -> [String] {
+    static func facts(_ plan: Briefing.ParkPlan, now: Date, style: TimeStyle, withShow: Bool = true) -> [String] {
         var parts = [hours(plan, now: now, style: style)]
         if let crowd = plan.crowd {
             parts.append(Self.crowd(crowd))
@@ -48,7 +50,7 @@ enum ParkDayText {
         if let drive = plan.drive, !plan.isTomorrow {
             parts.append("\(DriveText.duration(drive)) drive")
         }
-        if let rain = rain(plan, hasForecast: hasForecast, style: style) {
+        if let rain = rain(plan, style: style) {
             parts.append(rain)
         }
         if withShow, let show = plan.headliners.first {
@@ -74,9 +76,7 @@ struct ParkDayBanner: View {
             let plan = hub.planWithDrive(store.plan(for: featured, at: timeline.date), to: featured.parkDay.park.id)
             // The day's plan names the shows. On a phone's notice a parade's full name would
             // take the room of everything else.
-            let facts = ParkDayText.facts(
-                plan, now: timeline.date, hasForecast: hasForecast, style: hub.settings.timeStyle, withShow: !isCompact
-            )
+            let facts = ParkDayText.facts(plan, now: timeline.date, style: hub.settings.timeStyle, withShow: !isCompact)
             Button(action: onTap) {
                 HStack(spacing: 16) {
                     Image(systemName: featured.isTomorrow ? "moon.stars.fill" : "sparkles")
@@ -118,10 +118,6 @@ struct ParkDayBanner: View {
             .accessibilityLabel(spokenSummary(facts))
             .accessibilityHint("Opens the plan for the day.")
         }
-    }
-
-    private var hasForecast: Bool {
-        store.parkWeather[featured.parkDay.park.id] != nil
     }
 
     /// The title and the facts, whether or not the notice has room for them all, for VoiceOver.
@@ -229,10 +225,12 @@ struct ParkDayPlanView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("Weather at \(shortName)", symbol: "cloud.sun.fill")
             if let report = store.parkWeather[park.id] {
-                Text(rainSentence(plan))
-                    .font(.headline)
-                    .foregroundStyle(plan.rain.isEmpty ? AnyShapeStyle(.primary) : AnyShapeStyle(PaletteColor.sky.ink))
                 let hours = parkHours(report, plan: plan, now: now)
+                if let rain = rainSentence(plan, hours: hours) {
+                    Text(rain)
+                        .font(.headline)
+                        .foregroundStyle(plan.staysDry == true ? AnyShapeStyle(.primary) : AnyShapeStyle(PaletteColor.sky.ink))
+                }
                 if !hours.isEmpty {
                     ScrollView(.horizontal) {
                         HourStrip(hours: hours, timeZone: report.timeZone)
@@ -242,7 +240,8 @@ struct ParkDayPlanView: View {
                 }
                 if let day = report.daily.first(where: { $0.day == featured.parkDay.day }) {
                     // No umbrella for rain that comes while the park is closed.
-                    TipList(tips: WeatherAdvice.tips(for: day, staysDry: plan.rain.isEmpty))
+                    let hasClosed = plan.hours.map { now >= $0.closes } ?? false
+                    TipList(tips: WeatherAdvice.tips(for: day, staysDry: hasClosed || plan.staysDry == true))
                 }
             } else if store.parkWeatherFailed.contains(park.id) {
                 Text("The forecast for the park isn't available right now. Aurora will try again soon.")
@@ -263,10 +262,19 @@ struct ParkDayPlanView: View {
         return report.hourly.filter { $0.time.addingTimeInterval(3600) > from && $0.time < closes }
     }
 
-    private func rainSentence(_ plan: Briefing.ParkPlan) -> String {
-        guard !plan.rain.isEmpty else { return "No rain expected while the park is open." }
-        let windows = plan.rain.prefix(2).map { "\(clock($0.start)) to \(clock($0.end)) (\($0.peakChance)%)" }
-        return "Rain likely " + windows.joined(separator: " and ") + "."
+    /// What `hours`, the ones the park is open, have in store. Nil when the forecast doesn't
+    /// reach them.
+    private func rainSentence(_ plan: Briefing.ParkPlan, hours: [HourlyWeather]) -> String? {
+        guard plan.rain.isEmpty else {
+            let windows = plan.rain.prefix(2).map { "\(clock($0.start)) to \(clock($0.end)) (\($0.peakChance)%)" }
+            return "Rain likely " + windows.joined(separator: " and ") + "."
+        }
+        guard let staysDry = plan.staysDry else { return nil }
+        guard !staysDry else { return "No rain expected while the park is open." }
+        let chance = hours.compactMap(\.precipitationChance).max() ?? 0
+        return chance > 0
+            ? "Rain possible while the park is open, with up to a \(chance)% chance."
+            : "Rain possible while the park is open."
     }
 
     // MARK: Shows

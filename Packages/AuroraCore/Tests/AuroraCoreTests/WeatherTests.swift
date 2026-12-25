@@ -159,6 +159,20 @@ private func orlandoReport() throws -> WeatherReport {
         #expect(WeatherFormat.wind(kph: 12.6, in: .metric) == "13 km/h")
     }
 
+    @Test func aForecastFromDaysAgoIsNotTonights() {
+        let now = instant(nov26Orlando + 18 * 3600)
+        func report(hoursAgo: Double) -> WeatherReport {
+            WeatherReport(place: .orlando, timeZoneID: nil, fetchedAt: now.addingTimeInterval(-hoursAgo * 3600), current: nil, hourly: [], daily: [])
+        }
+        // A park's own, from a visit on Saturday, gives way to its neighbor's from just now.
+        let (old, new) = (report(hoursAgo: 72), report(hoursAgo: 0.4))
+        #expect(WeatherReport.newest(of: [old, new], at: now) == new)
+        #expect(WeatherReport.newest(of: [new, report(hoursAgo: 2)], at: now) == new)
+        // With nothing newer there is no forecast, rather than one without rain.
+        #expect(WeatherReport.newest(of: [old], at: now) == nil)
+        #expect(WeatherReport.newest(of: [], at: now) == nil)
+    }
+
     @Test func tipsFitTheDay() throws {
         let days = try orlandoReport().daily
         #expect(WeatherAdvice.tips(for: days[0]).isEmpty)                                    // mild and dry

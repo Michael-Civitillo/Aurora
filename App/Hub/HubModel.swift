@@ -27,6 +27,11 @@ final class HubModel {
     var calendarFocus: UUID?
     /// Set when settings could not be written to disk.
     private(set) var saveProblem: String?
+    /// True when there are saved settings that couldn't be read as this hub was made. iOS can
+    /// start Aurora before an iPad that restarted is first unlocked, for one, when nothing it
+    /// keeps on disk can be. `settings` only stands in then, and is never saved over the
+    /// family's own. `AuroraApp` makes a new hub as soon as Aurora is on screen.
+    let hasUnreadSettings: Bool
 
     /// True when the app was launched with the made-up demo family. See `DemoMode`.
     let isDemo: Bool
@@ -75,10 +80,12 @@ final class HubModel {
         self.isDemo = isDemo
         self.isPhone = UIDevice.current.userInterfaceIdiom == .phone
         self.store = chosenStore
-        self.settings = chosenStore.load()
+        let saved = try? chosenStore.read()
+        self.hasUnreadSettings = saved == nil
+        self.settings = saved ?? HubSettings()
         self.calendarService = CalendarService(isDemo: isDemo)
         self.photoLibrary = PhotoLibrary()
-        self.cloudBackup = CloudBackup(settingsFile: chosenStore.fileURL, isDemo: isDemo)
+        self.cloudBackup = CloudBackup(settingsFile: chosenStore.fileURL, isDemo: isDemo, canRead: saved != nil)
         self.deviceSync = DeviceSync(isDemo: isDemo)
         self.familyPhotos = FamilyPhotos(store: FamilyPhotoStore(besideSettingsFile: chosenStore.fileURL))
         self.modules = ModuleRegistry.makeModules(hub: self)
@@ -182,6 +189,10 @@ final class HubModel {
     }
 
     private func persist() {
+        guard !hasUnreadSettings else {
+            saveProblem = "Aurora couldn't read the ones it has, and won't save over them. Close Aurora and open it again."
+            return
+        }
         do {
             try store.save(settings)
             saveProblem = nil
@@ -503,7 +514,7 @@ final class HubModel {
         syncModules()
         // Last, so a backup restored onto a new install finds the tiles running.
         // Then whatever the family changed on their other devices, on top of that.
-        if !wasActive {
+        if !wasActive, !hasUnreadSettings {
             cloudBackup.start()
             deviceSync.look()
         }

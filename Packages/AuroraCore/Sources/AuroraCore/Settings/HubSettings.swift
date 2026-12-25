@@ -531,12 +531,26 @@ public struct SettingsStore: Sendable {
         self.fileURL = fileURL
     }
 
+    /// The saved settings, or defaults when there are none that can be read. Only for looking
+    /// at them, as Siri does. What saves them again starts from `read()`.
+    public func load() -> HubSettings {
+        (try? read()) ?? HubSettings()
+    }
+
     /// The saved settings, or defaults when nothing is saved yet.
     ///
     /// A file that cannot be read as JSON is moved aside (same name plus `.unreadable`)
     /// instead of being overwritten, so nothing a family set up is silently lost.
-    public func load() -> HubSettings {
-        guard let data = try? Data(contentsOf: fileURL) else { return HubSettings() }
+    ///
+    /// - Throws: When there are saved settings that can't be read for now, as before an iPad
+    ///   that restarted is first unlocked. Saving others then would lose the family's own.
+    public func read() throws -> HubSettings {
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return HubSettings()
+        }
         do {
             return try JSONDecoder().decode(HubSettings.self, from: data)
         } catch {

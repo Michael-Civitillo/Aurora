@@ -63,7 +63,7 @@ For a module that loads data, read `App/Modules/Parks`. It shows the pattern the
 A module can also take part in the rest of the hub, through optional members of `HubModule`:
 
 - `boardWeight` says how much height the tile wants beside others in its column, and how tall it starts in the list a phone shows. Small tiles use the default of 1; the calendar uses 2. It applies until the family arranges the board themselves. The arrangement is a tree of splits, `BoardNode` in AuroraCore, which also works out where a dragged tile lands and how far a bar can move; `App/Hub/BoardCanvas.swift` draws it and follows the finger.
-- `notices()` puts news that cannot wait across the top of the home board, as the weather tile does for a tornado warning and the parks tile does on a park day. Give each notice the `noticeCard` shape, and return none when there is nothing to say. On an iPad on its side two notices share a row, so each has to read well at half the board's width.
+- `notices(at:)` puts news that cannot wait across the top of the home board, as the weather tile does for a tornado warning and the parks tile does on a park day. Give each notice the `noticeCard` shape, and return none when there is nothing to say. The board asks every minute, so what has ended comes down by itself. On an iPad on its side two notices share a row, so each has to read well at half the board's width.
 - `ambient()` adds a line to the photo frame, as the meals tile does with tonight's dinner.
 
 Modules that show calendar events get them from `hub.calendarService`, which the Calendar, Countdowns and Meals tiles share; see `App/Modules/Meals` for a small example.

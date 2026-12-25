@@ -159,7 +159,7 @@ Do as much or as little as you like. A tile you haven't set up can be switched o
 | Typical waits | Learned on the iPad from the ride waits | Aurora notes every wait each quarter hour. About a kilobyte per ride, kept on the iPad. Settings → Parks can switch learning off or forget what was learned. |
 | Photos | The Photos library on the iPad | Read only, from what you choose. For **At the parks** and the captions, Aurora checks where each photo was taken against the parks you follow, and keeps only which photos were taken at a park, in memory. Photos, and where they were taken, never leave the device. |
 | Calendar | The calendars on the iPad | Read through EventKit. Events never leave the device. |
-| Emergency info | What you type in Settings | Kept in Aurora's settings file on the iPad and never sent anywhere. Anyone at the iPad can see it. |
+| Emergency info | What you type in Settings | Kept in Aurora's settings file on the iPad, and in the backup in your own iCloud if you build Aurora with iCloud and leave the backup on. Never sent anywhere else. Anyone at the iPad can see it. |
 
 Aurora is not affiliated with, endorsed by, or sponsored by The Walt Disney Company, Universal Destinations & Experiences, or any park operator. Park and attraction names belong to their owners and appear only to identify them.
 

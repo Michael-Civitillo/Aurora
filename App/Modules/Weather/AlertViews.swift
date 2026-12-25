@@ -62,16 +62,12 @@ struct AlertBanner: View {
     @Environment(HubModel.self) private var hub
     @Environment(\.horizontalSizeClass) private var sizeClass
     let store: WeatherStore
+    let alert: WeatherAlert
+    let now: Date
     let onTap: () -> Void
 
     var body: some View {
-        // The alert is picked again each minute, so one that has ended comes down on time,
-        // even when no refresh gets through.
-        TimelineView(.everyMinute) { timeline in
-            if let alert = store.bannerAlert(at: timeline.date) {
-                button(for: alert, timing: AlertText.timing(of: alert, now: timeline.date, timeZone: timeZone, style: hub.settings.timeStyle))
-            }
-        }
+        button(timing: AlertText.timing(of: alert, now: now, timeZone: timeZone, style: hub.settings.timeStyle))
     }
 
     private var isCompact: Bool { sizeClass == .compact }
@@ -81,7 +77,7 @@ struct AlertBanner: View {
         store.primary?.timeZone ?? .current
     }
 
-    private func button(for alert: WeatherAlert, timing: String?) -> some View {
+    private func button(timing: String?) -> some View {
         // A phone has no room for the warning and when it ends on one line, so there the
         // ending leads the line beneath.
         let title = isCompact ? alert.event : [alert.event, timing].compactMap { $0 }.joined(separator: " ")

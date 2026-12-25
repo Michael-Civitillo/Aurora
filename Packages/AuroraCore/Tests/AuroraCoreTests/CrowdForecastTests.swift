@@ -269,6 +269,19 @@ private func earlyDecemberWeek() -> ParkSchedule {
         #expect(QueueTimes.parseCalendar(empty).isEmpty)
     }
 
+    @Test func aPageWithNoLevelsWasReadAllTheSame() async throws {
+        let client = QueueTimesClient(http: StubHTTPClient { url in
+            url.lastPathComponent == "03"
+                ? HTTPResponse(statusCode: 200, data: Data("<html><body>No predictions yet</body></html>".utf8))
+                : HTTPResponse(statusCode: 503, data: Data())
+        })
+        #expect(try await client.calendar(park: 6, year: 2027, month: 3).isEmpty)
+        // One that doesn't come is an error, and worth another try.
+        await #expect(throws: FeedError.server(status: 503)) {
+            try await client.calendar(park: 6, year: 2027, month: 4)
+        }
+    }
+
     @Test func calendarAddresses() {
         #expect(QueueTimes.calendarURL(park: 6, year: 2026, month: 12).absoluteString == "https://queue-times.com/en-US/parks/6/calendar/2026/12")
         #expect(QueueTimes.calendarURL(park: 334, year: 2027, month: 3).absoluteString == "https://queue-times.com/en-US/parks/334/calendar/2027/03")

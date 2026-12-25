@@ -61,6 +61,12 @@ enum SiriData {
         return settings
     }
 
+    /// Whether the saved settings can be read now, and with them the rest that Aurora keeps on
+    /// disk. They can't before an iPad that restarted is first unlocked.
+    static var canReadSettings: Bool {
+        (try? HubModel.defaultStore.read()) != nil
+    }
+
     static let offline = "I couldn't reach the wait times right now. Try again in a minute."
 
     // MARK: Rides and parks
@@ -80,7 +86,8 @@ enum SiriData {
             }
         }
         let entries = RideDirectory.entries(from: live, parks: settings.parks.parks)
-        if !entries.isEmpty {
+        // Saved only when every resort answered, as saved names are used from then on.
+        if !entries.isEmpty, live.count == settings.parks.destinationIDs.count {
             try? rideDirectoryFile.save(entries)
         }
         return entries
@@ -174,9 +181,13 @@ enum SiriData {
         }
 
         guard hasCalendarAccess else {
-            // Countdowns made in Aurora need no calendar.
+            // Countdowns made in Aurora need no calendar, and neither does tonight's pick. No
+            // park visit is known of without one, so the day counts as free, as on the hub.
             if enabled.contains("countdowns") {
                 briefing.countdown = countdowns(settings: settings, store: nil).first
+            }
+            if enabled.contains("parks") {
+                briefing.tonight = await tonightForBriefing(settings: settings, on: today, at: now)
             }
             // The calendar is left out rather than called empty, and the family hears why.
             let answer = SpokenAnswers.briefing(briefing)
@@ -208,9 +219,8 @@ enum SiriData {
                 if !featured.isTomorrow {
                     parkDayTitle = featured.parkDay.eventTitle
                 }
-            } else if settings.parks.tonight.showsOnBoard, Briefing.mentionsTonight(on: today, hasParkDay: false) {
-                let evenings = await parkEvenings(settings: settings, at: now)
-                briefing.tonight = TonightsPick.make(from: evenings, at: now, homeTimeZone: .current).best
+            } else {
+                briefing.tonight = await tonightForBriefing(settings: settings, on: today, at: now)
             }
         }
         if enabled.contains("calendar") {
@@ -340,6 +350,14 @@ enum SiriData {
             TonightsPick.make(from: evenings, at: now, homeTimeZone: .current),
             fromHome: isPhone && settings.traffic.usesDeviceLocation
         )
+    }
+
+    /// The park that looks best tonight, for the briefing of a day with no park visit planned.
+    /// Nil on days the briefing doesn't mention one.
+    private static func tonightForBriefing(settings: HubSettings, on today: LocalDay, at now: Date) async -> TonightsPick.Option? {
+        guard settings.parks.tonight.showsOnBoard, Briefing.mentionsTonight(on: today, hasParkDay: false) else { return nil }
+        let evenings = await parkEvenings(settings: settings, at: now)
+        return TonightsPick.make(from: evenings, at: now, homeTimeZone: .current).best
     }
 
     /// What the feeds say about one resort now.

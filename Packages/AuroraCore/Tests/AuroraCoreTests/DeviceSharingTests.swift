@@ -275,6 +275,31 @@ private func family(_ names: String..., color: PaletteColor = .sky) -> HubSettin
         #expect(found.emergency.healthNote(for: firstID)?.allergies == "Penicillin")
     }
 
+    @Test func twoHealthNotesAboutOnePersonAreBothKept() {
+        // As above, but here both entries had something a sitter must know.
+        let cloud = Cloud()
+        let phone = Device("phone", settings: family("Sam")), tablet = Device("tablet", settings: family("Sam"))
+        phone.settings.family[0].id = firstID
+        tablet.settings.family[0].id = lastID
+        phone.sync(cloud, at: noon)
+        tablet.sync(cloud, at: noon)
+        var settings = HubSettings()
+        settings.family = [
+            FamilyMember(id: firstID, name: "Sam", emoji: "🚀", color: .ocean),
+            FamilyMember(id: lastID, name: "Sam", emoji: "🚀", color: .ocean),
+        ]
+        settings.emergency.healthNotes = [
+            HealthNote(memberID: firstID, allergies: "Peanuts"),
+            HealthNote(memberID: lastID, allergies: "Bees", medications: "Asthma inhaler"),
+        ]
+        let found = tablet.sharing.setup.applied(to: settings)
+        #expect(found.family.map(\.id) == [firstID])
+        #expect(found.emergency.healthNotes == [HealthNote(memberID: firstID, allergies: "Peanuts\nBees", medications: "Asthma inhaler")])
+        #expect(found.emergency.healthSummary(for: found.family).entries.count == 1)
+        // Looking again changes nothing more.
+        #expect(tablet.sharing.setup.applied(to: found) == found)
+    }
+
     @Test func someoneIsSharedOnceTheyHaveAName() {
         let cloud = Cloud()
         let ipad = Device("ipad", settings: family("Mia")), phone = Device("phone")

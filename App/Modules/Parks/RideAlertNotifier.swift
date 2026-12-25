@@ -109,6 +109,12 @@ enum BackgroundAlerts {
 
     /// One look, for which iOS gives half a minute.
     private static func run() async {
+        // Before a phone that restarted is first unlocked, nothing can be read. That is no sign
+        // that there are no alerts, so iOS is asked for another look.
+        guard SiriData.canReadSettings else {
+            schedule()
+            return
+        }
         let settings = SiriData.settings()
         let file = SiriData.rideWatchFile
         guard settings.parks.notifiesRideAlerts, settings.enabledModuleIDs.contains("parks"), await RideAlertNotice.isAllowedNow() else { return }

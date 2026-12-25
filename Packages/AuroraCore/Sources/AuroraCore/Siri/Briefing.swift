@@ -32,6 +32,10 @@ public struct Briefing: Sendable {
         public var drive: TimeInterval?
         /// How busy the park is expected to be.
         public var crowd: CrowdLevel?
+        /// Whether it should stay dry while the park is open. False with no `rain` means that
+        /// rain is possible, but not likely in any one hour. Nil without a forecast for those
+        /// hours.
+        public var staysDry: Bool?
 
         public init(
             parkName: String,
@@ -42,7 +46,8 @@ public struct Briefing: Sendable {
             headliners: [Performance] = [],
             timeZone: TimeZone,
             drive: TimeInterval? = nil,
-            crowd: CrowdLevel? = nil
+            crowd: CrowdLevel? = nil,
+            staysDry: Bool? = nil
         ) {
             self.parkName = parkName
             self.isTomorrow = isTomorrow
@@ -53,6 +58,7 @@ public struct Briefing: Sendable {
             self.timeZone = timeZone
             self.drive = drive
             self.crowd = crowd
+            self.staysDry = staysDry
         }
     }
 
@@ -148,7 +154,8 @@ extension Briefing.ParkPlan {
                 schedule: schedule,
                 days: [day],
                 queueTimes: queueTimes.map { [$0.day: $0] } ?? [:]
-            ).first?.level
+            ).first?.level,
+            staysDry: RainOutlook.staysDry(in: forecast, from: max(opens, now), to: closes)
         )
     }
 }

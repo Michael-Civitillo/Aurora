@@ -303,6 +303,15 @@ public struct WeatherReport: Hashable, Codable, Sendable {
         let today = LocalDay(now, in: timeZone)
         return daily.first { $0.day == today }
     }
+
+    /// The newest of several forecasts for places near enough to share their weather. Nil when
+    /// even that one is older than `age`: a forecast from days ago has no hours left for
+    /// tonight, and would pass for one without rain.
+    public static func newest(of reports: [WeatherReport], at now: Date, within age: TimeInterval = 3 * 3600) -> WeatherReport? {
+        reports
+            .filter { now.timeIntervalSince($0.fetchedAt) < age }
+            .max { $0.fetchedAt < $1.fetchedAt }
+    }
 }
 
 public protocol WeatherProvider: Sendable {
@@ -357,8 +366,9 @@ public struct WeatherTip: Identifiable, Hashable, Sendable {
 public enum WeatherAdvice {
     /// Up to three tips for the day, most useful first.
     ///
-    /// - Parameter staysDry: True when no rain is expected in the hours that matter, such as
-    ///   those a park is open, though the day as a whole has some. Rain is left out then.
+    /// - Parameter staysDry: True when the hours that matter should stay dry, such as those a
+    ///   park is open, though the day as a whole has some rain. Rain is left out then. See
+    ///   `RainOutlook.staysDry`.
     public static func tips(for day: DailyWeather, staysDry: Bool = false) -> [WeatherTip] {
         var tips: [WeatherTip] = []
         if staysDry {
