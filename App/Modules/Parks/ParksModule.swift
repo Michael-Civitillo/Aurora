@@ -2,6 +2,7 @@ import AppIntents
 import AuroraCore
 import Observation
 import SwiftUI
+import WidgetKit
 
 /// Live ride waits and park hours, and the plan for a day at a park.
 @MainActor
@@ -111,10 +112,11 @@ final class ParksStore {
     private(set) var queueTimesDays: [String: [LocalDay: QueueTimesDay]] = [:]
     /// Set when Queue-Times' calendars could not be read last time they were tried.
     private(set) var queueTimesProblem: String?
-    /// The rides the family is waiting on, one alert each.
-    private(set) var waitAlerts: [WaitAlert] = []
-    /// Alerts that went off, for the board, which shows each for half an hour.
-    private(set) var firedAlerts: [FiredWaitAlert] = []
+    /// The rides the family is waiting on, and the alerts that went off lately.
+    private(set) var rideWatch = RideWatch()
+    /// Set as a ride alert's notification is tapped. The parks screen opens the ride once
+    /// its waits are in, then clears this.
+    var rideToOpen: String?
 
     private unowned let hub: HubModel
     private let provider: any ParksProvider
@@ -140,6 +142,8 @@ final class ParksStore {
     /// isn't taken for an evening show. It changes only along with `live`, and is kept on
     /// disk for Siri and the next launch.
     @ObservationIgnored private var showtimeLog = ShowtimeLog()
+    /// What the widget was last told, so it is only told when something changes.
+    @ObservationIgnored private var widgetSetup: WidgetSetup?
 
     /// The feed caches for a minute and waits change every few minutes, so two minutes is plenty.
     static let refreshInterval: TimeInterval = 120
@@ -172,10 +176,11 @@ final class ParksStore {
         if !hub.isDemo {
             // The show times seen earlier today, so a launch in the evening still knows them.
             showtimeLog = SiriData.showtimeLogFile.load() ?? ShowtimeLog()
-            waitAlerts = SiriData.waitAlertsFile.load() ?? []
+            rideWatch = SiriData.rideWatchFile.load() ?? RideWatch()
+            widgetSetup = SharedFolder.widgetSetupFile?.load()
         }
         if DemoMode.showsRideAlert {
-            firedAlerts = [DemoMode.sampleRideAlert()]
+            rideWatch = RideWatch(fired: [DemoMode.sampleRideAlert()])
         }
         if DemoMode.showsTonight {
             tonight = DemoMode.sampleTonight()
@@ -605,9 +610,15 @@ final class ParksStore {
         hub.update { $0.parks.favoriteAttractionIDs.formSymmetricDifference([attraction.id]) }
         // Siri learns favorite ride names, so "What's the wait for Slinky Dog Dash?" works.
         AuroraShortcuts.updateAppShortcutParameters()
+        updateWidget()
     }
 
     // MARK: Ride alerts
+
+    /// The alerts still waiting, one a ride.
+    var waitAlerts: [WaitAlert] {
+        rideWatch.waiting
+    }
 
     /// The alert waiting on a ride, if any.
     func waitAlert(for ride: LiveAttraction) -> WaitAlert? {
@@ -625,57 +636,118 @@ final class ParksStore {
             rideID: ride.id,
             rideName: ride.name,
             parkName: parkName(for: ride),
+            destinationID: followedParks.first { $0.id == ride.parkID }?.destinationID,
             trigger: trigger,
             setAt: now,
             expires: WaitAlerts.expiry(at: now, timeZone: timeZone(for: ride), closing: closing(for: ride, at: now))
         )
-        keepWaitAlerts(WaitAlerts.setting(alert, in: waitAlerts))
+        changeRideWatch { $0.set(alert) }
+        // A phone goes in a pocket, so the news has to come as a notification. An iPad on
+        // the wall shows it and says it, and asks only when the family wants one there too.
+        if hub.isPhone, !hub.isDemo, hub.settings.parks.notifiesRideAlerts {
+            Task { await hub.notifier.askIfNeeded() }
+        }
     }
 
     func removeWaitAlert(rideID: String) {
-        keepWaitAlerts(waitAlerts.filter { $0.rideID != rideID })
+        changeRideWatch { $0.stop(rideID: rideID) }
     }
 
     /// The alerts that went off lately and still belong on the board, newest first.
     func shownAlerts(at now: Date = Date()) -> [FiredWaitAlert] {
-        firedAlerts.filter { $0.isShown(at: now) }.reversed()
+        rideWatch.shown(at: now)
     }
 
     func dismissAlert(_ fired: FiredWaitAlert) {
-        firedAlerts.removeAll { $0.id == fired.id }
+        changeRideWatch { $0.putAway(fired) }
     }
 
     /// Sets off the alerts whose moment has come, with the waits just fetched.
     private func checkWaitAlerts(at now: Date = Date()) {
-        guard !waitAlerts.isEmpty else { return }
-        let result = WaitAlerts.check(waitAlerts, rides: attractions, now: now)
-        guard result.waiting.count != waitAlerts.count else { return }
-        keepWaitAlerts(result.waiting)
-        guard !result.fired.isEmpty else { return }
-        firedAlerts = firedAlerts.filter { $0.isShown(at: now) } + result.fired
-        hub.announce(result.fired, now: now)
+        guard !rideWatch.waiting.isEmpty else { return }
+        let due = rideWatch.due(rides: attractions, now: now)
+        changeRideWatch { watch in
+            // Noted each time, so the widget leaves the alerts to the app while it is open.
+            watch.checked(at: now)
+            for fired in due {
+                watch.wentOff(fired)
+            }
+        }
+        hub.announce(due, now: now)
     }
 
     /// Lets go of alerts whose day is over, and of news the board has shown long enough.
     private func tidyWaitAlerts(at now: Date = Date()) {
-        if waitAlerts.contains(where: { now >= $0.expires }) {
-            keepWaitAlerts(waitAlerts.filter { now < $0.expires })
+        changeRideWatch { $0.tidy(at: now) }
+    }
+
+    /// Changes the alerts, and keeps them on disk too, where they outlast a restart and the
+    /// widget finds them. Demo mode keeps its own in memory.
+    private func changeRideWatch(_ change: (inout RideWatch) -> Void) {
+        var watch = rideWatch
+        change(&watch)
+        guard watch != rideWatch else { return }
+        rideWatch = watch
+        guard !hub.isDemo else { return }
+        try? SiriData.rideWatchFile.save(watch)
+    }
+
+    /// Takes up what happened to the alerts while Aurora was away: one that went off in the
+    /// background has its news on the board too, if it is still news.
+    private func reloadRideWatch() {
+        guard !hub.isDemo, let saved = SiriData.rideWatchFile.load(), saved != rideWatch else { return }
+        rideWatch = saved
+    }
+
+    // MARK: Off screen
+
+    /// Call as the app leaves the screen. The widget gets the waits the board had, and while
+    /// alerts are waiting, iOS is asked to let Aurora look now and then.
+    func leaveScreen() {
+        guard !hub.isDemo else { return }
+        updateWidget()
+        if let widgetSetup, let updatedAt,
+           let waits = StarredWaits.make(widgetSetup, live: Array(live.values), previous: nil, now: updatedAt, homeTimeZone: .current) {
+            try? SharedFolder.starredWaitsFile?.save(waits)
+            WidgetCenter.shared.reloadTimelines(ofKind: StarredWaitsState.widgetKind)
         }
-        if firedAlerts.contains(where: { !$0.isShown(at: now) }) {
-            firedAlerts.removeAll { !$0.isShown(at: now) }
+        if hub.settings.parks.notifiesRideAlerts, !rideWatch.waiting.isEmpty {
+            BackgroundAlerts.schedule()
+        } else {
+            BackgroundAlerts.cancel()
         }
     }
 
-    /// Keeps the alerts on disk too, so they outlast a restart. Demo mode keeps its own in memory.
-    private func keepWaitAlerts(_ alerts: [WaitAlert]) {
-        waitAlerts = alerts
-        guard !hub.isDemo else { return }
-        try? SiriData.waitAlertsFile.save(alerts)
+    /// Leaves the widget the starred rides and how to show them, when they have changed.
+    private func updateWidget() {
+        // Before the first waits are in, the rides' names and resorts aren't known.
+        guard !hub.isDemo, !live.isEmpty, let file = SharedFolder.widgetSetupFile else { return }
+        let settings = hub.settings.parks
+        let starred = settings.favoriteAttractionIDs
+        let listed = RideDirectory.entries(from: Array(live.values), parks: followedParks).filter { starred.contains($0.id) }
+        // A resort that didn't load keeps the rides the widget had for it.
+        let followed = Set(followedParks.map(\.id))
+        let kept = (widgetSetup?.rides ?? []).filter { live[$0.destinationID] == nil && starred.contains($0.id) && followed.contains($0.parkID) }
+        let visit = featuredParkDay.flatMap { $0.isTomorrow ? nil : $0.parkDay }
+        let setup = WidgetSetup(
+            rides: listed + kept,
+            thresholds: settings.thresholds,
+            sort: settings.sort,
+            timeStyle: hub.settings.timeStyle,
+            notifiesRideAlerts: settings.notifiesRideAlerts,
+            parkDay: visit?.day,
+            parkID: visit?.park.id
+        )
+        guard setup != widgetSetup else { return }
+        widgetSetup = setup
+        try? file.save(setup)
+        WidgetCenter.shared.reloadTimelines(ofKind: StarredWaitsState.widgetKind)
     }
 
     // MARK: Refreshing
 
     func start() {
+        reloadRideWatch()
         reloadEvents()
         loop.start(every: Self.refreshInterval) { [weak self] in
             await self?.refresh() ?? .failed
@@ -755,6 +827,7 @@ final class ParksStore {
         await refreshSchedulesIfNeeded(for: destinationIDs)
         updateFeaturedParkDay()
         updateTonight()
+        updateWidget()
 
         let outcome: RefreshOutcome
         if let failure {

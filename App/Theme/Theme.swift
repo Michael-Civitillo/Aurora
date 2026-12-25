@@ -4,14 +4,6 @@ import SwiftUI
 import UIKit
 
 extension Color {
-    init(_ rgb: RGBColor) {
-        self.init(red: rgb.red, green: rgb.green, blue: rgb.blue)
-    }
-
-    init(_ palette: PaletteColor) {
-        self.init(palette.rgb)
-    }
-
     fileprivate static func hex(_ value: String) -> Color {
         Color(RGBColor(hex: value) ?? RGBColor(red: 0.5, green: 0.5, blue: 0.5))
     }
@@ -391,19 +383,6 @@ struct SettingsLabel: View {
             Text(title)
         } icon: {
             chip
-        }
-    }
-}
-
-extension WaitBand {
-    /// The color a wait of this length is shown in.
-    var color: Color {
-        switch self {
-        case .walkOn: Color(PaletteColor.mint)
-        case .short: Color(PaletteColor.lime)
-        case .moderate: Color(PaletteColor.sunshine)
-        case .long: Color(PaletteColor.tangerine)
-        case .extreme: Color(PaletteColor.coral)
         }
     }
 }

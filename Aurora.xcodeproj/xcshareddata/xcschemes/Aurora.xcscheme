@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "7B2F1FD3C22E6673A8670A55910D2CE8"
+               BlueprintIdentifier = "69473F1A600C61935943BE32DB92EC2B"
                BuildableName = "Aurora.app"
                BlueprintName = "Aurora"
                ReferencedContainer = "container:Aurora.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "7B2F1FD3C22E6673A8670A55910D2CE8"
+            BlueprintIdentifier = "69473F1A600C61935943BE32DB92EC2B"
             BuildableName = "Aurora.app"
             BlueprintName = "Aurora"
             ReferencedContainer = "container:Aurora.xcodeproj">
@@ -63,7 +63,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "7B2F1FD3C22E6673A8670A55910D2CE8"
+            BlueprintIdentifier = "69473F1A600C61935943BE32DB92EC2B"
             BuildableName = "Aurora.app"
             BlueprintName = "Aurora"
             ReferencedContainer = "container:Aurora.xcodeproj">
@@ -80,7 +80,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "7B2F1FD3C22E6673A8670A55910D2CE8"
+            BlueprintIdentifier = "69473F1A600C61935943BE32DB92EC2B"
             BuildableName = "Aurora.app"
             BlueprintName = "Aurora"
             ReferencedContainer = "container:Aurora.xcodeproj">

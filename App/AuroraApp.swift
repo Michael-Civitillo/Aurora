@@ -12,6 +12,8 @@ struct AuroraApp: App {
         WindowGroup {
             RootView()
                 .environment(hub)
+                // The widget is the only thing that opens Aurora with an address.
+                .onOpenURL { _ in hub.openRide(nil) }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
@@ -19,6 +21,9 @@ struct AuroraApp: App {
             case .background: hub.deactivate()
             default: break
             }
+        }
+        .backgroundTask(.appRefresh(BackgroundAlerts.taskID)) {
+            await BackgroundAlerts.run()
         }
     }
 }

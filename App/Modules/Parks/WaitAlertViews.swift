@@ -121,6 +121,17 @@ struct WaitAlertCard: View {
                         }
                     }
                 }
+                if isSilenced {
+                    HStack(spacing: 12) {
+                        Label("Notifications are off for Aurora, so you'll only hear while it's open.", systemImage: "bell.slash.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(PaletteColor.coral.ink)
+                        Spacer(minLength: 0)
+                        Button("Settings") { hub.notifier.openSystemSettings() }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Open Settings to allow notifications")
+                    }
+                }
                 Text(footnote)
                     .font(.footnote)
                     .foregroundStyle(.subdued)
@@ -145,9 +156,23 @@ struct WaitAlertCard: View {
         }
     }
 
+    /// True on a phone that can't get the news to a pocket, because the family said no to
+    /// notifications.
+    private var isSilenced: Bool {
+        hub.isPhone && hub.settings.parks.notifiesRideAlerts && hub.notifier.isDenied
+    }
+
     private var footnote: String {
-        let aloud = !hub.isPhone && hub.settings.parks.readsRideAlertsAloud ? " and reads it aloud" : ""
-        return "While Aurora is open, it checks every two minutes and puts the news at the top of the board\(aloud). An alert goes off once, and ends with the park's day."
+        let once = "An alert goes off once, and ends with the park's day."
+        guard hub.isPhone else {
+            let aloud = hub.settings.parks.readsRideAlertsAloud ? " and reads it aloud" : ""
+            return "While Aurora is open, it checks every two minutes and puts the news at the top of the board\(aloud). \(once)"
+        }
+        guard hub.settings.parks.notifiesRideAlerts, !isSilenced else {
+            return "While Aurora is open, it checks every two minutes. \(once)"
+        }
+        // iOS makes no promises, so neither does Aurora.
+        return "While Aurora is open, it checks every two minutes. When it isn't, iOS decides when Aurora may look, so a notification can come late, by an hour or more at times. Aurora's widget looks too, so adding it helps. \(once)"
     }
 }
 
@@ -180,10 +205,33 @@ struct WaitAlertSettingsSection: View {
             if !hub.isPhone {
                 Toggle("Read alerts aloud", isOn: hub.binding(\.parks.readsRideAlertsAloud))
             }
+            Toggle("Notify when Aurora isn't open", isOn: notifies)
+            if hub.settings.parks.notifiesRideAlerts, hub.notifier.isDenied {
+                Button("Notifications are off. Open Settings") { hub.notifier.openSystemSettings() }
+            }
+            NavigationLink {
+                WidgetHelpView(store: store)
+            } label: {
+                Label("Waits widget", systemImage: "rectangle.on.rectangle.angled")
+            }
         } header: {
             Text("Ride alerts")
         } footer: {
-            Text("Open a ride to ask Aurora to tell you when its wait drops to a time you pick, or when a ride that is down is running again. Each alert goes off once, and ends with the park's day.\(hub.isPhone ? "" : " Alerts are read aloud by day only, and never while the emergency page is open.")")
+            Text("Open a ride to ask Aurora to tell you when its wait drops to a time you pick, or when a ride that is down is running again. Each alert goes off once, and ends with the park's day.\(hub.isPhone ? "" : " Alerts are read aloud by day only, and never while the emergency page is open.") While Aurora isn't open, iOS decides when it may look, so a notification can come late. The widget looks too each time it refreshes.")
         }
+    }
+
+    /// On only when iOS lets Aurora notify as well. Switching it on asks, the first time.
+    private var notifies: Binding<Bool> {
+        Binding(
+            get: { hub.settings.parks.notifiesRideAlerts && (hub.isDemo || hub.notifier.isAllowed) },
+            set: { isOn in
+                hub.noteTouch()
+                hub.update { $0.parks.notifiesRideAlerts = isOn }
+                if isOn, !hub.isDemo {
+                    Task { await hub.notifier.askIfNeeded() }
+                }
+            }
+        )
     }
 }

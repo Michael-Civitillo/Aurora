@@ -47,9 +47,10 @@ enum SiriData {
         JSONFile(url: folder.appendingPathComponent("park-locations.json"))
     }
 
-    /// The rides the family asked to hear about, kept by the parks tile.
-    static var waitAlertsFile: JSONFile<[WaitAlert]> {
-        JSONFile(url: folder.appendingPathComponent("wait-alerts.json"))
+    /// The rides the family asked to hear about. The widget checks them too, so they are
+    /// kept in the folder it shares with the app, where there is one.
+    static var rideWatchFile: JSONFile<RideWatch> {
+        SharedFolder.rideWatchFile ?? JSONFile(url: folder.appendingPathComponent("ride-watch.json"))
     }
 
     /// The saved settings, with the tile list lined up with this build's tiles as the hub

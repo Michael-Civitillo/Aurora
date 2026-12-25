@@ -1,26 +1,16 @@
-// Build settings for the Aurora app, shared by Debug and Release.
+// Build settings for the Aurora app, shared by Debug and Release. The ones its widget
+// needs as well are in Shared.xcconfig.
 //
 // To install on your own iPad or iPhone, copy Local.xcconfig.example to
 // Local.xcconfig and fill in your Apple team and a bundle prefix of your own.
 
-PRODUCT_NAME = $(TARGET_NAME)
-MARKETING_VERSION = 1.0
-CURRENT_PROJECT_VERSION = 1
+#include "Shared.xcconfig"
 
-// Every builder needs a bundle identifier nobody else has registered.
-// Local.xcconfig replaces this prefix.
-AURORA_BUNDLE_PREFIX = com.example
 PRODUCT_BUNDLE_IDENTIFIER = $(AURORA_BUNDLE_PREFIX).aurora
 
-IPHONEOS_DEPLOYMENT_TARGET = 17.0
-// 1 is iPhone and 2 is iPad.
-TARGETED_DEVICE_FAMILY = 1,2
-SWIFT_VERSION = 5.0
-CODE_SIGN_STYLE = Automatic
-
-// The Info.plist is generated from these keys; there is no plist file to edit.
-GENERATE_INFOPLIST_FILE = YES
-INFOPLIST_KEY_CFBundleDisplayName = Aurora
+// The Info.plist is generated from the keys below. The few that only fit in a file, such
+// as the background look at the ride alerts, are in this one.
+INFOPLIST_FILE = Config/Aurora-Info.plist
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.lifestyle
 INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = Aurora shows calendar events on the home board and lets you add new ones.
 INFOPLIST_KEY_NSPhotoLibraryUsageDescription = Aurora shows the photos you choose when the hub is idle, such as your albums, photos from this day in earlier years, and photos taken at the parks you follow. Your photos, and where they were taken, stay on this device.
@@ -38,8 +28,8 @@ AURORA_ICLOUD = NO
 // The iCloud store the backups go in, under your team. It is the same whatever
 // the bundle prefix, so a copy installed under a new prefix finds the backup.
 AURORA_ICLOUD_STORE = aurora.settings
-AURORA_ENTITLEMENTS_YES = Config/Aurora.entitlements
-AURORA_ENTITLEMENTS_NO =
+AURORA_ENTITLEMENTS_YES = Config/AuroraCloud.entitlements
+AURORA_ENTITLEMENTS_NO = Config/Aurora.entitlements
 CODE_SIGN_ENTITLEMENTS = $(AURORA_ENTITLEMENTS_$(AURORA_ICLOUD))
 AURORA_CONDITIONS_YES = AURORA_ICLOUD
 AURORA_CONDITIONS_NO =
@@ -48,6 +38,5 @@ SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(AURORA_CONDITIONS_$(AURORA_
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
 ENABLE_PREVIEWS = YES
-SWIFT_EMIT_LOC_STRINGS = YES
 
 #include? "Local.xcconfig"

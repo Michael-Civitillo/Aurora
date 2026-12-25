@@ -379,6 +379,13 @@ struct ParksDetailView: View {
             }
             store.opensTonight = false
         }
+        // A ride whose notification was tapped opens as soon as its waits are in, which on a
+        // fresh launch takes a moment.
+        .onChange(of: store.rideToOpen.flatMap { store.attraction(id: $0) }, initial: true) { _, ride in
+            guard let ride else { return }
+            store.rideToOpen = nil
+            openRide = ride
+        }
         .refreshable { await store.refreshNow() }
         .sheet(item: $openRide) { ride in
             RideDetailView(rideID: ride.id, store: store)

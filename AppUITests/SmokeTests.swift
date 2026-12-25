@@ -549,6 +549,14 @@ final class SmokeTests: XCTestCase {
         app.buttons["Dismiss ride alert"].firstMatch.tap()
         XCTAssertTrue(waitUntilGone(banner), "Dismissing the ride alert did not take it off the board")
         record("82-ride-alert-dismissed")
+
+        // Settings: the alerts, and the page about the widget with its preview
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
+        tap("Parks")
+        XCTAssertTrue(app.navigationBars["Parks"].waitForExistence(timeout: 10), "The Parks page did not open")
+        openWidgetPage()
+        record("83-ride-alert-widget")
     }
 
     /// Tonight's pick, from demo mode's sample: the banner, how the parks compare, leaving
@@ -838,7 +846,50 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10), "Arranging did not end")
     }
 
+    /// The parks' news on an iPhone: a ride alert and tonight's pick across the top of the
+    /// list, the Tonight tab in its sheet, and the page about the widget.
+    @MainActor
+    func testPhoneParksNews() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
+        app = XCUIApplication()
+        app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"]
+        app.launch()
+        noteLaunch("phone-parks")
+
+        let pick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tonight's pick: EPCOT")).firstMatch
+        XCTAssertTrue(pick.waitForExistence(timeout: 40), "Tonight's pick did not appear on the board")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ride alert: Slinky Dog Dash")).firstMatch.exists, "The ride alert did not appear on the board")
+        let hasLiveData = liveTemperature.waitForExistence(timeout: 45)
+        record("95-phone-parks-news", note: hasLiveData ? "live data arrived" : "no live data within 45 seconds")
+        pick.tap()
+        XCTAssertTrue(text("How the others compare").waitForExistence(timeout: 15), "The pick did not open the Tonight tab")
+        record("96-phone-tonight")
+        tap("Home")
+
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 15), "Did not return to the board from parks")
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 15), "Settings did not open")
+        let parks = app.navigationBars["Settings"].exists ? app.collectionViews.buttons["Parks"].firstMatch : app.buttons["Parks"].firstMatch
+        scrollIntoView(parks)
+        parks.tap()
+        XCTAssertTrue(app.navigationBars["Parks"].waitForExistence(timeout: 10), "The Parks page did not open")
+        openWidgetPage()
+        record("97-phone-widget")
+    }
+
     // MARK: Helpers
+
+    /// From Settings' Parks page, opens the page about the starred waits widget.
+    @MainActor
+    private func openWidgetPage() {
+        let link = app.buttons["Waits widget"].firstMatch
+        scrollIntoView(link)
+        XCTAssertTrue(link.exists, "The Parks page does not lead to the widget")
+        link.tap()
+        XCTAssertTrue(app.navigationBars["Waits widget"].waitForExistence(timeout: 10), "The page about the widget did not open")
+        XCTAssertTrue(text("On the Lock Screen").waitForExistence(timeout: 10), "The page shows no preview of the widget")
+        sleep(1)
+    }
 
     /// The iPad tests turn the screen sideways and open the wall-display pages.
     @MainActor

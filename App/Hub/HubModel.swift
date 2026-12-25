@@ -47,6 +47,8 @@ final class HubModel {
     let cloudBackup: CloudBackup
     /// The photos picked for family members, kept beside the settings.
     let familyPhotos: FamilyPhotos
+    /// Whether ride alerts may go out as notifications.
+    let notifier = RideAlertNotifier()
 
     @ObservationIgnored private(set) var modules: [any HubModule] = []
     private let store: SettingsStore
@@ -79,6 +81,11 @@ final class HubModel {
         self.settings.reconcileModules(available: modules.map { $0.id })
         cloudBackup.attach(to: self)
         observeInput()
+        // The demo sends no notifications, and asks for no permission to.
+        if !isDemo {
+            notifier.onOpen = { [weak self] rideID in self?.openRide(rideID) }
+            notifier.start()
+        }
     }
 
     /// Settings live in the app's Application Support folder.
@@ -257,6 +264,29 @@ final class HubModel {
         open(calendar)
     }
 
+    /// Opens the parks, on one ride's screen if there is one to open, as when a ride alert's
+    /// notification or the widget is tapped. Does nothing over the emergency page, or while
+    /// the parks tile is switched off.
+    func openRide(_ rideID: String?) {
+        guard !isShowingEmergency, let parks = module(of: ParksModule.self), settings.enabledModuleIDs.contains(parks.id) else { return }
+        noteTouch()
+        isArranging = false
+        parks.store.rideToOpen = rideID
+        guard openModule?.id != parks.id else { return }
+        guard openModule != nil || isShowingSettings else {
+            open(parks)
+            return
+        }
+        openModule = nil
+        isShowingSettings = false
+        Task { @MainActor in
+            // Let the screen finish closing before the parks appear.
+            try? await Task.sleep(for: .milliseconds(650))
+            guard !self.isShowingEmergency else { return }
+            self.open(parks)
+        }
+    }
+
     // MARK: Arranging the board
 
     /// The tiles' places on a board of this shape and size: the family's own arrangement,
@@ -393,8 +423,17 @@ final class HubModel {
     // MARK: Ride alerts
 
     /// Reads ride alerts aloud as they go off: on an iPad, by day, while the emergency page
-    /// is closed, and never over the briefing or another alert. The board shows them anyway.
+    /// is closed, and never over the briefing or another alert. A phone gets a notification
+    /// instead, as a tile's screen can cover the board. The board shows them anyway.
     func announce(_ fired: [FiredWaitAlert], now: Date = Date()) {
+        if isPhone, !isDemo, settings.parks.notifiesRideAlerts {
+            let style = settings.timeStyle
+            Task {
+                for alert in fired {
+                    _ = await RideAlertNotice.send(alert, style: style)
+                }
+            }
+        }
         guard !fired.isEmpty, !isPhone, settings.parks.readsRideAlertsAloud, !isShowingEmergency, !speaker.isSpeaking,
               !NightSchedule.isNight(at: now, in: .current, settings: settings.hubMode)
         else { return }
@@ -429,6 +468,8 @@ final class HubModel {
         syncModules()
         // Last, so a backup restored onto a new install finds the tiles running.
         if !wasActive { cloudBackup.start() }
+        // The family may have been to the Settings app to change their answer.
+        if !isDemo { Task { await notifier.refresh() } }
     }
 
     /// Call when the app leaves the screen.
@@ -437,6 +478,9 @@ final class HubModel {
         isArranging = false
         calendarService.stop()
         syncModules()
+        if settings.enabledModuleIDs.contains("parks") {
+            module(of: ParksModule.self)?.store.leaveScreen()
+        }
         cloudBackup.flush()
         UIApplication.shared.isIdleTimerDisabled = false
     }

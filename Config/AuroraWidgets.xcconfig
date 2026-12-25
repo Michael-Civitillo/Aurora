@@ -1,0 +1,11 @@
+// Build settings for Aurora's widget, which is built into the app.
+
+#include "Shared.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = $(AURORA_BUNDLE_PREFIX).aurora.widgets
+INFOPLIST_FILE = Config/AuroraWidgets-Info.plist
+CODE_SIGN_ENTITLEMENTS = Config/AuroraWidgets.entitlements
+APPLICATION_EXTENSION_API_ONLY = YES
+SKIP_INSTALL = YES
+
+#include? "Local.xcconfig"

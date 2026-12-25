@@ -301,6 +301,8 @@ public struct ParksSettings: Hashable, Codable, Sendable {
     public var showsCrowdsOnCalendar: Bool
     /// On the iPad, read ride alerts aloud as they go off, apart from at night.
     public var readsRideAlertsAloud: Bool
+    /// Send ride alerts as notifications too, for when Aurora isn't on screen.
+    public var notifiesRideAlerts: Bool
     /// The park picked for this evening.
     public var tonight: TonightSettings
 
@@ -313,6 +315,7 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         recordsHistory: Bool = true,
         showsCrowdsOnCalendar: Bool = true,
         readsRideAlertsAloud: Bool = true,
+        notifiesRideAlerts: Bool = true,
         tonight: TonightSettings = TonightSettings()
     ) {
         self.parks = parks
@@ -323,12 +326,13 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         self.recordsHistory = recordsHistory
         self.showsCrowdsOnCalendar = showsCrowdsOnCalendar
         self.readsRideAlertsAloud = readsRideAlertsAloud
+        self.notifiesRideAlerts = notifiesRideAlerts
         self.tonight = tonight
     }
 
     enum CodingKeys: String, CodingKey {
         case parks, favoriteAttractionIDs, thresholds, includeShowsWithWaits, sort, recordsHistory, showsCrowdsOnCalendar, readsRideAlertsAloud
-        case tonight
+        case notifiesRideAlerts, tonight
     }
 
     public init(from decoder: any Decoder) throws {
@@ -341,6 +345,7 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         recordsHistory = container.value(.recordsHistory, default: true)
         showsCrowdsOnCalendar = container.value(.showsCrowdsOnCalendar, default: true)
         readsRideAlertsAloud = container.value(.readsRideAlertsAloud, default: true)
+        notifiesRideAlerts = container.value(.notifiesRideAlerts, default: true)
         tonight = container.value(.tonight, default: TonightSettings())
     }
 

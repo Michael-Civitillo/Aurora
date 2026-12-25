@@ -16,6 +16,9 @@ public struct WaitAlert: Identifiable, Hashable, Sendable {
     /// the feed can't be reached.
     public var rideName: String
     public var parkName: String?
+    /// The resort the ride belongs to, so its waits can be fetched on their own while
+    /// Aurora isn't on screen. Nil when it isn't known.
+    public var destinationID: String?
     public var trigger: Trigger
     public var setAt: Date
     /// When the alert lapses unheard: the end of the park's day.
@@ -24,10 +27,11 @@ public struct WaitAlert: Identifiable, Hashable, Sendable {
     /// A ride has one alert at a time.
     public var id: String { rideID }
 
-    public init(rideID: String, rideName: String, parkName: String?, trigger: Trigger, setAt: Date, expires: Date) {
+    public init(rideID: String, rideName: String, parkName: String?, destinationID: String? = nil, trigger: Trigger, setAt: Date, expires: Date) {
         self.rideID = rideID
         self.rideName = rideName
         self.parkName = parkName
+        self.destinationID = destinationID
         self.trigger = trigger
         self.setAt = setAt
         self.expires = expires
@@ -36,7 +40,7 @@ public struct WaitAlert: Identifiable, Hashable, Sendable {
 
 extension WaitAlert: Codable {
     private enum CodingKeys: String, CodingKey {
-        case rideID, rideName, parkName, maxWait, setAt, expires
+        case rideID, rideName, parkName, destinationID, maxWait, setAt, expires
     }
 
     public init(from decoder: any Decoder) throws {
@@ -44,6 +48,7 @@ extension WaitAlert: Codable {
         rideID = try container.decode(String.self, forKey: .rideID)
         rideName = container.value(.rideName, default: "A ride")
         parkName = container.value(.parkName, default: nil)
+        destinationID = container.value(.destinationID, default: nil)
         let maxWait: Int? = container.value(.maxWait, default: nil)
         trigger = maxWait.map { Trigger.waitAtMost(max($0, 0)) } ?? .backUp
         setAt = container.value(.setAt, default: Date.distantPast)
@@ -55,6 +60,7 @@ extension WaitAlert: Codable {
         try container.encode(rideID, forKey: .rideID)
         try container.encode(rideName, forKey: .rideName)
         try container.encodeIfPresent(parkName, forKey: .parkName)
+        try container.encodeIfPresent(destinationID, forKey: .destinationID)
         if case .waitAtMost(let minutes) = trigger {
             try container.encode(minutes, forKey: .maxWait)
         }
@@ -64,7 +70,7 @@ extension WaitAlert: Codable {
 }
 
 /// An alert whose moment came.
-public struct FiredWaitAlert: Identifiable, Hashable, Sendable {
+public struct FiredWaitAlert: Identifiable, Hashable, Codable, Sendable {
     public var alert: WaitAlert
     /// The posted wait when it came, if the ride posts one.
     public var wait: Int?
