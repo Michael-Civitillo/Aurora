@@ -129,4 +129,50 @@ public struct RecentPhotos: Sendable {
         order.append(id)
         members.insert(id)
     }
+
+    /// Forgets all but the photo shown last. False when there was nothing else to forget.
+    public mutating func forgetAllButLast() -> Bool {
+        guard order.count > 1, let last = order.last else { return false }
+        order = [last]
+        members = [last]
+        return true
+    }
+}
+
+/// How a round of the slideshow is going, which says what comes after it.
+public struct SlideshowRound: Sendable {
+    /// With nothing to show, how long after planning a round to plan the next one: ten
+    /// minutes, by when the family may have added a photo.
+    static let restWhenEmpty: TimeInterval = 600
+    /// The same when photos couldn't be loaded, as while iCloud can't be reached. A minute,
+    /// so the frame picks up again soon after the connection does.
+    static let restWhenUnloaded: TimeInterval = 60
+
+    private var hasShown = false
+    private var hasMissed = false
+
+    public init() {}
+
+    /// A photo was shown.
+    public mutating func showed() {
+        hasShown = true
+    }
+
+    /// A photo whose turn it was couldn't be loaded.
+    public mutating func missed() {
+        hasMissed = true
+    }
+
+    /// Whether to plan the next round now that this one, planned at `plannedAt`, is over.
+    ///
+    /// Usually so. A round that showed nothing would only be followed by another like it,
+    /// though, and planning one searches the library. When the photos it passed over had all
+    /// been shown lately, as when two chosen albums hold the same few, they are forgotten and
+    /// come round again. With none like that, the library is left alone for a while.
+    public func isFollowed(plannedAt: Date, now: Date, recent: inout RecentPhotos) -> Bool {
+        if hasShown || recent.forgetAllButLast() { return true }
+        let rest = hasMissed ? Self.restWhenUnloaded : Self.restWhenEmpty
+        // A plan from the future, as when the clock was moved back, doesn't hold it up.
+        return !(0..<rest).contains(now.timeIntervalSince(plannedAt))
+    }
 }

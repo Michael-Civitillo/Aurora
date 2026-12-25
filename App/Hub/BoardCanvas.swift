@@ -44,6 +44,9 @@ struct BoardCanvas: View {
     /// Whether the board is wide or tall. Each shape keeps an arrangement of its own.
     let shape: BoardShape
     @State private var drag = BoardDrag()
+    /// True while a finger is dragging. It goes back to false by itself however the drag ends,
+    /// a call or a system gesture that takes the touch over included.
+    @GestureState private var isDragging = false
 
     /// Drags are measured from the board's top-left corner, wherever their tile is.
     private static let space = NamedCoordinateSpace.named("board")
@@ -55,8 +58,13 @@ struct BoardCanvas: View {
                 board(saved: saved, size: size)
             }
         }
-        // A drag cut short, as when the photo frame starts, leaves nothing behind.
+        // A drag cut short leaves nothing behind: when the photo frame starts, when the board
+        // is turned, or when the system takes the touch over, which `onEnded` never hears of.
         .onChange(of: hub.isArranging) { drag.clear() }
+        .onChange(of: shape) { drag.clear() }
+        .onChange(of: isDragging) { _, isDragging in
+            if !isDragging { drag.clear() }
+        }
     }
 
     private func board(saved: BoardNode, size: BoardSize) -> some View {
@@ -125,6 +133,7 @@ struct BoardCanvas: View {
     /// Follows the finger and shows where the tile would land. Letting go puts it there.
     private func moveGesture(_ id: String, saved: BoardNode, size: BoardSize) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: Self.space)
+            .updating($isDragging) { _, isDragging, _ in isDragging = true }
             .onChanged { value in
                 let point = BoardPoint(x: Double(value.location.x), y: Double(value.location.y))
                 let landing = saved.landing(for: id, at: point, in: size)
@@ -185,6 +194,7 @@ struct BoardCanvas: View {
 
     private func barGesture(_ divider: BoardDivider, saved: BoardNode, size: BoardSize) -> some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: Self.space)
+            .updating($isDragging) { _, isDragging, _ in isDragging = true }
             .onChanged { value in
                 // The distance is measured from where the bar was when the drag began.
                 guard let start = saved.dividers(in: size).first(where: { $0.id == divider.id }) else { return }

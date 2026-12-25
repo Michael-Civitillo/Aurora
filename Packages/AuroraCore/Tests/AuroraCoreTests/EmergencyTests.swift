@@ -40,6 +40,16 @@ private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         #expect(PhoneNumber.dialable("911 or 112") == nil)
         #expect(PhoneNumber.dialable("407-555-0142 / 407-555-0199") == nil)
         #expect(PhoneNumber.dialable("407 555+0142") == nil)
+        // With only a space or a new line between them, two numbers would run together.
+        #expect(PhoneNumber.dialable("(407) 555-0142 (407) 555-0177") == nil)
+        #expect(PhoneNumber.dialable("+1 407 555 0142 +1 407 555 0177") == nil)
+        #expect(PhoneNumber.dialable("+1 407 555 0142 407 555 0177") == nil)
+        #expect(PhoneNumber.dialable("555-0142 555-0177") == nil)
+        #expect(PhoneNumber.dialable("911\n112") == nil)
+        #expect(!PhoneNumber.dialsEveryDigit("(407) 555-0142 (407) 555-0177"))
+        // One number with everything dialed first is long, but still one.
+        #expect(PhoneNumber.dialable("011 44 20 7946 0958") == "011442079460958")
+        #expect(PhoneNumber.dialable("1 (407) 555-0142\n") == "14075550142")
         #expect(PhoneNumber.dialable("help") == nil)
         #expect(PhoneNumber.callURL("911 or 112") == nil)
     }

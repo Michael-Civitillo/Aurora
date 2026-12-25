@@ -70,7 +70,9 @@ public struct WaitHistory: Hashable, Codable, Sendable {
 
     private mutating func record(_ groups: [(attractions: [LiveAttraction], timeZone: TimeZone)], at now: Date) -> Bool {
         let quarterHour = Int((now.timeIntervalSince1970 / 900).rounded(.down))
-        if let lastQuarterHour, quarterHour <= lastQuarterHour { return false }
+        // A last one still to come is from a clock that ran ahead. Waiting for it to come round
+        // could take a year, so only this same quarter hour counts as done.
+        if quarterHour == lastQuarterHour { return false }
         var added = false
         for group in groups {
             let day = LocalDay(now, in: group.timeZone)

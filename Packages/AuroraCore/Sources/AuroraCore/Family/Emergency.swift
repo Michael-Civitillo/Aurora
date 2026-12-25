@@ -260,6 +260,8 @@ public enum PhoneNumber {
         // Numbers copied from Contacts can carry invisible direction marks.
         let visible = String(text.unicodeScalars.filter { $0.properties.generalCategory != .format })
         let trimmed = visible.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A line each is how two numbers are written, not one.
+        guard !trimmed.contains(where: \.isNewline) else { return nil }
         let international = trimmed.hasPrefix("+")
         var number = String(beforeExtension(international ? trimmed.dropFirst() : Substring(trimmed)))
         // The 0 in "+44 (0)20" or "0044 (0)20" is only dialed from inside the country,
@@ -276,8 +278,17 @@ public enum PhoneNumber {
                 return nil
             }
         }
-        guard !digits.isEmpty else { return nil }
+        guard !digits.isEmpty, digits.count <= mostDigits(in: digits, international: international) else { return nil }
         return (international ? "+" : "") + digits
+    }
+
+    /// The most digits one number can have. More are two numbers with only a space between
+    /// them. With its country code no number is longer than 15, after the 00 or 011 that
+    /// some countries dial first. Without one, none comes near 14, which is two short US ones.
+    private static func mostDigits(in digits: String, international: Bool) -> Int {
+        if international { return 15 }
+        guard let prefix = ["011", "00"].first(where: { digits.hasPrefix($0) }) else { return 13 }
+        return prefix.count + 15
     }
 
     /// Whether calling dials every digit typed, with nothing such as an extension left out.

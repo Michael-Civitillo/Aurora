@@ -48,9 +48,12 @@ final class CloudBackup {
     /// Only touched in a copy built with iCloud.
     private var store: NSUbiquitousKeyValueStore { .default }
 
-    /// - Parameter canRead: False while nothing kept on disk can be read, what this copy
-    ///   remembers about itself included. It must not be taken for a first run then.
-    init(settingsFile: URL, isDemo: Bool, canRead: Bool) {
+    /// - Parameters:
+    ///   - canRead: False while nothing kept on disk can be read, what this copy remembers
+    ///     about itself included. It must not be taken for a first run then.
+    ///   - lostSettings: True when the settings were found damaged just now, so the hub starts
+    ///     from defaults, and this copy's own backup is the family's setup.
+    init(settingsFile: URL, isDemo: Bool, canRead: Bool, lostSettings: Bool) {
         self.settingsFile = settingsFile
         self.isDemo = isDemo
         guard Self.isBuiltIn, !isDemo, canRead else { return }
@@ -61,6 +64,11 @@ final class CloudBackup {
             // This runs before anything can be saved, so a settings file means this copy
             // was set up before it had backups.
             install = BackupInstall.firstRun(hasSettings: hasSettingsFile, now: Date())
+            saveInstall()
+        }
+        if lostSettings {
+            // Kept until it is settled, as the damaged file is only found once.
+            install?.lostSettings(at: Date())
             saveInstall()
         }
     }
@@ -90,6 +98,11 @@ final class CloudBackup {
     /// copy's own backup, or in one an earlier install left there.
     var hasCopyInICloud: Bool {
         isOn && (hub?.settings.backup.savesToICloud == true || !backups.isEmpty)
+    }
+
+    /// True for this copy's own backup, which it takes up when its settings were damaged.
+    func isOwn(_ backup: SettingsBackup) -> Bool {
+        install?.id == backup.id
     }
 
     /// True for the backup this copy's settings last came from.
@@ -157,7 +170,7 @@ final class CloudBackup {
         guard isOn, let hub, var install else { return }
         pendingSave?.cancel()
         pendingSave = nil
-        install.awaitsRestore = false
+        install.settled()
         install.restoredBackupSavedAt = backup.savedAt
         self.install = install
         saveInstall()
@@ -182,8 +195,13 @@ final class CloudBackup {
     /// still be restored from Settings.
     func declineOffer() {
         offer = nil
+        settle()
+    }
+
+    /// Stops waiting for a backup to restore.
+    private func settle() {
         guard var install else { return }
-        install.awaitsRestore = false
+        install.settled()
         self.install = install
         saveInstall()
     }
@@ -240,6 +258,9 @@ final class CloudBackup {
             saveIfNeeded()
         case .nothing:
             offer = nil
+            // This copy's own backup would be here already, so after its settings were damaged
+            // there is none to wait for.
+            if install.lostSettingsAt != nil { settle() }
             saveIfNeeded()
         }
     }
@@ -247,6 +268,9 @@ final class CloudBackup {
     private func saveIfNeeded() {
         // Settings that only stand in for ones that couldn't be read are no backup of them.
         guard isOn, let hub, !hub.hasUnreadSettings, let install, hub.settings.backup.savesToICloud else { return }
+        // Its own backup from before its settings were damaged stays until the family has
+        // said whether to restore it.
+        guard !SettingsBackups.holdsOwn(for: install, in: backups, device: ThisDevice.name) else { return }
         // A copy with nothing set up has nothing worth keeping yet.
         guard hasSettingsFile, SettingsBackups.needsSaving(hub.settings, as: install, in: backups) else { return }
         let backup = SettingsBackup(id: install.id, device: ThisDevice.name, savedAt: Date(), settings: hub.settings)

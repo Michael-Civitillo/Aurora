@@ -208,6 +208,20 @@ private func event(_ title: String, day offset: Int = 0, hour: Double? = nil, ho
         #expect(history.rides[toyStory.id] == nil)
     }
 
+    @Test func aClockThatRanAheadHoldsNothingUp() throws {
+        var history = WaitHistory()
+        let attractions = try disney()
+        let now = instant(nov26Orlando + 15.5 * 3600)
+        // A sample from next year, and then the clock was put right.
+        history.record(attractions, at: now.addingTimeInterval(365 * 86_400), timeZone: newYork)
+        let putRight = history.record(attractions, at: now, timeZone: newYork)
+        let sameQuarter = history.record(attractions, at: now.addingTimeInterval(60), timeZone: newYork)
+        let nextQuarter = history.record(attractions, at: now.addingTimeInterval(900), timeZone: newYork)
+        #expect(putRight)
+        #expect(!sameQuarter)
+        #expect(nextQuarter)
+    }
+
     @Test func typicalWaitsNeedEnoughSamples() throws {
         var history = WaitHistory()
         let attractions = try disney()

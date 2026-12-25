@@ -220,22 +220,29 @@ private func event(_ id: String, startHour: Double, hours: Double, allDay: Bool 
         try FileManager.default.createDirectory(at: store.fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("{ this is not json".utf8).write(to: store.fileURL)
 
+        // A look at the settings, as Siri takes, leaves the file for the hub to find.
         #expect(store.load() == HubSettings())
+        #expect(FileManager.default.fileExists(atPath: store.fileURL.path))
+        #expect(try store.read() == SettingsStore.Reading(settings: HubSettings(), wasDamaged: true))
         let aside = store.fileURL.appendingPathExtension("unreadable")
         #expect(FileManager.default.fileExists(atPath: aside.path))
         #expect(!FileManager.default.fileExists(atPath: store.fileURL.path))
         #expect(try String(contentsOf: aside, encoding: .utf8) == "{ this is not json")
+        // It is only found once. After that there is nothing saved, which is no damage.
+        #expect(try store.read() == SettingsStore.Reading(settings: HubSettings()))
     }
 
     @Test func settingsThatCantBeReadForNowAreNotTakenForNone() throws {
         let store = SettingsStore(fileURL: temporaryFile())
         // Nothing saved yet is no trouble.
-        #expect(try store.read() == HubSettings())
+        #expect(try store.read() == SettingsStore.Reading(settings: HubSettings()))
+        #expect(store.isReadable)
 
         // A folder in the file's place is there and can't be read, much like the file on an
         // iPad that hasn't been unlocked since it restarted.
         try FileManager.default.createDirectory(at: store.fileURL, withIntermediateDirectories: true)
         #expect(throws: (any Error).self) { try store.read() }
+        #expect(!store.isReadable)
         // For a look at them defaults will do, and what is there stays.
         #expect(store.load() == HubSettings())
         #expect(FileManager.default.fileExists(atPath: store.fileURL.path))

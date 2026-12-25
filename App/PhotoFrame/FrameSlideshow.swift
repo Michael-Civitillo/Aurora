@@ -31,6 +31,7 @@ final class FrameSlideshow: @unchecked Sendable {
     private var plan: SlideshowPlan?
     private var position = 0
     private var recent = RecentPhotos(photoCount: 0)
+    private var round = SlideshowRound()
 
     /// - Parameters:
     ///   - parks: The followed parks, for finding the photos taken at them.
@@ -60,7 +61,11 @@ final class FrameSlideshow: @unchecked Sendable {
                 screenHeight: Double(size.height)
             )
             // One that can't be loaded, as when iCloud can't be reached, gives its turn up.
-            guard let image = await reader.image(for: asset, size: size, scale: scale, whole: isWhole) else { continue }
+            guard let image = await reader.image(for: asset, size: size, scale: scale, whole: isWhole) else {
+                round.missed()
+                continue
+            }
+            round.showed()
             recent.insert(asset.localIdentifier)
             if case .photo(let source, _) = slide, !settings.shuffles {
                 resume = SlideshowResume(sourceID: plan.reelSources[source], photoID: asset.localIdentifier, taken: asset.creationDate)
@@ -81,9 +86,9 @@ final class FrameSlideshow: @unchecked Sendable {
     private func currentPlan(today: LocalDay, timeZone: TimeZone) async -> SlideshowPlan? {
         if let plan, plan.day == today {
             if position < plan.slides.count { return plan }
-            // With nothing to show, the library is looked at again every ten minutes rather
-            // than at every turn.
-            if plan.slides.isEmpty, Date().timeIntervalSince(plan.madeAt) < 600 { return nil }
+            // With nothing to show, the library is left alone for a while, rather than searched
+            // at every turn.
+            guard round.isFollowed(plannedAt: plan.madeAt, now: Date(), recent: &recent) else { return nil }
         }
         let next = await reader.plan(settings: settings, parks: parks, today: today, timeZone: timeZone, resume: resume)
         // The photos shown lately are remembered from one round into the next, so a round
@@ -93,6 +98,7 @@ final class FrameSlideshow: @unchecked Sendable {
         }
         plan = next
         position = 0
+        round = SlideshowRound()
         return next.slides.isEmpty ? nil : next
     }
 

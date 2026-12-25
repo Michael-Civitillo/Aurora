@@ -55,12 +55,34 @@ public struct BackupInstall: Hashable, Codable, Sendable {
     public var awaitsRestore: Bool
     /// When the backup this copy restored was saved, if it restored one.
     public var restoredBackupSavedAt: Date?
+    /// When this copy found its settings damaged, until its own backup from before has been
+    /// restored or turned down.
+    public var lostSettingsAt: Date?
 
-    public init(id: UUID = UUID(), installedAt: Date, awaitsRestore: Bool, restoredBackupSavedAt: Date? = nil) {
+    public init(
+        id: UUID = UUID(),
+        installedAt: Date,
+        awaitsRestore: Bool,
+        restoredBackupSavedAt: Date? = nil,
+        lostSettingsAt: Date? = nil
+    ) {
         self.id = id
         self.installedAt = installedAt
         self.awaitsRestore = awaitsRestore
         self.restoredBackupSavedAt = restoredBackupSavedAt
+        self.lostSettingsAt = lostSettingsAt
+    }
+
+    /// Notes that the settings here were damaged, so that this copy looks for its own backup.
+    public mutating func lostSettings(at now: Date) {
+        awaitsRestore = true
+        lostSettingsAt = now
+    }
+
+    /// Notes that a backup was restored or turned down, so there is nothing left to wait for.
+    public mutating func settled() {
+        awaitsRestore = false
+        lostSettingsAt = nil
     }
 
     /// The record for a copy running with backups for the first time. A copy that has
@@ -114,8 +136,13 @@ public enum SettingsBackups {
     /// The backup a newly installed copy takes up: the newest from the same kind of
     /// device that was saved before this copy first ran. A backup saved since then
     /// belongs to another device that is in use, so it is only restored by hand.
+    ///
+    /// A copy whose settings were damaged takes up its own, from before that happened, or none.
     public static func candidate(in backups: [SettingsBackup], for install: BackupInstall, device: String) -> SettingsBackup? {
-        backups
+        if let lostAt = install.lostSettingsAt {
+            return backups.first { $0.id == install.id && $0.savedAt < lostAt }
+        }
+        return backups
             .filter { $0.id != install.id && $0.device == device && $0.savedAt < install.installedAt }
             .min(by: isNewer)
     }
@@ -125,6 +152,12 @@ public enum SettingsBackups {
     public static func decision(for install: BackupInstall, candidate: SettingsBackup?, isUntouched: Bool) -> RestoreDecision {
         guard install.awaitsRestore, let candidate else { return .nothing }
         return isUntouched ? .restore(candidate) : .offer(candidate)
+    }
+
+    /// Whether this copy's own backup is the one it may still take up. Until the family has
+    /// answered, saving the settings there are now would lose it.
+    public static func holdsOwn(for install: BackupInstall, in backups: [SettingsBackup], device: String) -> Bool {
+        install.awaitsRestore && candidate(in: backups, for: install, device: device)?.id == install.id
     }
 
     /// Whether this copy's settings differ from the backup it last saved.

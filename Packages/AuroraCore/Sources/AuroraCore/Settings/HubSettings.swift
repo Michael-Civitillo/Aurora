@@ -531,10 +531,24 @@ public struct SettingsStore: Sendable {
         self.fileURL = fileURL
     }
 
+    /// The settings to start from, and how they were found.
+    public struct Reading: Equatable, Sendable {
+        /// The saved settings, or defaults when nothing is saved yet or it was damaged.
+        public var settings: HubSettings
+        /// True when a damaged file was moved aside just now, so a backup is worth looking for.
+        public var wasDamaged: Bool
+
+        public init(settings: HubSettings, wasDamaged: Bool = false) {
+            self.settings = settings
+            self.wasDamaged = wasDamaged
+        }
+    }
+
     /// The saved settings, or defaults when there are none that can be read. Only for looking
     /// at them, as Siri does. What saves them again starts from `read()`.
     public func load() -> HubSettings {
-        (try? read()) ?? HubSettings()
+        guard let data = try? savedData() else { return HubSettings() }
+        return (try? JSONDecoder().decode(HubSettings.self, from: data)) ?? HubSettings()
     }
 
     /// The saved settings, or defaults when nothing is saved yet.
@@ -544,20 +558,34 @@ public struct SettingsStore: Sendable {
     ///
     /// - Throws: When there are saved settings that can't be read for now, as before an iPad
     ///   that restarted is first unlocked. Saving others then would lose the family's own.
-    public func read() throws -> HubSettings {
-        let data: Data
+    public func read() throws -> Reading {
+        guard let data = try savedData() else { return Reading(settings: HubSettings()) }
         do {
-            data = try Data(contentsOf: fileURL)
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
-            return HubSettings()
-        }
-        do {
-            return try JSONDecoder().decode(HubSettings.self, from: data)
+            return Reading(settings: try JSONDecoder().decode(HubSettings.self, from: data))
         } catch {
             let aside = fileURL.appendingPathExtension("unreadable")
             try? FileManager.default.removeItem(at: aside)
             try? FileManager.default.moveItem(at: fileURL, to: aside)
-            return HubSettings()
+            return Reading(settings: HubSettings(), wasDamaged: true)
+        }
+    }
+
+    /// Whether what is saved can be read now, whatever it says. True when nothing is.
+    public var isReadable: Bool {
+        do {
+            _ = try savedData()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// The file as it is, or nil when there is none.
+    private func savedData() throws -> Data? {
+        do {
+            return try Data(contentsOf: fileURL)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return nil
         }
     }
 

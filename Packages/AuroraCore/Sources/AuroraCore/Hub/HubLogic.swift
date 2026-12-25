@@ -160,6 +160,16 @@ public enum IdleScreen: String, Sendable {
 }
 
 public enum IdleSchedule {
+    /// How long a keyboard on screen holds off the idle countdown after the last touch or key:
+    /// five minutes, for someone who stops to think. After that, nobody is typing.
+    public static let typingPause: TimeInterval = 300
+
+    /// How long nobody has been at the screen.
+    public static func idleSeconds(since lastTouch: Date, isKeyboardVisible: Bool, now: Date) -> TimeInterval {
+        let quiet = now.timeIntervalSince(lastTouch)
+        return isKeyboardVisible ? max(0, quiet - typingPause) : quiet
+    }
+
     public static func screen(idleSeconds: TimeInterval, isNight: Bool, settings: PhotoFrameSettings) -> IdleScreen {
         guard settings.isEnabled, idleSeconds >= TimeInterval(settings.startAfterMinutes * 60) else { return .none }
         return isNight ? .nightClock : .photos

@@ -62,7 +62,7 @@ final class HubModel {
     @ObservationIgnored private(set) var modules: [any HubModule] = []
     private let store: SettingsStore
     @ObservationIgnored private var lastTouch = Date()
-    /// True while the keyboard is up: someone is typing, even when no touch reaches the app.
+    /// True while the keyboard is up. Someone may be typing, even when no touch reaches the app.
     @ObservationIgnored private var isKeyboardVisible = false
     @ObservationIgnored private var inputObservers: [any NSObjectProtocol] = []
     /// When the briefing's settings were last changed, so a time picked after it has
@@ -80,12 +80,17 @@ final class HubModel {
         self.isDemo = isDemo
         self.isPhone = UIDevice.current.userInterfaceIdiom == .phone
         self.store = chosenStore
-        let saved = try? chosenStore.read()
-        self.hasUnreadSettings = saved == nil
-        self.settings = saved ?? HubSettings()
+        let found = try? chosenStore.read()
+        self.hasUnreadSettings = found == nil
+        self.settings = found?.settings ?? HubSettings()
         self.calendarService = CalendarService(isDemo: isDemo)
         self.photoLibrary = PhotoLibrary()
-        self.cloudBackup = CloudBackup(settingsFile: chosenStore.fileURL, isDemo: isDemo, canRead: saved != nil)
+        self.cloudBackup = CloudBackup(
+            settingsFile: chosenStore.fileURL,
+            isDemo: isDemo,
+            canRead: found != nil,
+            lostSettings: found?.wasDamaged == true
+        )
         self.deviceSync = DeviceSync(isDemo: isDemo)
         self.familyPhotos = FamilyPhotos(store: FamilyPhotoStore(besideSettingsFile: chosenStore.fileURL))
         self.modules = ModuleRegistry.makeModules(hub: self)
@@ -568,16 +573,16 @@ final class HubModel {
         // A phone is not a wall display.
         guard !isPhone else { return }
 
-        if isKeyboardVisible { lastTouch = now }
         // The briefing closes whatever is open, so it waits for someone who is in the
         // middle of something. It stays due for an hour.
-        let isInUse = (openModule != nil || isShowingSettings || isArranging) && now.timeIntervalSince(lastTouch) < 60
+        let isInUse = (openModule != nil || isShowingSettings || isArranging) && idleSeconds(at: now) < 60
         if !isDemo, !isInUse, BriefingSchedule.isDue(now: now, timeZone: .current, settings: settings.briefing, lastPlayed: briefingLastPlayed, changedAt: briefingChangedAt) {
             briefingLastPlayed = LocalDay(now, in: .current)
             playBriefing()
         }
 
-        let idle = now.timeIntervalSince(lastTouch)
+        // Worked out after the briefing, which counts as a touch as it starts.
+        let idle = idleSeconds(at: now)
         let isNight = NightSchedule.isNight(at: now, in: .current, settings: settings.hubMode)
         let shouldDim = idle > 45 && isNight
         if shouldDim != isDimmed { isDimmed = shouldDim }
@@ -599,6 +604,12 @@ final class HubModel {
         } else if scheduled == .none, idleScreen != .none, idle >= TimeInterval(settings.photoFrame.startAfterMinutes * 60) {
             idleScreen = .none
         }
+    }
+
+    /// How long nobody has been at the screen. A keyboard left up by someone who walked away
+    /// doesn't hold everything off for long.
+    private func idleSeconds(at now: Date) -> TimeInterval {
+        IdleSchedule.idleSeconds(since: lastTouch, isKeyboardVisible: isKeyboardVisible, now: now)
     }
 
     private func applyKeepAwake() {

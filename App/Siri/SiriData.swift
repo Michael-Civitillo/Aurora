@@ -64,7 +64,7 @@ enum SiriData {
     /// Whether the saved settings can be read now, and with them the rest that Aurora keeps on
     /// disk. They can't before an iPad that restarted is first unlocked.
     static var canReadSettings: Bool {
-        (try? HubModel.defaultStore.read()) != nil
+        HubModel.defaultStore.isReadable
     }
 
     static let offline = "I couldn't reach the wait times right now. Try again in a minute."
@@ -464,7 +464,7 @@ enum SiriData {
         guard let home, let location = try? await places.location(of: parkID) else { return nil }
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: home.latitude, longitude: home.longitude)))
-        request.destination = await driveDestination(named: name, near: CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude))
+        request.destination = await driveDestination(named: name, near: CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)).item
         request.transportType = .automobile
         request.departureDate = Date()
         return try? await MKDirections(request: request).calculateETA().expectedTravelTime
@@ -473,19 +473,29 @@ enum SiriData {
     /// Where a park is for driving: Apple Maps' own place for it, which routes to the
     /// park's parking rather than its middle, or else the park's location from the feed.
     /// The traffic tile and Siri both drive here, so their times compare with the same usual drive.
-    static func driveDestination(named name: String, near coordinate: CLLocationCoordinate2D) async -> MKMapItem {
+    ///
+    /// - Returns: The place, and whether that is settled. It isn't when Apple Maps couldn't be
+    ///   asked, as without a connection: the location then stands in, and is worth another try.
+    static func driveDestination(named name: String, near coordinate: CLLocationCoordinate2D) async -> (item: MKMapItem, isSettled: Bool) {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = name
         request.region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 6000, longitudinalMeters: 6000)
         request.resultTypes = .pointOfInterest
         let target = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        let found = (try? await MKLocalSearch(request: request).start())?.mapItems.first { item in
-            let spot = item.placemark.coordinate
-            return CLLocation(latitude: spot.latitude, longitude: spot.longitude).distance(from: target) < 3000
+        var found: MKMapItem?
+        var isSettled = true
+        do {
+            found = try await MKLocalSearch(request: request).start().mapItems.first { item in
+                let spot = item.placemark.coordinate
+                return CLLocation(latitude: spot.latitude, longitude: spot.longitude).distance(from: target) < 3000
+            }
+        } catch {
+            // Having no place by that name is an answer too.
+            isSettled = (error as? MKError)?.code == .placemarkNotFound
         }
         let item = found ?? MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
         item.name = name
-        return item
+        return (item, isSettled)
     }
 
     // MARK: Calendar

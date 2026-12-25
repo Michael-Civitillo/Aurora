@@ -45,8 +45,8 @@ final class TrafficStore {
 
     private unowned let hub: HubModel
     @ObservationIgnored private let finder = LocationFinder()
-    @ObservationIgnored private let parksClient = ThemeParksWikiClient()
     @ObservationIgnored private let loop = RefreshLoop()
+    /// Where to drive for each park, once Apple Maps has said.
     @ObservationIgnored private var destinations: [String: MKMapItem] = [:]
     @ObservationIgnored private var homeFoundAt: Date?
 
@@ -186,7 +186,8 @@ final class TrafficStore {
                 // This one would put drives from the old place among the new.
                 guard driveStart == start else { return .ok }
                 estimates[park.id] = estimate
-                if let learningKey {
+                // A drive to where the park's gate only might be is no usual one.
+                if let learningKey, destinations[park.id] != nil {
                     baseline.record(estimate, homeKey: learningKey)
                 }
             } catch {
@@ -214,7 +215,9 @@ final class TrafficStore {
         if failure != nil {
             // Leaving the app stops the lookups, which is no fault of Apple Maps.
             guard !Task.isCancelled else { return .failed }
-            problem = "Apple Maps couldn't work out the drives right now."
+            problem = failure is FeedError
+                ? "The parks' locations can't be reached right now."
+                : "Apple Maps couldn't work out the drives right now."
             return isThrottled ? .rateLimited : .failed
         }
         problem = nil
@@ -254,15 +257,21 @@ final class TrafficStore {
 
     /// Where a park is for driving, found once and kept. Siri drives to the same place,
     /// so its times compare with the usual drives learned here.
+    ///
+    /// The park's location comes from the ones kept on disk, so the drives don't need the
+    /// parks' feed. While Apple Maps can't be asked for the place to drive to, that location
+    /// stands in, until the next time.
     private func destination(for park: FollowedPark) async throws -> MKMapItem {
         if let known = destinations[park.id] {
             return known
         }
-        let location = try await parksClient.location(ofPark: park.id)
+        let location = try await hub.parkLocations.location(of: park.id)
         let coordinate = CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
-        let item = await SiriData.driveDestination(named: park.name, near: coordinate)
-        destinations[park.id] = item
-        return item
+        let found = await SiriData.driveDestination(named: park.name, near: coordinate)
+        if found.isSettled {
+            destinations[park.id] = found.item
+        }
+        return found.item
     }
 
     /// Looks up where the device is: at most once a day on an iPad, which stays at home,
@@ -289,9 +298,15 @@ final class TrafficStore {
             )
         }
         if hub.isPhone {
+            let oldStart = driveStart
             liveStart = place(id: "this-phone", name: "You")
             if home == nil {
                 hub.update { $0.traffic.home = place(id: "this-ipad", name: "Home") }
+            }
+            // Drives from where the phone was say nothing about here, and by the usual drive
+            // from home they would look like heavy traffic.
+            if let oldStart, let driveStart, oldStart.distance(to: driveStart) > 300 {
+                estimates = [:]
             }
             return
         }

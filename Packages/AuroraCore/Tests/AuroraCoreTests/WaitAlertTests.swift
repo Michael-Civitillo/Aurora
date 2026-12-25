@@ -56,6 +56,19 @@ private func alert(_ id: String, _ trigger: WaitAlert.Trigger, name: String = "S
         #expect(WaitAlerts.expiry(at: fourPM, timeZone: newYork, closing: oneAM) == oneAM)
     }
 
+    @Test func anAlertSetAfterMidnightEndsWithTheNight() {
+        // Half past midnight, in a park that is open until one.
+        let halfPast = midnight.addingTimeInterval(1800)
+        let oneAM = midnight.addingTimeInterval(3600)
+        #expect(WaitAlerts.expiry(at: halfPast, timeZone: newYork, closing: oneAM) == oneAM)
+        // One already closed has the day to come for its hours, and an alert for that day.
+        let nextMidnight = midnight.addingTimeInterval(86_400)
+        #expect(WaitAlerts.expiry(at: halfPast, timeZone: newYork, closing: midnight.addingTimeInterval(22 * 3600)) == nextMidnight)
+        #expect(WaitAlerts.expiry(at: halfPast, timeZone: newYork, closing: nil) == nextMidnight)
+        // A closing that has passed says nothing about this day.
+        #expect(WaitAlerts.expiry(at: oneAM.addingTimeInterval(60), timeZone: newYork, closing: oneAM) == nextMidnight)
+    }
+
     @Test func theWaitsOfferedAreClearlyBelowTheWaitNow() {
         #expect(WaitAlerts.choices(below: 65) == [45, 30, 20])
         #expect(WaitAlerts.choices(below: 120) == [90, 60, 45])

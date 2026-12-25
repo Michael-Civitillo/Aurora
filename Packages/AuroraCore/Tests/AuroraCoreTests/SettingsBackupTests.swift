@@ -83,6 +83,45 @@ private func names(_ backups: [SettingsBackup]) -> [String] {
         #expect(SettingsBackups.decision(for: decided, candidate: found, isUntouched: false) == .nothing)
     }
 
+    @Test func aCopyWhoseSettingsWereDamagedGetsItsOwnBackupBack() throws {
+        var install = BackupInstall.firstRun(hasSettings: true, now: installedAt)
+        let own = backup("Own", savedDaysBeforeInstall: -20, id: install.id)
+        let older = backup("Older install", savedDaysBeforeInstall: 5)
+        let backups = [own, older]
+        // While all is well its own backup is only ever replaced.
+        #expect(SettingsBackups.decision(for: install, candidate: SettingsBackups.candidate(in: backups, for: install, device: "iPad"), isUntouched: true) == .nothing)
+        #expect(!SettingsBackups.holdsOwn(for: install, in: backups, device: "iPad"))
+
+        let damagedAt = own.savedAt.addingTimeInterval(3600)
+        install.lostSettings(at: damagedAt)
+        let candidate = SettingsBackups.candidate(in: backups, for: install, device: "iPad")
+        #expect(candidate == own)
+        #expect(SettingsBackups.decision(for: install, candidate: candidate, isUntouched: true) == .restore(own))
+        // Once something has been set up again the family is asked, and the backup is kept
+        // until they have answered.
+        #expect(SettingsBackups.decision(for: install, candidate: candidate, isUntouched: false) == .offer(own))
+        #expect(SettingsBackups.holdsOwn(for: install, in: backups, device: "iPad"))
+
+        // What it remembers outlasts a restart, and an install from before this still loads.
+        let saved = try JSONEncoder().encode(install)
+        #expect(try JSONDecoder().decode(BackupInstall.self, from: saved) == install)
+        install.settled()
+        #expect(!install.awaitsRestore)
+        #expect(!SettingsBackups.holdsOwn(for: install, in: backups, device: "iPad"))
+        let settled = try JSONEncoder().encode(install)
+        #expect(!String(decoding: settled, as: UTF8.self).contains("lostSettingsAt"))
+        #expect(try JSONDecoder().decode(BackupInstall.self, from: settled) == install)
+    }
+
+    @Test func aBackupSavedSinceTheDamageIsNoneToGoBackTo() {
+        var install = BackupInstall.firstRun(hasSettings: true, now: installedAt)
+        install.lostSettings(at: installedAt.addingTimeInterval(86_400))
+        let since = backup("Since", savedDaysBeforeInstall: -2, id: install.id)
+        let other = backup("Older install", savedDaysBeforeInstall: 5)
+        #expect(SettingsBackups.candidate(in: [since, other], for: install, device: "iPad") == nil)
+        #expect(!SettingsBackups.holdsOwn(for: install, in: [since, other], device: "iPad"))
+    }
+
     @Test func settingsAreSavedOnlyWhenTheyChange() {
         let install = BackupInstall.firstRun(hasSettings: true, now: installedAt)
         var settings = HubSettings()

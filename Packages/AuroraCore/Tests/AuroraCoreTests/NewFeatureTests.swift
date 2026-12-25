@@ -322,6 +322,18 @@ private func timed(_ id: String, _ title: String, hour: Double, day offset: Int 
         #expect(IdleSchedule.screen(idleSeconds: 3600, isNight: false, settings: off) == .none)
     }
 
+    @Test func aKeyboardLeftOpenHoldsTheFrameOffOnlySoLong() {
+        let touched = instant(nov26UTC)
+        func idle(after seconds: TimeInterval, keyboard: Bool) -> TimeInterval {
+            IdleSchedule.idleSeconds(since: touched, isKeyboardVisible: keyboard, now: touched.addingTimeInterval(seconds))
+        }
+        #expect(idle(after: 120, keyboard: false) == 120)
+        // Someone typing may stop to think for a few minutes, but not all evening.
+        #expect(idle(after: 120, keyboard: true) == 0)
+        #expect(idle(after: 300, keyboard: true) == 0)
+        #expect(idle(after: 3600, keyboard: true) == 3300)
+    }
+
     @Test func driftHoldsStillThenMoves() {
         let start = instant(nov26UTC)
         let first = Drift.position(at: start, every: 60)

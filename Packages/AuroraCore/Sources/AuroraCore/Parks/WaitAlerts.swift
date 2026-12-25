@@ -158,12 +158,16 @@ public enum WaitAlerts {
         }
     }
 
-    /// When an alert set at `now` lapses: at the end of the park's day, or when the park
-    /// closes if that is later, as on a night it stays open past midnight.
+    /// When an alert set at `now` lapses: at the end of the park's day. That is midnight, or
+    /// on a night the park stays open later, when it closes.
     public static func expiry(at now: Date, timeZone: TimeZone, closing: Date?) -> Date {
-        let endOfDay = LocalDay(now, in: timeZone).adding(days: 1).start(in: timeZone)
-        guard let closing, closing > endOfDay else { return endOfDay }
-        return closing
+        let today = LocalDay(now, in: timeZone)
+        let endOfDay = today.adding(days: 1).start(in: timeZone)
+        guard let closing, closing > now else { return endOfDay }
+        // Closing in the small hours ends the day before, which an alert set after midnight
+        // still belongs to. It would otherwise last through the whole day to come.
+        let isEndingYesterday = closing <= today.start(in: timeZone).addingTimeInterval(6 * 3600)
+        return closing > endOfDay || isEndingYesterday ? closing : endOfDay
     }
 
     /// Adds an alert, replacing any the ride had.

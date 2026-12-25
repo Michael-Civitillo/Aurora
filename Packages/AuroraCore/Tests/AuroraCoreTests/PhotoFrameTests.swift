@@ -186,6 +186,49 @@ private struct SeededGenerator: RandomNumberGenerator {
         #expect(recent.contains("b"))
     }
 
+    @Test func aRoundOfPhotosAllShownLatelyStartsOver() {
+        // Two chosen albums that hold the same four photos: eight turns, four to remember.
+        var recent = RecentPhotos(photoCount: 8)
+        ["a", "b", "c", "d"].forEach { recent.insert($0) }
+        let round = SlideshowRound()
+        let now = instant(1000)
+        let startsOver = round.isFollowed(plannedAt: now, now: now, recent: &recent)
+        #expect(startsOver)
+        #expect(!recent.contains("a") && !recent.contains("c"))
+        // The one on screen isn't the next one too.
+        #expect(recent.contains("d"))
+        // With that one alone to show there is nothing to follow it, for a while.
+        let startsOverAgain = round.isFollowed(plannedAt: now, now: now, recent: &recent)
+        #expect(!startsOverAgain)
+        #expect(recent.contains("d"))
+    }
+
+    @Test func withNothingToShowTheLibraryIsLeftAlone() {
+        var recent = RecentPhotos(photoCount: 1)
+        let planned = instant(10_000)
+        func isFollowed(_ round: SlideshowRound, after seconds: TimeInterval) -> Bool {
+            round.isFollowed(plannedAt: planned, now: planned.addingTimeInterval(seconds), recent: &recent)
+        }
+        // An album of screenshots, which are skipped.
+        let empty = SlideshowRound()
+        #expect(!isFollowed(empty, after: 0))
+        #expect(!isFollowed(empty, after: 599))
+        #expect(isFollowed(empty, after: 600))
+        #expect(isFollowed(empty, after: -5))   // the clock was moved back
+
+        // Photos that couldn't be loaded are tried again sooner.
+        var offline = SlideshowRound()
+        offline.missed()
+        #expect(!isFollowed(offline, after: 15))
+        #expect(isFollowed(offline, after: 60))
+
+        // A round that showed something is followed at once.
+        var usual = SlideshowRound()
+        usual.missed()
+        usual.showed()
+        #expect(isFollowed(usual, after: 0))
+    }
+
     @Test func aTinySlideshowStillTurns() {
         #expect(RecentPhotos(photoCount: 1).capacity == 0)
         var recent = RecentPhotos(photoCount: 1)

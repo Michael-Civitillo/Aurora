@@ -167,7 +167,8 @@ struct BackupBanner: View {
         if let offer = backup.offer {
             card(
                 title: "Bring back your setup?",
-                detail: "iCloud has Aurora's settings from \(BackupText.when(offer.savedAt, style: hub.settings.timeStyle)). Restoring them replaces what is set up here."
+                detail: (backup.isOwn(offer) ? "The settings on this \(ThisDevice.name) were damaged. " : "")
+                    + "iCloud has Aurora's settings from \(BackupText.when(offer.savedAt, style: hub.settings.timeStyle)). Restoring them replaces what is set up here."
             ) {
                 Button("Not Now") { backup.declineOffer() }
                     .buttonStyle(.bordered)
@@ -175,9 +176,12 @@ struct BackupBanner: View {
                     .prominentButtonStyle()
             }
         } else if let restored = backup.restoredNotice {
+            let when = BackupText.when(restored.savedAt, style: hub.settings.timeStyle)
             card(
                 title: "Your setup is back",
-                detail: "Restored from the iCloud backup saved \(BackupText.when(restored.savedAt, style: hub.settings.timeStyle)). Aurora will ask for calendar and photo access again."
+                detail: backup.isOwn(restored)
+                    ? "The settings on this \(ThisDevice.name) were damaged, so Aurora restored the iCloud backup saved \(when)."
+                    : "Restored from the iCloud backup saved \(when). Aurora will ask for calendar and photo access again."
             ) {
                 Button("OK") { backup.dismissRestoredNotice() }
                     .prominentButtonStyle()
