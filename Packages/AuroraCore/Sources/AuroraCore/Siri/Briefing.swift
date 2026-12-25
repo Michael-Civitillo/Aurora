@@ -69,6 +69,8 @@ public struct Briefing: Sendable {
     public var dinner: AgendaEvent?
     public var countdown: Countdown?
     public var countdownUnit: CountdownUnit
+    /// The park that looks best for this evening, on a morning worth mentioning one.
+    public var tonight: TonightsPick.Option?
 
     public init(
         now: Date,
@@ -81,7 +83,8 @@ public struct Briefing: Sendable {
         park: ParkPlan? = nil,
         dinner: AgendaEvent? = nil,
         countdown: Countdown? = nil,
-        countdownUnit: CountdownUnit = .sleeps
+        countdownUnit: CountdownUnit = .sleeps,
+        tonight: TonightsPick.Option? = nil
     ) {
         self.now = now
         self.timeZone = timeZone
@@ -94,6 +97,13 @@ public struct Briefing: Sendable {
         self.dinner = dinner
         self.countdown = countdown
         self.countdownUnit = countdownUnit
+        self.tonight = tonight
+    }
+
+    /// Whether to say which park looks best for the evening: at the weekend, when a family
+    /// has the evening free to go, and only with no visit planned already.
+    public static func mentionsTonight(on day: LocalDay, hasParkDay: Bool) -> Bool {
+        WaitHistory.isWeekend(day) && !hasParkDay
     }
 }
 
@@ -208,6 +218,9 @@ extension SpokenAnswers {
         }
         if let dinner = briefing.dinner {
             sentences.append("Dinner tonight is \(EmojiTitle.split(dinner.title).title).")
+        }
+        if let tonight = briefing.tonight {
+            sentences.append(tonightPreview(tonight))
         }
         if let countdown = briefing.countdown {
             let line = Countdowns.sentence(for: countdown, on: today, unit: briefing.countdownUnit)

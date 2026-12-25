@@ -266,6 +266,29 @@ public struct FollowedPark: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
+/// The park Aurora picks for this evening.
+public struct TonightSettings: Hashable, Codable, Sendable {
+    /// Show the pick across the top of the board from the middle of the afternoon.
+    public var showsOnBoard: Bool
+    /// Followed parks that are never picked, such as those the family has no passes for.
+    public var leftOutParkIDs: Set<String>
+
+    public init(showsOnBoard: Bool = true, leftOutParkIDs: Set<String> = []) {
+        self.showsOnBoard = showsOnBoard
+        self.leftOutParkIDs = leftOutParkIDs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case showsOnBoard, leftOutParkIDs
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        showsOnBoard = container.value(.showsOnBoard, default: true)
+        leftOutParkIDs = container.value(.leftOutParkIDs, default: [])
+    }
+}
+
 public struct ParksSettings: Hashable, Codable, Sendable {
     public var parks: [FollowedPark]
     public var favoriteAttractionIDs: Set<String>
@@ -278,6 +301,8 @@ public struct ParksSettings: Hashable, Codable, Sendable {
     public var showsCrowdsOnCalendar: Bool
     /// On the iPad, read ride alerts aloud as they go off, apart from at night.
     public var readsRideAlertsAloud: Bool
+    /// The park picked for this evening.
+    public var tonight: TonightSettings
 
     public init(
         parks: [FollowedPark] = ParksSettings.orlandoParks,
@@ -287,7 +312,8 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         sort: RideSort = .longestWait,
         recordsHistory: Bool = true,
         showsCrowdsOnCalendar: Bool = true,
-        readsRideAlertsAloud: Bool = true
+        readsRideAlertsAloud: Bool = true,
+        tonight: TonightSettings = TonightSettings()
     ) {
         self.parks = parks
         self.favoriteAttractionIDs = favoriteAttractionIDs
@@ -297,10 +323,12 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         self.recordsHistory = recordsHistory
         self.showsCrowdsOnCalendar = showsCrowdsOnCalendar
         self.readsRideAlertsAloud = readsRideAlertsAloud
+        self.tonight = tonight
     }
 
     enum CodingKeys: String, CodingKey {
         case parks, favoriteAttractionIDs, thresholds, includeShowsWithWaits, sort, recordsHistory, showsCrowdsOnCalendar, readsRideAlertsAloud
+        case tonight
     }
 
     public init(from decoder: any Decoder) throws {
@@ -313,6 +341,12 @@ public struct ParksSettings: Hashable, Codable, Sendable {
         recordsHistory = container.value(.recordsHistory, default: true)
         showsCrowdsOnCalendar = container.value(.showsCrowdsOnCalendar, default: true)
         readsRideAlertsAloud = container.value(.readsRideAlertsAloud, default: true)
+        tonight = container.value(.tonight, default: TonightSettings())
+    }
+
+    /// The followed parks the evening's pick is made from.
+    public var parksForTonight: [FollowedPark] {
+        parks.filter { !tonight.leftOutParkIDs.contains($0.id) }
     }
 
     /// Destinations that need fetching, each listed once, in the order parks were added.

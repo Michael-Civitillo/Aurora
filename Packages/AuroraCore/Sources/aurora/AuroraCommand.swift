@@ -12,6 +12,7 @@ struct AuroraCommand {
       aurora hours                  Today's hours for the Orlando parks
       aurora shows [park name]      Today's parades and fireworks in the Orlando parks
       aurora crowds [park name]     Crowd levels at the Orlando parks for the next two weeks, from Queue-Times.com
+      aurora tonight [minutes]      Which Orlando park to go to tonight, as if each were this long a drive (30 minutes)
       aurora destinations [text]    Resorts the wait-time feed covers
       aurora weather [place]        Forecast for Orlando, or for the first place matching the text
       aurora places <text>          Places matching the text
@@ -34,6 +35,7 @@ struct AuroraCommand {
             case "hours": try await hours(provider: parks)
             case "shows": try await shows(parkFilter: text, provider: parks)
             case "crowds": try await crowds(parkFilter: text, provider: parks, queueTimes: QueueTimesClient(http: URLSessionHTTPClient(userAgent: userAgent, accept: "text/html")))
+            case "tonight": try await tonight(driveMinutes: Double(text) ?? 30, provider: parks, weather: weather)
             case "destinations": try await destinations(matching: text, provider: parks)
             case "weather": try await forecast(placeQuery: text, client: weather)
             case "places": try await places(matching: text, client: weather)
@@ -171,6 +173,58 @@ struct AuroraCommand {
             }
         }
         print("\nCrowd levels from Queue-Times.com: \(QueueTimes.siteURL.absoluteString)")
+    }
+
+    /// Ranks the parks as the app does, with one made-up drive for all of them, since only
+    /// Apple Maps knows the real ones.
+    static func tonight(driveMinutes: Double, provider: any ParksProvider, weather: OpenMeteoClient) async throws {
+        let now = Date()
+        var evenings: [ParkEvening] = []
+        for destination in ParkCatalog.orlando {
+            let live = try await provider.live(destinationID: destination.id)
+            let schedules = try await provider.schedules(destinationID: destination.id)
+            var forecast: [HourlyWeather]?
+            if let first = destination.parks.first, let location = try? await provider.location(ofPark: first.id) {
+                forecast = try? await weather.report(for: location.place).hourly
+            }
+            for park in destination.parks {
+                let schedule = schedules.first { $0.id == park.id }
+                let zone = schedule?.timeZone ?? live.timeZone
+                let hours = schedule?.currentOperatingHours(at: now)
+                let day = hours?.day ?? LocalDay(now, in: zone)
+                let lineup = ShowSchedule.lineup(
+                    in: live.attractions, parkID: park.id, on: day, timeZone: zone,
+                    ticketedEvents: schedule?.ticketedEvents(on: day) ?? [], opens: hours?.opens, now: now
+                )
+                evenings.append(ParkEvening(
+                    park: FollowedPark(id: park.id, name: park.name, destinationID: destination.id),
+                    hours: hours,
+                    averageWait: ParkBoard.pulse(for: park.id, in: live.attractions).averageWait,
+                    crowd: CrowdForecast.estimates(parkID: park.id, schedule: schedule, days: [day]).first?.level,
+                    drive: driveMinutes * 60,
+                    forecast: forecast,
+                    shows: lineup.regular,
+                    timeZone: zone
+                ))
+            }
+        }
+        let pick = TonightsPick.make(from: evenings, at: now, homeTimeZone: evenings.first?.timeZone ?? .current)
+        print(SpokenAnswers.tonight(pick) + "\n")
+        for option in pick.options {
+            let wait = option.averageWait.map { "\($0) min waits" } ?? option.crowd?.label.lowercased() ?? "no waits posted"
+            let leave = option.leaveBy.map { "leave by \(clock($0, option.timeZone))" } ?? ""
+            let show = option.show.map { ", \($0.name) \(clock($0.time, option.timeZone))" } ?? ""
+            print("  \(pad(String(option.score), 5)) \(pad(option.park.name, 36)) \(pad(wait, 16)) \(leave)\(show)")
+        }
+        for park in pick.passedOver {
+            let why = switch park.drawback {
+            case .noHours: "no hours posted"
+            case .closesTooSoon(let closes): "closes at \(clock(closes, park.timeZone))"
+            case .tooFar: "too far"
+            case .noDrive: "no drive there"
+            }
+            print("  \(pad("-", 5)) \(pad(park.park.name, 36)) \(why)")
+        }
     }
 
     static func destinations(matching text: String, provider: any ParksProvider) async throws {
