@@ -1198,13 +1198,10 @@ final class SmokeTests: XCTestCase {
     /// Apple's test tool works from inside the app, and writes each thing it reads off the
     /// screen to the app's log, a line at a time. That took longer than the reading itself, and
     /// on GitHub's Intel Macs the app could fall so far behind that the test gave up on it.
-    /// The log is kept for a run that was asked for samples, which are read along with it.
     @MainActor
     private func aurora() -> XCUIApplication {
         let aurora = XCUIApplication()
-        if ProcessInfo.processInfo.environment["AURORA_KEEP_LOG"] == nil {
-            aurora.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
-        }
+        aurora.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
         return aurora
     }
 

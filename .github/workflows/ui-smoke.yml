@@ -17,8 +17,9 @@ name: UI smoke test
 # To run only some of the tests, name them when running this by hand, or add
 # [only testEveryScreenOpens testArrangingTheBoard] to the commit message. To trace a
 # screen that stops responding, tick the box for samples, or add [sample]: the run then
-# notes a few times a launch what each thread of the app is doing, and keeps the notes
-# and the app's own log with the screenshots, in a folder named diag.
+# notes what each thread of the app is doing now and then, and whenever the app has stood
+# still for a while, and keeps the notes with the screenshots, in a folder named diag.
+# [times 6] runs each test six times, for something that only happens now and then.
 on:
   push:
     paths:
@@ -160,6 +161,10 @@ jobs:
             retry="-retry-tests-on-failure -test-iterations 2"
             limit=1800
           fi
+          times=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[times \([0-9][0-9]*\)\].*/\1/p' | head -1)
+          if [ -n "$times" ]; then
+            retry="-test-iterations $times"
+          fi
           # Only the tests that were named, when some were.
           named=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[only \([A-Za-z0-9 ]*\)\].*/\1/p' | head -1)
           chosen=""
@@ -177,41 +182,51 @@ jobs:
               2) chosen="$chosen -skip-testing:AuroraUITests/SmokeTests/$name" ;;
             esac
           done
-          # When samples were asked for: every few seconds, what is keeping the Mac busy,
-          # and three times a launch what each thread of the app is doing, starting once
-          # the board has had time to load.
+          # When samples were asked for: every few seconds, what is keeping the Mac busy and
+          # how much work the app's main thread has done. Every minute, and sooner once that
+          # thread has done nothing for a while, what each thread of the app is doing.
           if [ "$SAMPLE" = "true" ] || printf '%s' "$MESSAGE" | grep -q '\[sample\]'; then
             mkdir -p build/screens/diag
-            # The tests launch the app without its log otherwise. Xcode hands them this
-            # setting without the first part of its name.
-            export TEST_RUNNER_AURORA_KEEP_LOG=YES
             (
               set +e
-              seen=""; first=0; taken=0; due=0
+              diag=build/screens/diag
+              seen=""; worked=""; since=0; due=0; rested=0; taken=0
               while [ ! -f build/sampler.stop ]; do
                 now=$(date +%s)
                 pid=$(pgrep -x Aurora | head -1)
                 # Building the app keeps the Mac busy in ways that are no news, so the
                 # notes start with the app's first launch.
                 if [ -n "$pid$seen" ]; then
-                  { date "+%H:%M:%S"; ps -Ao pid,pcpu,rss,etime,comm -r | head -8 | cut -c1-230; } >> build/screens/diag/busy.txt 2>&1
+                  { date "+%H:%M:%S"; ps -Ao pid,stat,pcpu,rss,etime,comm -r | head -8 | cut -c1-230; } >> $diag/busy.txt 2>&1
                 fi
                 if [ -n "$pid" ]; then
                   if [ "$pid" != "$seen" ]; then
-                    [ -n "$seen" ] || date "+%Y-%m-%d %H:%M:%S" > build/first-launch.txt
-                    seen=$pid; first=$now; taken=0; due=$((now + 35))
+                    seen=$pid; worked=""; since=$now; due=$((now + 60)); rested=0; taken=0
                   fi
-                  if [ "$now" -ge "$due" ] && [ "$taken" -lt 3 ]; then
-                    taken=$((taken + 1)); due=$((now + 20))
-                    out="build/screens/diag/sample-$pid-$((now - first))s.txt"
-                    # A sample that takes too long is given up on. Anything that goes
-                    # wrong with one is kept too, in sampler.txt.
+                  # The main thread is the first in the list. Its state is the fifth column,
+                  # and the seventh and eighth are the time it has spent working.
+                  main=$(ps -M -p "$pid" 2> /dev/null | sed -n 2p | cut -c1-90)
+                  echo "$(date "+%H:%M:%S") $main" >> $diag/main-thread.txt
+                  spent=$(echo "$main" | awk '{ print $7, $8 }')
+                  if [ "$spent" != "$worked" ]; then
+                    worked=$spent; since=$now
+                  fi
+                  # The board's sky moves all the time, so even a quiet app does some work.
+                  still=$((now - since))
+                  [ "$still" -ge 25 ] && [ "$now" -ge "$rested" ] && due=$now
+                  if [ "$taken" -lt 8 ] && [ "$now" -ge "$due" ]; then
+                    taken=$((taken + 1))
+                    out="$diag/$pid-$taken-still-${still}s"
+                    # One that takes too long is given up on. Anything that goes wrong is
+                    # kept too, in sampler.txt. The first also sees inside the system.
                     {
                       echo "$(date "+%H:%M:%S") $out"
-                      perl -e 'alarm shift; exec @ARGV' 45 sample "$pid" 2 -mayDie -file "$out" \
-                        || perl -e 'alarm shift; exec @ARGV' 45 sudo -n sample "$pid" 2 -mayDie -file "$out"
-                      echo "$(date "+%H:%M:%S") done"
-                    } 2>&1 | cut -c1-300 | tail -n 40 >> build/screens/diag/sampler.txt
+                      sudo -n spindump "$pid" 2 20 -onlyTarget -noBinary -noFile -timelimit 90 > "$out-spindump.txt"
+                      echo "$(date "+%H:%M:%S") spindump done"
+                      perl -e 'alarm shift; exec @ARGV' 60 sample "$pid" 2 10 -mayDie -file "$out-sample.txt" > /dev/null
+                      echo "$(date "+%H:%M:%S") sample done"
+                    } 2>&1 | cut -c1-300 | tail -n 40 >> $diag/sampler.txt
+                    now=$(date +%s); due=$((now + 60)); rested=$((now + 30))
                   fi
                 fi
                 sleep 5
@@ -251,24 +266,6 @@ jobs:
         run: |
           mkdir -p build/screens
           touch build/smoke.log
-          if [ -d build/screens/diag ]; then
-            # What the app itself logged during the tests, while the simulator can still
-            # say. It gets two minutes, and whatever it has found by then is kept.
-            if [ -s build/first-launch.txt ]; then
-              window=(--start "$(cat build/first-launch.txt)")
-            else
-              window=(--last 30m)
-            fi
-            xcrun simctl spawn "$UDID" log show "${window[@]}" --style compact --predicate 'process == "Aurora"' > build/app-log.txt 2> /dev/null &
-            reader=$!
-            for _ in $(seq 1 24); do
-              kill -0 "$reader" 2> /dev/null || break
-              sleep 5
-            done
-            kill "$reader" 2> /dev/null || true
-            pkill -f "log show" 2> /dev/null || true
-            cut -c1-500 build/app-log.txt | head -n 80000 | gzip -9 > build/screens/diag/app-log.txt.gz || true
-          fi
           # Left running, the simulator keeps a slow Mac too busy to print all of what follows.
           xcrun simctl shutdown "$UDID" || true
           # The results come first, and the lists are kept with the screenshots, so they
@@ -276,10 +273,12 @@ jobs:
           echo "--- results ---"
           grep -E "error:|Test Case .*(passed|failed)|\*\* TEST|Testing failed|Executed [0-9]+ test" build/smoke.log | cut -c1-400 | sort -u | head -80 > build/screens/results.txt || true
           cat build/screens/results.txt
+          # What the Mac wrote down when the app crashed, or was ended for not responding.
+          cp ~/Library/Logs/DiagnosticReports/Aurora* build/screens/ 2> /dev/null || true
           # The tests' own account of every step, with its timings.
           sed -n '/^Test Suite /,$p' build/smoke.log | gzip -9 > build/screens/test-log.txt.gz || true
           shown=0
-          for file in build/screens/diag/sample-*.txt; do
+          for file in build/screens/diag/*-sample.txt; do
             [ -f "$file" ] || continue
             # Without the list of libraries that ends each sample, which is most of its size.
             sed -i '' '/^Binary Images:/,$d' "$file" || true
