@@ -17,9 +17,9 @@ name: UI smoke test
 # To run only some of the tests, name them when running this by hand, or add
 # [only testEveryScreenOpens testArrangingTheBoard] to the commit message. To trace a
 # screen that stops responding, tick the box for samples, or add [sample]: the run then
-# notes what each thread of the app is doing now and then, and whenever the app has stood
-# still for a while, and keeps the notes with the screenshots, in a folder named diag.
-# [times 6] runs each test six times, for something that only happens now and then.
+# notes what keeps the Mac busy, and what each thread of the app is doing whenever the app
+# has stood still for a while, in a folder named diag beside the screenshots. [times 6]
+# runs each test six times, for something that only happens now and then.
 on:
   push:
     paths:
@@ -146,11 +146,15 @@ jobs:
           xcrun simctl boot "$UDID" || true
           # Apple's test tool writes each thing it reads off the screen to the log of the app
           # it is reading. That took longer than the reading, and a slow Mac could fall so far
-          # behind with it that a test gave up. So that log is off once the simulator is up.
+          # behind with it that a test gave up. The simulator's push service, which nothing
+          # here uses, fills the log too. So the log is off once the simulator is up.
           (
             xcrun simctl bootstatus "$UDID" > /dev/null
-            xcrun simctl spawn "$UDID" log config --mode "level:off" --subsystem com.apple.dt.xctest
-            xcrun simctl spawn "$UDID" log config --status --subsystem com.apple.dt.xctest
+            xcrun simctl spawn "$UDID" log config --mode "level:off"
+            for part in com.apple.dt.xctest com.apple.apsd; do
+              xcrun simctl spawn "$UDID" log config --mode "level:off" --subsystem $part
+              xcrun simctl spawn "$UDID" log config --status --subsystem $part
+            done
           ) || true &
           # An Intel Mac is slow enough for a launch to time out now and then, so a test
           # that fails there gets one more try. The usual Macs get none: a failure is a failure.
@@ -160,6 +164,12 @@ jobs:
           if [ "$(uname -m)" = "x86_64" ]; then
             retry="-retry-tests-on-failure -test-iterations 2"
             limit=1800
+            # Xcode films the screen during each test, in case it fails. These Macs have no chip
+            # to help with that, and it took up to half of their processor. There was so little
+            # left at times that the app stood still for minutes. A test that fails there leaves
+            # a picture of the screen instead (see SmokeTests).
+            sed -i '' 's/<TestAction/<TestAction systemAttachmentLifetime = "keepNever" preferredScreenCaptureFormat = "screenshots"/' \
+              Aurora.xcodeproj/xcshareddata/xcschemes/Aurora.xcscheme
           fi
           times=$(printf '%s' "$MESSAGE" | sed -n 's/.*\[times \([0-9][0-9]*\)\].*/\1/p' | head -1)
           if [ -n "$times" ]; then
@@ -183,14 +193,15 @@ jobs:
             esac
           done
           # When samples were asked for: every few seconds, what is keeping the Mac busy and
-          # how much work the app's main thread has done. Every minute, and sooner once that
-          # thread has done nothing for a while, what each thread of the app is doing.
+          # how much work the app's main thread has done. Once that thread has done nothing
+          # for a while, what each thread of the app is doing. The board's sky moves all the
+          # time, so even an app that is left alone does some work.
           if [ "$SAMPLE" = "true" ] || printf '%s' "$MESSAGE" | grep -q '\[sample\]'; then
             mkdir -p build/screens/diag
             (
               set +e
               diag=build/screens/diag
-              seen=""; worked=""; since=0; due=0; rested=0; taken=0
+              seen=""; worked=""; since=0; rested=0; taken=0
               while [ ! -f build/sampler.stop ]; do
                 now=$(date +%s)
                 pid=$(pgrep -x Aurora | head -1)
@@ -201,7 +212,7 @@ jobs:
                 fi
                 if [ -n "$pid" ]; then
                   if [ "$pid" != "$seen" ]; then
-                    seen=$pid; worked=""; since=$now; due=$((now + 60)); rested=0; taken=0
+                    seen=$pid; worked=""; since=$now; rested=0; taken=0
                   fi
                   # The main thread is the first in the list. Its state is the fifth column,
                   # and the seventh and eighth are the time it has spent working.
@@ -211,14 +222,13 @@ jobs:
                   if [ "$spent" != "$worked" ]; then
                     worked=$spent; since=$now
                   fi
-                  # The board's sky moves all the time, so even a quiet app does some work.
                   still=$((now - since))
-                  [ "$still" -ge 25 ] && [ "$now" -ge "$rested" ] && due=$now
-                  if [ "$taken" -lt 8 ] && [ "$now" -ge "$due" ]; then
+                  if [ "$still" -ge 25 ] && [ "$now" -ge "$rested" ] && [ "$taken" -lt 5 ]; then
                     taken=$((taken + 1))
                     out="$diag/$pid-$taken-still-${still}s"
                     # One that takes too long is given up on. Anything that goes wrong is
-                    # kept too, in sampler.txt. The first also sees inside the system.
+                    # kept too, in sampler.txt. The first also sees inside the system, and
+                    # the second knows the names of what is running.
                     {
                       echo "$(date "+%H:%M:%S") $out"
                       sudo -n spindump "$pid" 2 20 -onlyTarget -noBinary -noFile -timelimit 90 > "$out-spindump.txt"
@@ -226,7 +236,7 @@ jobs:
                       perl -e 'alarm shift; exec @ARGV' 60 sample "$pid" 2 10 -mayDie -file "$out-sample.txt" > /dev/null
                       echo "$(date "+%H:%M:%S") sample done"
                     } 2>&1 | cut -c1-300 | tail -n 40 >> $diag/sampler.txt
-                    now=$(date +%s); due=$((now + 60)); rested=$((now + 30))
+                    rested=$(($(date +%s) + 30))
                   fi
                 fi
                 sleep 5
@@ -316,8 +326,8 @@ jobs:
           def picture(path, name):
               run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", "--resampleHeightWidthMax", "1600",
                    path, "--out", os.path.join(target, name + ".jpg")], 30)
-          # What Xcode captured by itself: it keeps a picture or recording of the screen
-          # only for a test that failed.
+          # Pictures of a failure, and Xcode's own film of the test where it made one. It
+          # keeps that only for a test that failed.
           captures = []
           def walk(node, test=""):
               if isinstance(node, dict):

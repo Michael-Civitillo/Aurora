@@ -9,9 +9,23 @@ import XCTest
 /// `=== END SCREEN` so a log shows what was on it.
 final class SmokeTests: XCTestCase {
     @MainActor private var app: XCUIApplication!
+    /// True while a failure has its picture taken. One that can't be taken is a failure too,
+    /// and must not ask for another.
+    private var isPicturingFailure = false
 
     override func setUpWithError() throws {
         continueAfterFailure = true
+    }
+
+    /// Keeps a picture of the screen with each failure. Xcode's own film of the test shows more,
+    /// but GitHub's Intel Macs go without it (see ui-smoke.yml).
+    override func record(_ issue: XCTIssue) {
+        super.record(issue)
+        guard !isPicturingFailure, Thread.isMainThread else { return }
+        isPicturingFailure = true
+        let picture = MainActor.assumeIsolated { XCUIScreen.main.screenshot().pngRepresentation }
+        add(XCTAttachment(data: picture, uniformTypeIdentifier: "public.png"))
+        isPicturingFailure = false
     }
 
     @MainActor
