@@ -449,7 +449,7 @@ final class SmokeTests: XCTestCase {
         let weatherBefore = weather.frame
         let parksBefore = parks.frame
         weather.press(forDuration: 0.3, thenDragTo: parks)
-        sleep(1)
+        waitUntil { abs(parks.frame.height - weatherBefore.height) < 4 && abs(weather.frame.midX - parksBefore.midX) < 4 }
         print("Weather \(weatherBefore) -> \(weather.frame), parks \(parksBefore) -> \(parks.frame)")
         XCTAssertEqual(weather.frame.midX, parksBefore.midX, accuracy: 4, "Weather did not take the parks tile's place")
         XCTAssertEqual(weather.frame.midY, parksBefore.midY, accuracy: 4, "Weather did not take the parks tile's place")
@@ -464,7 +464,7 @@ final class SmokeTests: XCTestCase {
         if bar.exists {
             let start = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             start.press(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: 80, dy: 0)))
-            sleep(1)
+            waitUntil { calendar.frame.width > widthBefore + 40 }
             print("Calendar width \(widthBefore) -> \(calendar.frame.width)")
             XCTAssertGreaterThan(calendar.frame.width, widthBefore + 40, "Dragging the bar did not widen the calendar")
             record("34-arrange-resized")
@@ -481,7 +481,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(text("Arrange your board").waitForExistence(timeout: 10), "Touch and hold on a tile did not start arranging")
         tap("Reset")
         tap("Reset the layout")
-        sleep(1)
+        waitUntil { abs(calendar.frame.width - widthBefore) < 4 && abs(weather.frame.midX - weatherBefore.midX) < 4 }
         XCTAssertEqual(calendar.frame.width, widthBefore, accuracy: 4, "Reset did not put the calendar back")
         XCTAssertEqual(weather.frame.midX, weatherBefore.midX, accuracy: 4, "Reset did not put the weather tile back")
         record("36-arrange-reset")
@@ -1033,19 +1033,29 @@ final class SmokeTests: XCTestCase {
     /// starts near the top, which on an iPad is the title bar of the Settings sheet, and pulls
     /// the whole sheet away instead of scrolling its page.
     ///
+    /// A swipe can also take a row too far, up behind the page's title bar. XCTest calls it
+    /// hittable there, but a touch lands on the bar, so the row is brought back down first.
+    ///
     /// Each look at the element has the app go through all that is on screen, which a slow Mac
     /// takes seconds over, so there is not one more than needed. (A loop's `where` would go on
     /// looking after the element has been found.)
     @MainActor
     private func scrollIntoView(_ element: XCUIElement) {
+        func isBehindTitleBar() -> Bool {
+            let bar = app.navigationBars.firstMatch
+            return bar.exists && element.frame.midY < bar.frame.maxY
+        }
         for _ in 0..<6 {
-            if element.exists && element.isHittable { return }
+            if element.exists && element.isHittable {
+                if !isBehindTitleBar() { return }
+                break
+            }
             app.swipeUp()
         }
         let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
         for _ in 0..<16 {
-            if element.exists && element.isHittable { return }
+            if element.exists && element.isHittable && !isBehindTitleBar() { return }
             middle.press(forDuration: 0.05, thenDragTo: lower)
         }
     }
@@ -1108,14 +1118,24 @@ final class SmokeTests: XCTestCase {
     /// Flips a switch on a form by touching the switch itself, at the end of its row. A
     /// tap in the middle of the row lands on its label and changes nothing.
     ///
-    /// GitHub's Intel Macs draw some touches out until they no longer count as a tap, so one
-    /// that changed nothing is made again. They also take a while to show a change, and touched
-    /// again before that, the switch would go back to where it was.
+    /// On GitHub's Intel Macs a switch has been seen to ignore every quick tap, while buttons
+    /// took theirs. So the touch is held for a moment if a tap did nothing, then for longer,
+    /// and at last the switch is slid across. Those Macs also take a while to show a change,
+    /// and touched again before that, the switch would go back to where it was.
     @MainActor
     private func flip(_ toggle: XCUIElement) {
         let before = toggle.value as? String
+        let control = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
         for touch in 1...4 {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+            switch touch {
+            case 1: control.tap()
+            case 2: control.press(forDuration: 0.3)
+            case 3: control.press(forDuration: 0.8)
+            default:
+                // Towards the row's text to switch off, and away from it to switch on.
+                let end = CGVector(dx: before == "1" ? 0.78 : 1, dy: 0.5)
+                control.press(forDuration: 0.3, thenDragTo: toggle.coordinate(withNormalizedOffset: end))
+            }
             for _ in 0..<6 {
                 if (toggle.value as? String) != before {
                     if touch > 1 { print("The switch took \(touch) touches to flip") }
@@ -1123,6 +1143,16 @@ final class SmokeTests: XCTestCase {
                 }
                 sleep(1)
             }
+        }
+    }
+
+    /// Gives a change on screen the time it needs, such as tiles sliding to a new place. That
+    /// takes under a second, but a slow Mac can still be drawing it seconds later.
+    @MainActor
+    private func waitUntil(_ isDone: () -> Bool) {
+        for _ in 0..<10 {
+            sleep(1)
+            if isDone() { return }
         }
     }
 
