@@ -146,15 +146,11 @@ jobs:
           xcrun simctl boot "$UDID" || true
           # Apple's test tool writes each thing it reads off the screen to the log of the app
           # it is reading. That took longer than the reading, and a slow Mac could fall so far
-          # behind with it that a test gave up. The simulator's push service, which nothing
-          # here uses, fills the log too. So the log is off once the simulator is up.
+          # behind with it that a test gave up. So that log is off once the simulator is up.
           (
             xcrun simctl bootstatus "$UDID" > /dev/null
-            xcrun simctl spawn "$UDID" log config --mode "level:off"
-            for part in com.apple.dt.xctest com.apple.apsd; do
-              xcrun simctl spawn "$UDID" log config --mode "level:off" --subsystem $part
-              xcrun simctl spawn "$UDID" log config --status --subsystem $part
-            done
+            xcrun simctl spawn "$UDID" log config --mode "level:off" --subsystem com.apple.dt.xctest
+            xcrun simctl spawn "$UDID" log config --status --subsystem com.apple.dt.xctest
           ) || true &
           # An Intel Mac is slow enough for a launch to time out now and then, so a test
           # that fails there gets one more try. The usual Macs get none: a failure is a failure.
