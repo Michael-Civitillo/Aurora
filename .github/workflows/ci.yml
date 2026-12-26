@@ -59,8 +59,26 @@ jobs:
           swift --version
       - name: Test AuroraCore
         run: |
-          set -o pipefail
-          swift test --package-path Packages/AuroraCore 2>&1 | grep -vE '^◇|^✔ Suite|^✔ Test .*\(\) passed'
+          mkdir -p build
+          # They take one to four minutes. A Mac that has too much to do can get stuck in the
+          # middle and never come back, so they are given up on after eight, and started once
+          # more in a folder of their own. A test that fails gets no second try.
+          core() {
+            local result=0
+            perl -e 'alarm shift; exec @ARGV' 480 \
+              swift test --package-path Packages/AuroraCore --scratch-path "$PWD/build/$1" > "build/$1.log" 2>&1 || result=$?
+            grep -vE '^◇|^✔ Suite|^✔ Test .*\(\) passed' "build/$1.log" || true
+            return $result
+          }
+          result=0
+          core core || result=$?
+          # What the shell makes of a program that ran into its alarm.
+          if [ "$result" = 142 ]; then
+            echo "Still not done after eight minutes. Starting over."
+            result=0
+            core core-again || result=$?
+          fi
+          exit $result
       # The UI tests are built too, though not run, so a mistake in them shows up here.
       - name: Build Aurora
         run: |

@@ -57,10 +57,10 @@ final class SmokeTests: XCTestCase {
         record("02-parks-favorites")
         // A starred ride from the favorites, which stay near the top at any hour. A park's
         // full list sorts closed rides by name, so at night a ride can be out of view.
-        tap("TRON Lightcycle / Run")
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), "The ride's screen did not open")
-        record("03b-ride-detail")
-        app.buttons["Done"].tap()
+        if openRide("TRON Lightcycle / Run") {
+            record("03b-ride-detail")
+            app.buttons["Done"].tap()
+        }
         tap("Magic Kingdom Park")
         record("03-parks-one-park")
         tap("Shows")
@@ -572,20 +572,20 @@ final class SmokeTests: XCTestCase {
 
         // A ride offers a wait to wait for, or to hear when it runs again, depending on
         // how it is doing. A ride whose park has closed for the night offers neither.
-        tap("TRON Lightcycle / Run")
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), "The ride's screen did not open")
-        let ask = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tell me when'")).firstMatch
-        if ask.waitForExistence(timeout: 5) {
-            ask.tap()
-            let stop = app.buttons["Stop the ride alert"]
-            XCTAssertTrue(stop.waitForExistence(timeout: 10), "Setting a ride alert did not stick")
-            record("81-ride-alert-set")
-            stop.tap()
-            XCTAssertTrue(waitUntilGone(stop), "Stopping the ride alert did not end it")
-        } else {
-            record("81-ride-alert-none", note: "TRON offers nothing to wait for right now")
+        if openRide("TRON Lightcycle / Run") {
+            let ask = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tell me when'")).firstMatch
+            if ask.waitForExistence(timeout: 5) {
+                ask.tap()
+                let stop = app.buttons["Stop the ride alert"]
+                XCTAssertTrue(stop.waitForExistence(timeout: 10), "Setting a ride alert did not stick")
+                record("81-ride-alert-set")
+                stop.tap()
+                XCTAssertTrue(waitUntilGone(stop), "Stopping the ride alert did not end it")
+            } else {
+                record("81-ride-alert-none", note: "TRON offers nothing to wait for right now")
+            }
+            app.buttons["Done"].tap()
         }
-        app.buttons["Done"].tap()
         tap("Home")
 
         XCTAssertTrue(banner.waitForExistence(timeout: 15), "Did not return to the home board from parks")
@@ -732,12 +732,12 @@ final class SmokeTests: XCTestCase {
 
         // Typical waits for a ride in a park without predictions
         tap("Favorites")
-        tap("Jurassic World VelociCoaster")
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), "The ride's screen did not open")
-        let typical = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Typical waits'")).firstMatch
-        XCTAssertTrue(typical.waitForExistence(timeout: 10), "The ride's screen has no typical waits")
-        record("63-ride-typical-waits")
-        app.buttons["Done"].tap()
+        if openRide("Jurassic World VelociCoaster") {
+            let typical = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Typical waits'")).firstMatch
+            XCTAssertTrue(typical.waitForExistence(timeout: 10), "The ride's screen has no typical waits")
+            record("63-ride-typical-waits")
+            app.buttons["Done"].tap()
+        }
         tap("Home")
 
         // The morning briefing, played from its settings page
@@ -852,7 +852,12 @@ final class SmokeTests: XCTestCase {
         let doctor = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Dr. Rivera")).firstMatch
         scrollIntoView(doctor)
         doctor.tap()
-        let call = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Call")).firstMatch
+        // A button, as the little phone beside each number on the page goes by "Call" too.
+        let call = app.buttons["Call"].firstMatch
+        #if arch(x86_64)
+        // GitHub's Intel Macs can take seconds over a tap, which then does nothing.
+        if !call.waitForExistence(timeout: 10) { doctor.tap() }
+        #endif
         XCTAssertTrue(call.waitForExistence(timeout: 10), "The number has no call button on iPhone")
         record("91-phone-emergency-call")
         tap("Done")
@@ -1018,6 +1023,24 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(row.exists, "Settings has no \(page) page")
         row.tap()
         XCTAssertTrue(app.navigationBars[page].waitForExistence(timeout: 10), "The \(page) page did not open")
+    }
+
+    /// Opens a starred ride's screen from the parks' favorites, and says whether it could.
+    ///
+    /// The rides are live, so they are given time to arrive. While their service can't be
+    /// reached there is no ride to open, and then the parks have to say so.
+    @MainActor
+    private func openRide(_ name: String) -> Bool {
+        let ride = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        guard ride.waitForExistence(timeout: 90) else {
+            let reason = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "service")).firstMatch
+            XCTAssertTrue(reason.exists, "\(name) is not among the favorites, and nothing says why")
+            print("No rides to open: \(reason.exists ? reason.label : "no reason given")")
+            return false
+        }
+        ride.tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), "The ride's screen did not open")
+        return true
     }
 
     /// From Settings' Parks page, opens the page about the starred waits widget.
