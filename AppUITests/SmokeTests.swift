@@ -18,7 +18,7 @@ final class SmokeTests: XCTestCase {
     func testEveryScreenOpens() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         app.launchArguments = ["-AuroraDemo", "YES"]
         app.launch()
         noteLaunch("every-screen")
@@ -202,7 +202,7 @@ final class SmokeTests: XCTestCase {
     func testSeeingOnePersonsCalendar() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         // The sample storm warning is on the board as well. It plays no part here.
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoAlert", "YES"]
         app.launch()
@@ -300,7 +300,7 @@ final class SmokeTests: XCTestCase {
     func testPicturesForPeopleAndCountdowns() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         // Mom's picture is a sample photo, made into a picture as one from the library is.
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoPhoto", "YES"]
         app.launch()
@@ -425,7 +425,7 @@ final class SmokeTests: XCTestCase {
     func testArrangingTheBoard() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         app.launchArguments = ["-AuroraDemo", "YES"]
         app.launch()
         noteLaunch("arranging")
@@ -494,7 +494,7 @@ final class SmokeTests: XCTestCase {
     func testWeatherAlertBanner() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoAlert", "YES"]
         app.launch()
         noteLaunch("alert")
@@ -528,7 +528,7 @@ final class SmokeTests: XCTestCase {
     func testRideAlertShowsAtOnce() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoRideAlertAfter", "6"]
         // The next minute has to be a good way off, or the banner could come up with it.
         let second = Calendar.current.component(.second, from: Date())
@@ -547,7 +547,7 @@ final class SmokeTests: XCTestCase {
     func testRideAlerts() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoRideAlert", "YES"]
         app.launch()
         noteLaunch("ride-alert")
@@ -593,7 +593,7 @@ final class SmokeTests: XCTestCase {
     func testTonightsPick() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoTonight", "YES"]
         app.launch()
         noteLaunch("tonight")
@@ -648,7 +648,7 @@ final class SmokeTests: XCTestCase {
     func testChoosingPhotosForTheFrame() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         app.resetAuthorizationStatus(for: .photos)
         app.launchArguments = ["-AuroraDemo", "YES"]
         app.launch()
@@ -695,7 +695,7 @@ final class SmokeTests: XCTestCase {
     func testParkDayAndBriefing() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoParkDay", "YES"]
         #if arch(x86_64)
         // GitHub's Intel Macs can't read the briefing aloud and answer the test in time. The
@@ -757,7 +757,7 @@ final class SmokeTests: XCTestCase {
     func testConnectingTheCalendarAndAddingAnEvent() throws {
         try skipOnPhone()
         XCUIDevice.shared.orientation = .landscapeLeft
-        app = XCUIApplication()
+        app = aurora()
         app.resetAuthorizationStatus(for: .calendar)
         app.launch()
         noteLaunch("calendar")
@@ -797,7 +797,7 @@ final class SmokeTests: XCTestCase {
     @MainActor
     func testPhoneScreensOpen() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        app = XCUIApplication()
+        app = aurora()
         app.launchArguments = ["-AuroraDemo", "YES"]
         app.launch()
         noteLaunch("phone")
@@ -880,7 +880,7 @@ final class SmokeTests: XCTestCase {
     @MainActor
     func testPhoneParksNews() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        app = XCUIApplication()
+        app = aurora()
         app.launchArguments = ["-AuroraDemo", "YES", "-AuroraDemoTonight", "YES", "-AuroraDemoRideAlert", "YES"]
         app.launch()
         noteLaunch("phone-parks")
@@ -906,7 +906,7 @@ final class SmokeTests: XCTestCase {
     @MainActor
     func testPhoneLargestText() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "This test is for an iPhone.")
-        app = XCUIApplication()
+        app = aurora()
         app.launchArguments = [
             "-AuroraDemo", "YES", "-AuroraDemoAlert", "YES", "-AuroraDemoTonight", "YES",
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL",
@@ -1163,6 +1163,21 @@ final class SmokeTests: XCTestCase {
             return
         }
         match.tap()
+    }
+
+    /// Aurora, to be launched without its log.
+    ///
+    /// Apple's test tool works from inside the app, and writes each thing it reads off the
+    /// screen to the app's log, a line at a time. That took longer than the reading itself, and
+    /// on GitHub's Intel Macs the app could fall so far behind that the test gave up on it.
+    /// The log is kept for a run that was asked for samples, which are read along with it.
+    @MainActor
+    private func aurora() -> XCUIApplication {
+        let aurora = XCUIApplication()
+        if ProcessInfo.processInfo.environment["AURORA_KEEP_LOG"] == nil {
+            aurora.launchEnvironment["OS_ACTIVITY_MODE"] = "disable"
+        }
+        return aurora
     }
 
     /// Attaches a screenshot taken as the app launched, kept only if the test goes on to

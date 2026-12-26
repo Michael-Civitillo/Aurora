@@ -143,6 +143,14 @@ jobs:
           mkdir -p build/screens
           # The simulator starts up while the app builds, so the first test does not wait on it.
           xcrun simctl boot "$UDID" || true
+          # Apple's test tool writes each thing it reads off the screen to the log of the app
+          # it is reading. That took longer than the reading, and a slow Mac could fall so far
+          # behind with it that a test gave up. So that log is off once the simulator is up.
+          (
+            xcrun simctl bootstatus "$UDID" > /dev/null
+            xcrun simctl spawn "$UDID" log config --mode "level:off" --subsystem com.apple.dt.xctest
+            xcrun simctl spawn "$UDID" log config --status --subsystem com.apple.dt.xctest
+          ) || true &
           # An Intel Mac is slow enough for a launch to time out now and then, so a test
           # that fails there gets one more try. The usual Macs get none: a failure is a failure.
           # No test may run on and on: one that passes its limit is stopped and counted as failed.
@@ -174,6 +182,9 @@ jobs:
           # the board has had time to load.
           if [ "$SAMPLE" = "true" ] || printf '%s' "$MESSAGE" | grep -q '\[sample\]'; then
             mkdir -p build/screens/diag
+            # The tests launch the app without its log otherwise. Xcode hands them this
+            # setting without the first part of its name.
+            export TEST_RUNNER_AURORA_KEEP_LOG=YES
             (
               set +e
               seen=""; first=0; taken=0; due=0
@@ -214,6 +225,7 @@ jobs:
             -destination "id=$UDID" \
             -derivedDataPath build/DerivedData \
             -resultBundlePath build/Smoke.xcresult \
+            -collect-test-diagnostics never \
             -test-timeouts-enabled YES \
             -default-test-execution-time-allowance $limit \
             -maximum-test-execution-time-allowance $limit \
